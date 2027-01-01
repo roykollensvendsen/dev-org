@@ -17,25 +17,26 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import service, session_history_wiring
-from dev_org.agents import session_history, session_store
-from dev_org.agents.session_history import (
+from dev_org.adapters.agents import session_history, session_store
+from dev_org.adapters.agents.session_history import (
     Entry,
     SessionHistory,
     transcript_entries,
     transcript_supported,
 )
-from dev_org.agents.session_store import SqliteSessionStore, opencode_store_path
-from dev_org.commands import diagnose as diagnose_command
-from dev_org.commands import session as session_command
-from dev_org.commands import transcript as transcript_command
-from dev_org.core.quality.profile import Profile
-from dev_org.redaction import redact
+from dev_org.adapters.agents.session_store import SqliteSessionStore, opencode_store_path
+from dev_org.core.observe.quality.quality.profile import Profile
+from dev_org.entries.commands import diagnose as diagnose_command
+from dev_org.entries.commands import session as session_command
+from dev_org.entries.commands import transcript as transcript_command
+from dev_org.foundation.support.redaction import redact
+from dev_org.service.delivery import session_history_wiring
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 
 
 class FakeStore:
@@ -102,7 +103,9 @@ def test_only_the_session_store_opens_the_engine_database() -> None:
     assert "sqlite3" in _imported_modules(store)
     moved = {"SessionReads", "SqliteSessionStore", "opencode_store_path", "opencode_session_store"}
     assert set(session_store.__all__) == moved
-    assert {getattr(session_store, name).__module__ for name in moved} == {"dev_org.agents.session_store"}
+    assert {getattr(session_store, name).__module__ for name in moved} == {
+        "dev_org.adapters.agents.session_store"
+    }
     assert session_history_wiring.opencode_session_store is session_store.opencode_session_store
 
 
@@ -111,12 +114,12 @@ def test_the_service_no_longer_hands_out_the_session_reader() -> None:
     text = pathlib.Path(service.__file__).read_text(encoding="utf-8")
     moved = set(session_history_wiring.__all__)
 
-    assert "dev_org.agents.session_history" not in text
-    assert "dev_org.agents.session_store" not in text
+    assert "dev_org.adapters.agents.session_history" not in text
+    assert "dev_org.adapters.agents.session_store" not in text
     assert not moved & set(service.__all__)
     assert not moved & set(vars(service))
-    for command in ("session", "diagnose", "transcript"):
-        source = (ROOT / f"src/dev_org/commands/{command}.py").read_text(encoding="utf-8")
+    for command in ("session.py", "diagnose/__init__.py", "transcript/__init__.py"):
+        source = (ROOT / f"src/dev_org/entries/commands/{command}").read_text(encoding="utf-8")
         assert "session_history_wiring" in source, command
         assert "service.opencode_session_store" not in source, command
 
@@ -163,12 +166,13 @@ def test_the_session_wiring_sits_in_the_service_layer() -> None:
     """The quality profile counts the wiring as service, so the commands take no shortcut (issue #4035)."""
     layers = Profile()
 
-    assert layers.layer_of("session_history_wiring") == layers.layer_of("look_wiring") == "service"
+    wiring, look = "service.delivery.session_history_wiring", "service.board.look_wiring"
+    assert layers.layer_of(wiring) == layers.layer_of(look) == "service"
 
 
 def test_the_guide_gives_the_reading_and_the_showing_one_line_each() -> None:
     """The folder's guide names both files, each with a job of its own."""
-    guide = (ROOT / "src/dev_org/agents/AGENTS.md").read_text(encoding="utf-8")
+    guide = (ROOT / "src/dev_org/adapters/agents/AGENTS.md").read_text(encoding="utf-8")
 
     jobs = dict(re.findall(r"^- `(session_store|session_history)\.py`: (.+)$", guide, re.MULTILINE))
 

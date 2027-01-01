@@ -5,7 +5,8 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org import delivery_wiring, service
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.loop import service
 
 MOVED = (
     "loop_startup_cleanup",
@@ -21,7 +22,9 @@ MOVED = (
 def _delivery_names_in_service() -> list[str]:
     tree = ast.parse(pathlib.Path(service.__file__).read_text(encoding="utf-8"))
     imports = [node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
-    delivery = [node for node in imports if f"{node.module}.".startswith("dev_org.core.delivery.")]
+    delivery = [
+        node for node in imports if f"{node.module}.".startswith("dev_org.core.delivery.steps.delivery.")
+    ]
     return [alias.name for node in delivery for alias in node.names]
 
 

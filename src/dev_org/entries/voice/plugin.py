@@ -4,11 +4,11 @@ The bridge starts this module from the plug-in manifest
 (``plugins/devorg/manifest.json``) and talks to it over standard input
 and output. It declares exactly nine tools: the six look tools, each
 read-only, and the three steer tools, which answer through
-:mod:`dev_org.voice.steer` behind a spoken yes (VOICE-R16 to R19).
+:mod:`dev_org.entries.voice.steer` behind a spoken yes (VOICE-R16 to R19).
 Every answer is one ``dev-org.voice.v1`` object whose
-``say`` is built from its fields by :mod:`dev_org.voice.say`.
+``say`` is built from its fields by :mod:`dev_org.entries.voice.say`.
 
-What the plug-in declares is frozen (:mod:`dev_org.voice.instruction`,
+What the plug-in declares is frozen (:mod:`dev_org.entries.voice.instruction`,
 VOICE-R31): the nine tools, their first lines, inputs and read-only
 marks, and the instruction text are the page's words, and the
 operator's approval decides which of them stay in the assistant's
@@ -33,7 +33,7 @@ bridge marks as the voice's (``--voice-marked``, or the
 its calls, a real start does not until the bridge does (OD-VOICE-6).
 
 The surface is frozen (VOICE-R31): the nine declarations and the
-instruction text of :mod:`dev_org.voice.instruction` are the page's,
+instruction text of :mod:`dev_org.entries.voice.instruction` are the page's,
 and the plug-in declares only what the operator's approval still
 reaches. A changed declaration takes that tool out of the assistant's
 reach until it is approved again; changed instruction text takes every
@@ -54,19 +54,19 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
-from dev_org.identity import OpenTokenFileError, voice_token, voice_token_valid
-from dev_org.state import forms
-from dev_org.voice.codes import CODE_ALPHABET, CODE_LENGTH, CodeStore, TokenHolder
-from dev_org.voice.instruction import (
+from dev_org.entries.voice.codes import CODE_ALPHABET, CODE_LENGTH, CodeStore, TokenHolder
+from dev_org.entries.voice.instruction import (
     INSTRUCTION_TEXT,
     TOOL_DECLARATIONS,
     ApprovalState,
     ToolDeclaration,
     frozen_approval,
 )
-from dev_org.voice.look import LookService
-from dev_org.voice.say import build_say
-from dev_org.voice.steer import SteerService, TokenValid
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.say import build_say
+from dev_org.entries.voice.steer import SteerService, TokenValid
+from dev_org.foundation.state import forms
+from dev_org.foundation.support.identity import OpenTokenFileError, voice_token, voice_token_valid
 
 #: The instruction text the plug-in gives the bridge for the assistant
 #: (VOICE-E16). The frozen text lives in :mod:`dev_org.voice.instruction`
@@ -97,7 +97,7 @@ def _env_marked() -> bool | None:
 
 def _default_fixture() -> Path:
     """The reference fixture of this repository, wherever it was installed."""
-    package_root = Path(__file__).resolve().parents[3]
+    package_root = Path(__file__).resolve().parents[4]
     for candidate in (package_root / "example" / "shop", Path.cwd() / "example" / "shop"):
         if candidate.exists():
             return candidate

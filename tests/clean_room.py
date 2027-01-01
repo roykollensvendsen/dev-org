@@ -15,11 +15,11 @@ import shutil
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands.commands import describe
-from dev_org.commands.doctor import checks as doctor_checks
-from dev_org.commands.status import health_gather
-from dev_org.core import maintainers
-from dev_org.state import forms
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.commands.commands import describe
+from dev_org.entries.commands.doctor import checks as doctor_checks
+from dev_org.entries.commands.status import health_gather
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from pathlib import Path

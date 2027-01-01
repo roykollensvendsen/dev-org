@@ -17,7 +17,7 @@ from typing import Any, cast
 
 import pytest
 
-from dev_org.core.comments import (
+from dev_org.core.merge.gate.comments import (
     ANSWERED,
     DONE,
     NOT_A_SLICE,
@@ -43,8 +43,14 @@ from dev_org.core.comments import (
     render_question_comment,
     render_split_comment,
 )
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.verdicts import CriterionEvidence, CriterionVerdict, VerdictKind, verdict_for, verdicts_for
+from dev_org.model.results.verdicts import (
+    CriterionEvidence,
+    CriterionVerdict,
+    VerdictKind,
+    verdict_for,
+    verdicts_for,
+)
+from dev_org.model.slices.slice_parser import parse_slice
 
 CET = timezone(timedelta(hours=1), "CET")
 

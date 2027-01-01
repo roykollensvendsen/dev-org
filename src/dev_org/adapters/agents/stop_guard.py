@@ -55,8 +55,8 @@ import subprocess
 import time
 from typing import TYPE_CHECKING, Final, cast
 
-from dev_org.agents.report_prose import MAX_SENTENCE_WORDS, prose_faults
-from dev_org.core.adapter_contracts.engine import EngineError
+from dev_org.adapters.agents.report_prose import MAX_SENTENCE_WORDS, prose_faults
+from dev_org.model.contracts.adapter_contracts.engine import EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

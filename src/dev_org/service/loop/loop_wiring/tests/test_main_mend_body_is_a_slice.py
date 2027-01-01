@@ -5,15 +5,15 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING
 
-from dev_org.core.main_watch import MainRun
-from dev_org.core.slice_parser import parse_issue
-from dev_org.loop_wiring.main_mend import main_mend
+from dev_org.core.merge.main_watch.main_watch import MainRun
+from dev_org.model.slices.slice_parser import parse_issue
+from dev_org.service.loop.loop_wiring.main_mend import main_mend
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 DOCS = "tests/test_documented_commands.py"
-DURATIONS = "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py"
+DURATIONS = "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py"
 FAILING = (
     f"{DOCS}::test_a_documented_command_prints_what_the_page_says[dev-org modules --help]",
     f"{DURATIONS}::test_every_test_file_has_a_duration",

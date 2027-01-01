@@ -5,11 +5,17 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING
 
-from dev_org.core.main_lesson import LIMIT_CREPT, MERGES_TOGETHER, ONE_MERGE, PREVENTION, causes
-from dev_org.core.main_mend import LESSON_EVENT, MainMend
-from dev_org.core.main_watch import MainRun, Merge
-from dev_org.core.main_watch_step import MainWatchStep
-from dev_org.loop_wiring.main_mend import LESSON_LABELS, main_mend
+from dev_org.core.merge.main_watch.main_lesson import (
+    LIMIT_CREPT,
+    MERGES_TOGETHER,
+    ONE_MERGE,
+    PREVENTION,
+    causes,
+)
+from dev_org.core.merge.main_watch.main_mend import LESSON_EVENT, MainMend
+from dev_org.core.merge.main_watch.main_watch import MainRun, Merge
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchStep
+from dev_org.service.loop.loop_wiring.main_mend import LESSON_LABELS, main_mend
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -34,7 +40,7 @@ FOLDER = Merge(
     "f" * 40,
     T0 + dt.timedelta(minutes=6),
     "Let the modules command take a folder",
-    ("src/dev_org/commands/modules.py",),
+    ("src/dev_org/entries/commands/modules.py",),
 )
 GREEN = MainRun("g" * 40, T0, green=True)
 RED = MainRun(

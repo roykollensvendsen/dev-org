@@ -31,11 +31,11 @@ def _offered_from() -> dict[str, str]:
 
 def test_reading_the_labels_loads_neither_delivery_nor_the_engine_contract() -> None:
     """A fresh process, since this one has already loaded much of the core."""
-    script = "import sys, dev_org.core.labels; print(*sys.modules, sep='\\n')"
+    script = "import sys, dev_org.model.names.labels; print(*sys.modules, sep='\\n')"
     run = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True)
     loaded = set(run.stdout.split())
-    assert "dev_org.core.labels" in loaded
-    assert loaded.isdisjoint({"dev_org.core.delivery", "dev_org.agents.protocol"})
+    assert "dev_org.model.names.labels" in loaded
+    assert loaded.isdisjoint({"dev_org.core.delivery.steps.delivery", "dev_org.adapters.agents.protocol"})
 
 
 def test_every_name_the_core_offers_is_still_the_same_object() -> None:

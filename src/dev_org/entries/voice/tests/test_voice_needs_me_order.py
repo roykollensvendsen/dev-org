@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING, Any
 
 from tests.test_cli_status import _needs_block, _run_status, story_env
 
-from dev_org.voice.look.service import LookService
-from dev_org.voice.say import build_say
+from dev_org.entries.voice.look.service import LookService
+from dev_org.entries.voice.say import build_say
 
 if TYPE_CHECKING:
     import pytest
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 __all__ = ["story_env"]
 
 #: The reference story's records folder.
-SHOP = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
+SHOP = pathlib.Path(__file__).resolve().parents[5] / "example" / "shop"
 
 #: Each need written into the copy: issue, kind, and when it began. Issue 15
 #: began at 07:50 UTC, written at an offset of minus one hour, so as text it

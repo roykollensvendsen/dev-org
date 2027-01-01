@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.log import PAUSE_WORDS
-from dev_org.core.views.needs import short_disk_lines
-from dev_org.runtime.disk_guard import low_disk
+from dev_org.adapters.machines.runtime.disk_guard import low_disk
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.log.log import PAUSE_WORDS
+from dev_org.core.observe.views.views.needs import short_disk_lines
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 _GIB = 1024**3
 _WORK = Path("/srv/work")

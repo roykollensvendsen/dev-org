@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.gateway.github.client import JSON
+    from dev_org.adapters.gateway.github.client import JSON
 
 #: Check-run conclusions that mean the run failed and the PR cannot merge on it.
 FAILED_CONCLUSIONS = frozenset({"failure", "timed_out", "cancelled", "action_required", "startup_failure"})

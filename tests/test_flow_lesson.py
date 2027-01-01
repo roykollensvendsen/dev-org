@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.flow.lesson import decide
-from dev_org.loop_wiring.flow_lesson import file_lesson
+from dev_org.core.observe.flow.flow.lesson import decide
+from dev_org.service.loop.loop_wiring.flow_lesson import file_lesson
 
 START = datetime(2026, 12, 24, 3, 0, tzinfo=UTC)
 

@@ -16,12 +16,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import gh_app_run, hub_repo
-from dev_org.core import attempt_claim
-from dev_org.core.labels import TYPE_EPIC_LABEL
-from dev_org.core.quality.measure import module_of
-from dev_org.core.slice_parser import parse_issue
-from dev_org.state import forms
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.core.observe.quality.quality.measure import module_of
+from dev_org.foundation.state import forms
+from dev_org.foundation.support import hub_repo
+from dev_org.model.names.labels import TYPE_EPIC_LABEL
+from dev_org.model.slices.slice_parser import parse_issue
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable

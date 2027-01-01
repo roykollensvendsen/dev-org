@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from dev_org.core.main_watch import (
+from dev_org.core.merge.main_watch.main_watch import (
     ISSUE_LABELS,
     FileIssue,
     MainRun,
@@ -34,7 +34,7 @@ def _merges() -> list[Merge]:
             "b" * 40,
             T0 + dt.timedelta(minutes=10),
             "touches slice merge",
-            ("src/dev_org/core/slice_merge.py",),
+            ("src/dev_org/core/generation/build/slice_merge.py",),
         ),
         Merge(3, "c" * 40, T0 + dt.timedelta(minutes=20), "unrelated docs", ("docs/a.md",)),
     ]

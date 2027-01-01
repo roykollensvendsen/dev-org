@@ -4,7 +4,7 @@ Like Buildroot's ``get-developers``, it names the modules a path, or an
 issue's expected files, belong to, with each module's expert, the domain
 experts that cover it, the engine it prefers and the person who owns it.
 The tables are the ``[maintainers]`` tables of each ``module.toml``, read by
-:mod:`dev_org.core.maintainers`.
+:mod:`dev_org.core.plan.modules.maintainers`.
 """
 
 from __future__ import annotations
@@ -12,11 +12,12 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_shell, hub_repo
-from dev_org.commands import ready_check
-from dev_org.core import maintainers
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.slice_parser import parse_issue
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import ready_check
+from dev_org.foundation.support import hub_repo
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.model.slices.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     import argparse

@@ -20,7 +20,7 @@ import pathlib
 import subprocess
 import time
 
-from dev_org.core import loop_handover
+from dev_org.core.board.loop import loop_handover
 
 ROOT = pathlib.Path(__file__).parent.parent
 

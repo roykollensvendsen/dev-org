@@ -18,13 +18,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.state import backlog_history
+from dev_org.foundation.state import backlog_history
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from datetime import datetime
 
-    from dev_org.state.models import (
+    from dev_org.foundation.state.models import (
         Attempt,
         BacklogChange,
         BacklogTask,

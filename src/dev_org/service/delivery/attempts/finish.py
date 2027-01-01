@@ -11,16 +11,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.attempt_records import duration_s
-from dev_org.attempts.steps import _git_in, move_card
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.state.created_things import LOCAL_BRANCH, REMOTE_BRANCH
+from dev_org.foundation.state.created_things import LOCAL_BRANCH, REMOTE_BRANCH
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.service.delivery.attempt_records import duration_s
+from dev_org.service.delivery.attempts.steps import _git_in, move_card
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Sequence
 
-    from dev_org.attempts.steps import SeamedLook, _SeamBoard
+    from dev_org.service.delivery.attempts.steps import SeamedLook, _SeamBoard
 
 _FAILED = ("FAILURE", "FAILED", "ERROR", "TIMED_OUT")
 #: The label of a partial delivery, whose issue stays open (the core's ``labels.PARTIAL_LABEL``).

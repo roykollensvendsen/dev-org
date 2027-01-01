@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.comments.inbox import answer_author
+from dev_org.core.merge.gate.comments.inbox import answer_author
 
 
 class SendFailedError(Exception):

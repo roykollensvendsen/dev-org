@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import MachineLoad, parse_limits
-from dev_org.runtime.machine_load import machine_guard
+from dev_org.adapters.machines.runtime.machine_load import machine_guard
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import MachineLoad, parse_limits
 
 _GIB = 1024**3
 #: Three deliveries running their tests on 12 cores, with memory to spare.

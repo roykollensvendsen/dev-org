@@ -104,7 +104,7 @@ class Slice:
 
     @property
     def modules(self) -> frozenset[str]:
-        """The source modules the expected files lie in, such as ``dev_org/backlog``."""
+        """The source modules the expected files lie in, such as ``dev_org/foundation/archive/backlog``."""
         return frozenset(found.group(1) for path in self.files if (found := _MODULE.match(path)))
 
     @property

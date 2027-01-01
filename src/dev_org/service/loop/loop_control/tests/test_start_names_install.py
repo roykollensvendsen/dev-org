@@ -7,9 +7,9 @@ import subprocess
 from functools import partial
 from typing import TYPE_CHECKING
 
-from dev_org.commands import loop_stop_reason
-from dev_org.core.board_loop import BoardLoop
-from dev_org.loop_control import install_copy
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.entries.commands.work import loop_stop_reason
+from dev_org.service.loop.loop_control import install_copy
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -80,5 +80,7 @@ def test_an_untracked_copy_inside_a_checkout_counts_as_installed(tmp_path: Path)
 
 
 def test_the_live_loop_hands_its_start_the_install_reader() -> None:
-    source = (install_copy.PACKAGE_DIR / "commands" / "work.py").read_text(encoding="utf-8")
+    source = (install_copy.PACKAGE_DIR / "entries" / "commands" / "work" / "__init__.py").read_text(
+        encoding="utf-8"
+    )
     assert "reasons.install = install_copy.install_facts" in source

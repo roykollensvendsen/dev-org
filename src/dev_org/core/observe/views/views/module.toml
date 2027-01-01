@@ -3,13 +3,13 @@
 # from this folder's code into any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.core.views"
+name = "dev_org.core.observe.views.views"
 uses = [
-    "dev_org.core.log",
+    "dev_org.core.observe.log.log",
 ]
 # What the views offer others (MOD-R9); written down under contracts/.
 provides = [
-    { contract = "views", version = 1, minor = 7, form = "python", names = ["dev_org.core.views.log_view", "dev_org.core.views.idle_need", "dev_org.core.views.issue_state", "dev_org.core.views.needs", "dev_org.core.views.text", "dev_org.core.views.windows", "dev_org.core.views.overview"], file = "contracts/views.md" },
+    { contract = "views", version = 1, minor = 7, form = "python", names = ["dev_org.core.observe.views.views.log_view", "dev_org.core.observe.views.views.idle_need", "dev_org.core.observe.views.views.issue_state", "dev_org.core.observe.views.views.needs", "dev_org.core.observe.views.views.text", "dev_org.core.observe.views.views.windows", "dev_org.core.observe.views.views.overview"], file = "contracts/views.md" },
 ]
 
 # Who looks after this module, and whom a change here is given to (MOD-R8,

@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from dev_org.core.backlog_groom import GroomNeed
-from dev_org.core.board import BoardIssue, eligible
-from dev_org.core.groom_hold import hold_comment
-from dev_org.core.idle_groom_round import groom_after_empty_look
-from dev_org.core.stopped_groom import (
+from dev_org.core.plan.groom.groom_hold import hold_comment
+from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
+from dev_org.core.plan.groom.stopped_groom import (
     EARLIER_HEADING,
     StoppedChoice,
     StoppedIssue,
@@ -14,7 +12,9 @@ from dev_org.core.stopped_groom import (
     last_refusal,
     stopped_issues,
 )
-from dev_org.loop_wiring.stopped_step import diagnosis, last_report
+from dev_org.model.backlog.backlog_groom import GroomNeed
+from dev_org.model.board.board import BoardIssue, eligible
+from dev_org.service.loop.loop_wiring.stopped_step import diagnosis, last_report
 
 BODY = "## Why\n\nA coupling.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n- [ ] 2. Two.\n"
 

@@ -1,6 +1,6 @@
 """Main's runs and merges, and the watch's issue and revert, on GitHub (t-GH-1310).
 
-The GitHub side of ``dev_org.core.main_watch_step.MainWatchGateway``: it reads
+The GitHub side of ``dev_org.core.merge.main_watch.main_watch_step.MainWatchGateway``: it reads
 the recent workflow runs and merged pull requests on main, finds the watch's
 open issue, files it, and opens a revert pull request through GitHub's own
 revert mutation. It lives apart from ``github.py`` so that file does not grow.
@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.main_runs import NO_VERDICT, ClosedIssue, MainRun, Merge
+from dev_org.model.results.main_runs import NO_VERDICT, ClosedIssue, MainRun, Merge
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -13,13 +13,16 @@ import json
 import pathlib
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.agents.protocol import DeliveryPartialError
-from dev_org.core.delivery import DeliveryRunner, endings
-from dev_org.core.delivery.tests.test_out_of_time_draft import _ReleasingGateway
-from dev_org.core.delivery.tests.test_partial_delivery_is_a_labelled_draft import _commit_step, _repo
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.lifecycle import attempt_outcome
-from dev_org.core.split import SplitPart, SplitProposal, parse_proposal_comment, proposal_to_dict
+from dev_org.adapters.agents.protocol import DeliveryPartialError
+from dev_org.core.delivery.steps.delivery import DeliveryRunner, endings
+from dev_org.core.delivery.steps.delivery.tests.test_out_of_time_draft import _ReleasingGateway
+from dev_org.core.delivery.steps.delivery.tests.test_partial_delivery_is_a_labelled_draft import (
+    _commit_step,
+    _repo,
+)
+from dev_org.core.plan.slices.split import SplitPart, SplitProposal, parse_proposal_comment, proposal_to_dict
+from dev_org.model.board.lifecycle import attempt_outcome
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

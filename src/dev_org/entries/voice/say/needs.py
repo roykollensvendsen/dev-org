@@ -1,15 +1,15 @@
 """The spoken words of an open stall in the needs answer (BOX-R4, BOX-R5, issue #4814).
 
-The status view words a stall in ``dev_org.core.views.needs``; the voice may
+The status view words a stall in ``dev_org.core.observe.views.views.needs``; the voice may
 not import the core, so the same words live here too, and
-``src/dev_org/voice/tests/test_stall_needs_you.py`` holds the two copies equal.
+``src/dev_org/entries/voice/tests/test_stall_needs_you.py`` holds the two copies equal.
 """
 
 from __future__ import annotations
 
 from typing import Any, NamedTuple
 
-from dev_org.voice.say.common import without_questions
+from dev_org.entries.voice.say.common import without_questions
 
 
 def stall_need_line(stall: dict[str, Any]) -> str:

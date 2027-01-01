@@ -14,13 +14,13 @@ from decimal import Decimal
 from statistics import median
 from typing import TYPE_CHECKING, TypedDict
 
-from dev_org.core.money import format_money, sum_costs
+from dev_org.model.results.money import format_money, sum_costs
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from datetime import datetime
 
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 #: The phase of a usage record that names none, so its money is not hidden.
 UNNAMED = "unnamed"

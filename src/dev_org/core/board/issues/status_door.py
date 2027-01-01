@@ -23,17 +23,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core import board as _board
-from dev_org.core import board_files as _board_files
-from dev_org.core import loop_handover as _loop_handover
-from dev_org.core import loop_pause as _loop_pause
-from dev_org.core import ready_faults as _ready_faults
-from dev_org.core import stall_memory as _stall_memory
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow import rate as _flow_rate
-from dev_org.core.ready_faults import ReadyFault
-from dev_org.core.views.issue_state import NOT_A_SIGN_OF_LIFE, is_known, is_sign_of_life
-from dev_org.core.work_view import STALE_AFTER, WorkRecords, WorkView
+from dev_org.core.board.issues import ready_faults as _ready_faults
+from dev_org.core.board.issues.ready_faults import ReadyFault
+from dev_org.core.board.issues.work_view import STALE_AFTER, WorkRecords, WorkView
+from dev_org.core.board.loop import loop_handover as _loop_handover
+from dev_org.core.board.loop import loop_pause as _loop_pause
+from dev_org.core.observe.flow.flow import rate as _flow_rate
+from dev_org.core.observe.views.views.issue_state import NOT_A_SIGN_OF_LIFE, is_known, is_sign_of_life
+from dev_org.core.observe.watch import stall_memory as _stall_memory
+from dev_org.model.board import board as _board
+from dev_org.model.board import board_files as _board_files
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

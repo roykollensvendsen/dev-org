@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[6]
 HERE = Path(__file__).resolve().parent
 MOVED = ("test_health.py", "test_cli_show.py")
 

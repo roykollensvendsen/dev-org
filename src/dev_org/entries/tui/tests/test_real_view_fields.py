@@ -13,7 +13,7 @@ import ast
 import dataclasses
 import pathlib
 
-from dev_org.tui import world as world_module
+from dev_org.entries.tui import world as world_module
 
 TUI = pathlib.Path(world_module.__file__).resolve().parent
 #: The demo's own world fills its places and extra fields itself; every other module is a screen's.

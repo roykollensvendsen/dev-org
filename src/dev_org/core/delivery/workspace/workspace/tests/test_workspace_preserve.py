@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.workspace import preserve
+from dev_org.core.delivery.workspace.workspace import preserve
+from dev_org.model.contracts.delivery_error import DeliveryError
 
 LISTING = "stash@{0}\tOn d/7-x: dev-org preserved GH-7 on d/7-x at 2026-12-20T10:00:00Z\n"
 

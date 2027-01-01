@@ -11,9 +11,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli, issued_tokens, session_history_wiring, steer
-from dev_org.cli_shell import Exit
-from dev_org.state.models import Event
+from dev_org import cli
+from dev_org.entries.cli.cli_shell import Exit
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.delivery import session_history_wiring, steer
 
 TASK = "t-GH-5785"
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from dev_org.core.checks_handback import (
+from dev_org.core.delivery.checks.checks_handback import (
     NARROWED,
     OTHER_GATES_S,
     TEST_FLOOR_S,
@@ -14,8 +14,8 @@ from dev_org.core.checks_handback import (
     rerun_s_for_tests,
     room_at_red,
 )
-from dev_org.core.delivery.pr_body import narrowed_lines
-from dev_org.core.junit_results import JUNIT_FAILED
+from dev_org.core.delivery.steps.delivery.pr_body import narrowed_lines
+from dev_org.model.results.junit_results import JUNIT_FAILED
 
 _DELIVERY_S = 30 * 60
 _RED: dict[str, object] = {

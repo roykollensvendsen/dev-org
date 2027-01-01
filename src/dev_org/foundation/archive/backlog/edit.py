@@ -16,13 +16,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.backlog.fill import PRIORITY_LABELS, Priority, priority_of
+from dev_org.foundation.archive.backlog.fill import PRIORITY_LABELS, Priority, priority_of
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from dev_org.state.models import BacklogChange, BacklogTask
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.models import BacklogChange, BacklogTask
+    from dev_org.foundation.state.store import BacklogStore
 
 #: The board label that sets each store-level priority (BOARD-R36).
 LABEL_OF: dict[str, str] = {level: label for label, level in PRIORITY_LABELS.items()}

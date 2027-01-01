@@ -6,7 +6,7 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.pr_review import (
+from dev_org.core.delivery.steps.delivery.pr_review import (
     OWNER_CHECKLIST,
     REVIEW_MISSING_LABEL,
     ReviewInput,

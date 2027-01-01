@@ -6,12 +6,12 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
-from dev_org import settings
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import pytest
 
-NOTE = pathlib.Path(__file__).resolve().parents[4] / "docs" / "design" / "rust-trial.md"
+NOTE = pathlib.Path(__file__).resolve().parents[5] / "docs" / "design" / "rust-trial.md"
 
 
 def _text() -> str:

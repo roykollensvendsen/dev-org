@@ -10,8 +10,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org.agents import quality_python
-from dev_org.core.quality import history as quality_history
+from dev_org.adapters.agents import quality_python
+from dev_org.core.observe.quality.quality import history as quality_history
 
 ROOT = Path(quality_history.__file__).parents[2]
 

@@ -21,15 +21,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import settings
-from dev_org.agents.protocol import attempt_mark
-from dev_org.core import merge_pass as core_merge_pass
-from dev_org.core import processes, stall_memory
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.tests.test_delivery import _make_runner
-from dev_org.core.merge import front as merge_front
-from dev_org.core.stall import watch as stall_watch
-from dev_org.loop_wiring import merge_pass, stall_facts
+from dev_org.adapters.agents.protocol import attempt_mark
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import _make_runner
+from dev_org.core.delivery.workspace import processes
+from dev_org.core.merge.gate import merge_pass as core_merge_pass
+from dev_org.core.merge.steps.merge import front as merge_front
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.service import settings
+from dev_org.service.loop.loop_wiring import merge_pass, stall_facts
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -42,7 +43,7 @@ Event = tuple[str, dict[str, object]]
 
 @pytest.fixture(autouse=True)
 def _own_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stalls.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "stalls.json")
     monkeypatch.setattr(core_merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
 
 

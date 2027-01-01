@@ -7,10 +7,10 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
-from dev_org.commands import flow_lessons
-from dev_org.core.flow.diagnosis import Diagnosis, Finding
-from dev_org.core.issue_diagnosis import DIAGNOSED, MARKER, IssueDiagnosis, due
-from dev_org.core.slice_parser import TITLE_MAX
+from dev_org.core.delivery.failures.issue_diagnosis import DIAGNOSED, MARKER, IssueDiagnosis, due
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding
+from dev_org.entries.commands.flow import flow_lessons
+from dev_org.model.slices.slice_parser import TITLE_MAX
 
 if TYPE_CHECKING:
     from pathlib import Path

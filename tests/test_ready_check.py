@@ -1,7 +1,7 @@
 """The ready check refuses an issue that asks to grow a full expert (issue #2525).
 
 Before, issue #2510 was marked ready with a criterion that added lines to
-``src/dev_org/tui/AGENTS.md`` while that file already held 60 lines, so its
+``src/dev_org/entries/tui/AGENTS.md`` while that file already held 60 lines, so its
 delivery could only fail the expert line limit.
 """
 
@@ -11,23 +11,23 @@ import json
 import pathlib
 from typing import TYPE_CHECKING, Any
 
-from dev_org import gh_token
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import ready_check as ready_check_module
-from dev_org.core.board import BoardIssue, slice_reasons
-from dev_org.core.board_files import EXPERT_LIMIT
-from dev_org.core.expert_names import named_experts
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.commands import ready_check as ready_check_module
+from dev_org.foundation.support import gh_token
+from dev_org.model.board.board import BoardIssue, slice_reasons
+from dev_org.model.board.board_files import EXPERT_LIMIT
+from dev_org.model.slices.expert_names import named_experts
 
 if TYPE_CHECKING:
     import pytest
 
-EXPERT = "src/dev_org/tui/AGENTS.md"
+EXPERT = "src/dev_org/entries/tui/AGENTS.md"
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n"
     "- [ ] 1. The view answers within 0.2 s.\n"
     f"- [ ] 2. The measured time and the commit are written into `{EXPERT}`.\n\n"
-    "## Expected files\n\n- src/dev_org/tui/app.py\n\n## Depends on\n\n- nothing\n"
+    "## Expected files\n\n- src/dev_org/entries/tui/app.py\n\n## Depends on\n\n- nothing\n"
 )
 
 
@@ -119,8 +119,8 @@ def test_the_ready_check_names_the_same_open_dependency(monkeypatch: pytest.Monk
 
 
 OLD_READY_CHECK_IMPORTS = (
-    "from dev_org.gateway import dependency_reads\n"
-    "from dev_org.gateway.board_read.expert_reads import expert_lines\n"
+    "from dev_org.adapters.gateway import dependency_reads\n"
+    "from dev_org.adapters.gateway.board_read.expert_reads import expert_lines\n"
 )
 
 
@@ -128,15 +128,19 @@ def _measure_beside_the_adapters(tmp_path: pathlib.Path, command: str) -> dict[s
     """Measure one ready check text in a small tree that holds the two adapters it used to import."""
     root = tmp_path / "src" / "dev_org"
     files = {
-        "commands/__init__.py": "",
-        "commands/ready_check.py": command,
-        "gateway/__init__.py": "",
-        "gateway/dependency_reads.py": "",
-        "gateway/board_read/__init__.py": "",
-        "gateway/board_read/expert_reads.py": "",
+        "entries/__init__.py": "",
+        "entries/commands/__init__.py": "",
+        "entries/commands/ready_check.py": command,
+        "adapters/__init__.py": "",
+        "adapters/gateway/__init__.py": "",
+        "adapters/gateway/dependency_reads.py": "",
+        "adapters/gateway/board_read/__init__.py": "",
+        "adapters/gateway/board_read/expert_reads.py": "",
         "core/__init__.py": "",
-        "core/status_door.py": "",
-        "service.py": "",
+        "core/board/__init__.py": "",
+        "core/board/issues/__init__.py": "",
+        "core/board/issues/status_door.py": "",
+        "service/__init__.py": "",
     }
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -149,7 +153,7 @@ def test_the_quality_report_finds_no_shortcut_in_the_ready_check(tmp_path: pathl
     real = pathlib.Path(ready_check_module.__file__).read_text(encoding="utf-8")
     doc = _measure_beside_the_adapters(tmp_path, real)
     mods = {m["module"]: m for m in doc["modules"]}
-    assert mods["commands.ready_check"]["shortcut_lines"] == []
+    assert mods["entries.commands.ready_check"]["shortcut_lines"] == []
     assert doc["system"]["shortcuts"] == 0
 
 

@@ -12,16 +12,16 @@ import pathlib
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
-from dev_org.commands import engine_label
-from dev_org.commands import next as next_module
-from dev_org.commands import transcript as transcript_module
-from dev_org.commands.next import _in_flight
-from dev_org.commands.status import show_gather, show_render
-from dev_org.commands.status.show_gather import _facts
-from dev_org.commands.transcript import _attempts_of
-from dev_org.core.board import BoardIssue
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, Store, TaskStore
+from dev_org.entries.cli import engine_label
+from dev_org.entries.commands import next as next_module
+from dev_org.entries.commands import transcript as transcript_module
+from dev_org.entries.commands.next import _in_flight
+from dev_org.entries.commands.status import show_gather, show_render
+from dev_org.entries.commands.status.show_gather import _facts
+from dev_org.entries.commands.transcript import _attempts_of
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import AttemptStore, EventStore, InMemoryStore, Store, TaskStore
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pytest
@@ -103,7 +103,7 @@ def _names_of_the_whole_store(source: str) -> list[int]:
 
 def test_the_three_commands_do_not_name_the_whole_store() -> None:
     """No file of the three names the whole store, and what they name covers only the kinds they read."""
-    assert _names_of_the_whole_store("from dev_org.state.store import Store\n") == [1]
+    assert _names_of_the_whole_store("from dev_org.foundation.state.store import Store\n") == [1]
     assert _names_of_the_whole_store("def run(kept: store.Store) -> None: ...\n") == [1]
     for module in (show_gather, next_module, transcript_module):
         source = pathlib.Path(str(module.__file__)).read_text(encoding="utf-8")

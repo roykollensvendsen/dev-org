@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.same_test_hold import ATTEMPTS, HELD_EVENT, OLD_RULE
-from dev_org.core.flow.same_test_hold import RULE as SAME_TEST_RULE
-from dev_org.core.flow.stale_quality import moment
+from dev_org.core.observe.flow.flow.same_test_hold import ATTEMPTS, HELD_EVENT, OLD_RULE
+from dev_org.core.observe.flow.flow.same_test_hold import RULE as SAME_TEST_RULE
+from dev_org.core.observe.flow.flow.stale_quality import moment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

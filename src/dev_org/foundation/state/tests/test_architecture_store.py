@@ -9,16 +9,16 @@ that no longer takes the whole store is refused too, so the list only shrinks.
 ``tests/test_architecture.py`` runs both checks against the real source tree.
 
 Today the measure finds no holder at all, so ``ALLOWED`` is empty; the stricter
-guard in ``src/dev_org/state/tests/test_architecture_store_contracts.py`` keeps it so.
+guard in ``src/dev_org/foundation/state/tests/test_architecture_store_contracts.py`` keeps it so.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import history
-from dev_org.state.tests.test_architecture_store_contracts import (
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import history
+from dev_org.foundation.state.tests.test_architecture_store_contracts import (
     SRC,
     _line_taking_the_whole_store,
     _small_contracts,
@@ -70,12 +70,12 @@ def _write(src: pathlib.Path, name: str, source: str) -> None:
 
 def test_a_new_whole_store_holder_is_refused(tmp_path: pathlib.Path) -> None:
     tmp_path = tmp_path / "dev_org"
-    _write(tmp_path, "core/new.py", '"""New."""\n\nfrom dev_org.state.store import Store\n')
-    _write(tmp_path, "core/old.py", "from dev_org.state import Store\n")
-    _write(tmp_path, "core/narrow.py", "from dev_org.state.store import TaskStore\n")
+    _write(tmp_path, "core/new.py", '"""New."""\n\nfrom dev_org.foundation.state.store import Store\n')
+    _write(tmp_path, "core/old.py", "from dev_org.foundation.state import Store\n")
+    _write(tmp_path, "core/narrow.py", "from dev_org.foundation.state.store import TaskStore\n")
     # The store's own folder and the files that join the parts are not counted.
-    _write(tmp_path, "state/inner.py", "from dev_org.state.store import Store\n")
-    _write(tmp_path, "service.py", "from dev_org.state.store import Store\n")
+    _write(tmp_path, "foundation/state/inner.py", "from dev_org.foundation.state.store import Store\n")
+    _write(tmp_path, "service/loop/service.py", "from dev_org.foundation.state.store import Store\n")
 
     (refusal,) = new_holders(tmp_path, allowed=("core/old.py",))
     assert refusal.startswith("core/new.py:3 takes the whole Store")
@@ -85,19 +85,19 @@ def test_a_new_whole_store_holder_is_refused(tmp_path: pathlib.Path) -> None:
 
 def test_a_made_up_module_taking_only_small_contracts_is_accepted(tmp_path: pathlib.Path) -> None:
     tmp_path = tmp_path / "dev_org"
-    source = "from dev_org.state.store import AttemptStore, EventStore, TaskStore\n"
+    source = "from dev_org.foundation.state.store import AttemptStore, EventStore, TaskStore\n"
     _write(tmp_path, "core/made_up.py", source)
 
     assert new_holders(tmp_path, allowed=()) == []
-    _write(tmp_path, "core/made_up.py", source + "from dev_org.state.store import Store\n")
+    _write(tmp_path, "core/made_up.py", source + "from dev_org.foundation.state.store import Store\n")
     (refusal,) = new_holders(tmp_path, allowed=())
     assert refusal.startswith("core/made_up.py:2 takes the whole Store and is not on the allowed list")
 
 
 def test_the_allowed_list_names_only_real_holders(tmp_path: pathlib.Path) -> None:
     tmp_path = tmp_path / "dev_org"
-    _write(tmp_path, "core/held.py", "from dev_org.state import Store\n")
-    _write(tmp_path, "core/narrowed.py", "from dev_org.state.store import TaskStore\n")
+    _write(tmp_path, "core/held.py", "from dev_org.foundation.state import Store\n")
+    _write(tmp_path, "core/narrowed.py", "from dev_org.foundation.state.store import TaskStore\n")
 
     assert stale_entries(tmp_path, ("core/held.py", "core/narrowed.py")) == ["core/narrowed.py"]
     assert list(ALLOWED) == sorted(ALLOWED)
@@ -105,9 +105,7 @@ def test_the_allowed_list_names_only_real_holders(tmp_path: pathlib.Path) -> Non
 
 def test_a_type_checking_import_counts_as_a_holder(tmp_path: pathlib.Path) -> None:
     tmp_path = tmp_path / "dev_org"
-    source = (
-        "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
-    )
+    source = "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from dev_org.foundation.state.store import Store\n"
     _write(tmp_path, "core/typed.py", source)
 
     assert _measured(tmp_path) == ["core/typed.py"]

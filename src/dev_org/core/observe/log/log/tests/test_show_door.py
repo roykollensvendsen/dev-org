@@ -3,13 +3,36 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 import pathlib
 
-from dev_org.core import board, branches, log, show_door
+from dev_org.core.board.issues import show_door
+from dev_org.core.observe.log import log
+from dev_org.model.board import board
+from dev_org.model.names import branches
 
-SRC = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
-SHOW_GATHER = SRC / "commands" / "status" / "show_gather.py"
-ADAPTERS = ("dev_org.gateway", "dev_org.agents", "dev_org.providers", "dev_org.runtime")
+SRC = pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org"
+SHOW_GATHER = SRC / "entries" / "commands" / "status" / "show_gather.py"
+ADAPTERS = (
+    "dev_org.adapters.gateway",
+    "dev_org.adapters.agents",
+    "dev_org.adapters.machines.providers",
+    "dev_org.adapters.machines.runtime",
+)
+
+
+def _submodules(node: ast.ImportFrom) -> list[str]:
+    """The modules a ``from package import x`` names, wherever the layer folders nest them (ADR-DEV-047)."""
+    found = []
+    for alias in node.names:
+        name = f"{node.module}.{alias.name}"
+        try:
+            spec = importlib.util.find_spec(name)
+        except ModuleNotFoundError:
+            spec = None
+        if spec is not None:
+            found.append(name)
+    return found
 
 
 def _imports(path: pathlib.Path) -> list[str]:
@@ -19,9 +42,7 @@ def _imports(path: pathlib.Path) -> list[str]:
         if isinstance(node, ast.Import):
             names.extend(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
-            names.append(node.module)
-            if node.module == "dev_org.core":
-                names.extend(f"dev_org.core.{alias.name}" for alias in node.names)
+            names.extend(_submodules(node) or [node.module])
     return names
 
 
@@ -32,7 +53,7 @@ def _core_reaches(path: pathlib.Path) -> set[str]:
 
 def test_show_gather_reaches_the_core_only_through_the_show_door() -> None:
     """A direct import of the board, the journal or the branch names fails here."""
-    assert _core_reaches(SHOW_GATHER) == {"dev_org.core.show_door"}
+    assert _core_reaches(SHOW_GATHER) == {"dev_org.core.board.issues.show_door"}
 
 
 def test_the_guard_sees_a_direct_core_import(tmp_path: pathlib.Path) -> None:
@@ -57,5 +78,5 @@ def test_the_door_hands_on_the_cores_own_objects() -> None:
 
 def test_the_show_door_imports_no_adapter() -> None:
     """The door knows only the core (ADR-DEV-012)."""
-    path = SRC / "core" / "show_door.py"
+    path = SRC / "core" / "board" / "issues" / "show_door.py"
     assert [name for name in _imports(path) if name.startswith(ADAPTERS)] == []

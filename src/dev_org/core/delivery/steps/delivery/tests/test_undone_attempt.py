@@ -14,12 +14,12 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_stopped_note_posted import GUIDE, ISSUE, _Board, _Rig
 
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.core import attempt_count
-from dev_org.core.delivery import DeliveryError
-from dev_org.core.delivery.engine_report import SCHEMA, EngineReport
-from dev_org.core.delivery.on_main import NO_CHANGE, reported_on_main
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _git, _StepEngine
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.core.delivery.steps.delivery import DeliveryError
+from dev_org.core.delivery.steps.delivery.engine_report import SCHEMA, EngineReport
+from dev_org.core.delivery.steps.delivery.on_main import NO_CHANGE, reported_on_main
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _git, _StepEngine
+from dev_org.model.results import attempt_count
 
 if TYPE_CHECKING:
     from collections.abc import Callable

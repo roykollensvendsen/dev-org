@@ -3,22 +3,22 @@
 A recap covers today, last night or yesterday. It names the issues
 worked on in that window, which of them failed, how many stand in each
 state, whether the loop ran, and what waits for the operator now.
-:class:`dev_org.voice.look.service.LookService` calls :func:`recap_answer`.
+:class:`dev_org.entries.voice.look.service.LookService` calls :func:`recap_answer`.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.look.data import (
+from dev_org.entries.voice.look.data import (
     _issue_object,
     _needs_count,
     _needs_object,
     _recap_bounds,
     _sorted_needs_issues,
 )
-from dev_org.voice.look.records import _by_number, _effective_issues, _iso, _lost_list
-from dev_org.voice.say import parse_time
+from dev_org.entries.voice.look.records import _by_number, _effective_issues, _iso, _lost_list
+from dev_org.entries.voice.say import parse_time
 
 if TYPE_CHECKING:
     from datetime import datetime

@@ -1,7 +1,7 @@
 """Reads the facts a steer answer needs out of one snapshot of the board.
 
 Every function takes a snapshot, or a value from one, and returns a value.
-None of them changes anything. :mod:`dev_org.voice.steer` carries out what
+None of them changes anything. :mod:`dev_org.entries.voice.steer` carries out what
 was spoken, and imports this file, never the other way round.
 """
 
@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from dev_org.voice.say import parse_time
+from dev_org.entries.voice.say import parse_time
 
 _RUNNING_STATES = ("running", "quiet")
 

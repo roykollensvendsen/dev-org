@@ -16,14 +16,19 @@ import pathlib
 import shutil
 import subprocess
 
-from dev_org import checkout_staleness, hub_facts, loop_control, profile, settings
-from dev_org.commands import durable_store
-from dev_org.commands.doctor import kept_space, tmux_windows
-from dev_org.core import delivery_door as delivery_core
-from dev_org.core import hub_checks, keep, machine_door
-from dev_org.core import processes as proc
-from dev_org.core import tmux as tmux_core
-from dev_org.state import forms, generations
+from dev_org.core.board.loop import keep
+from dev_org.core.delivery.attempts import delivery_door as delivery_core
+from dev_org.core.delivery.workspace import processes as proc
+from dev_org.core.run.machines import machine_door
+from dev_org.core.run.sessions import tmux as tmux_core
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands.doctor import kept_space, tmux_windows
+from dev_org.foundation.state import forms, generations
+from dev_org.foundation.support import profile
+from dev_org.model.machines import hub_checks
+from dev_org.service import settings
+from dev_org.service.hosts import hub_facts
+from dev_org.service.loop import checkout_staleness, loop_control
 
 #: The repository doctor checks, as ``status`` and ``next`` name it.
 REPO = "roykollensvendsen/dev-org"

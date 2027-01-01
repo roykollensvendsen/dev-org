@@ -14,9 +14,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, gh_app_run
-from dev_org.core.slice_parser import parse_body
-from dev_org.gateway.local import LocalBoard
+from dev_org import cli
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.model.slices.slice_parser import parse_body
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     from pathlib import Path

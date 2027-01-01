@@ -15,8 +15,8 @@ import os
 import secrets
 from pathlib import Path
 
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV, OWNER_ENV
-from dev_org.core.processes import CHECK_ENV
+from dev_org.core.delivery.workspace.processes import CHECK_ENV
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV, OWNER_ENV
 
 #: The attempt marks a test handed to a process it started, as ``KEY=value``.
 #: A check run in a container box is a child of the container runtime, not of

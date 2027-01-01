@@ -7,7 +7,7 @@ sides were taken at 150 x 42 columns and rows in Textual's test harness.
 
 The demo was drawn from its own `quality-measured.json` (commit ec02a454).
 The built tab was drawn from `dev-org quality --json` run on main at
-d7b6f158, which reads `dev_org.core.quality.measure`.
+d7b6f158, which reads `dev_org.core.observe.quality.quality.measure`.
 
 | Approved demo | Built tab, main's real data |
 | --- | --- |
@@ -19,7 +19,7 @@ What '?' opens on the built tab: [real-explain.svg](real-explain.svg).
 ## At 80 and 120 columns
 
 Taken on 19.12 from the kept document of main at ff242c52, read through
-`dev_org.core.quality.latest` as the tab reads it, never measured.
+`dev_org.core.observe.quality.quality.latest` as the tab reads it, never measured.
 
 | Approved demo (150 columns) | Built tab, 80 x 24 | Built tab, 120 x 32 |
 | --- | --- | --- |

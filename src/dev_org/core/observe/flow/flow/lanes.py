@@ -22,7 +22,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.diagnosis import Diagnosis, Finding
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence

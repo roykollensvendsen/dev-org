@@ -7,11 +7,11 @@ check (issue #3606). It now records one ``flow.relieved`` with rule
 
 from __future__ import annotations
 
-from dev_org.commands.groom_apply import standing_applier
-from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.ready_blocker_relief import RULE, UNDONE
-from dev_org.core.idle_watch.idle_relief import check_relieved
+from dev_org.core.observe.flow.flow.ready_blocker_relief import RULE, UNDONE
+from dev_org.core.observe.watch.idle_watch.idle_relief import check_relieved
+from dev_org.entries.commands.work.groom_apply import standing_applier
+from dev_org.model.backlog.backlog_groom import GroomNeed, serve_groom_needs
+from dev_org.model.board.board import BoardIssue
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"

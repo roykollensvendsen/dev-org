@@ -6,9 +6,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import scenario_wiring
-from dev_org.commands import loop_once, scenario_run
-from dev_org.core.scenario_door import (
+from dev_org.core.generation.scenarios.scenario_door import (
     ResetReport,
     Scenario,
     ScenarioBoard,
@@ -16,6 +14,9 @@ from dev_org.core.scenario_door import (
     load_scenario,
     reset,
 )
+from dev_org.entries.commands.scenario import scenario_run
+from dev_org.entries.commands.work import loop_once
+from dev_org.service.board import scenario_wiring
 
 if TYPE_CHECKING:
     import argparse

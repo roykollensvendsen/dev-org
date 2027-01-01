@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from dev_org.core.adapter_contracts.engine import REPORT_PATH
+from dev_org.model.contracts.adapter_contracts.engine import REPORT_PATH
 
 #: The report's shape name, the only one dev-org reads.
 SCHEMA = "dev-org.engine-report.v1"

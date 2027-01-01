@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dev_org.voice.say import build_say, split_sentences
+from dev_org.entries.voice.say import build_say, split_sentences
 
 #: The moment every fixture answer is read at.
 READ_AT = "2026-12-02T09:31:00Z"

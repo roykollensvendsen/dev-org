@@ -16,10 +16,10 @@ from typing import TYPE_CHECKING
 from tests.test_limits import _attempt_events
 from tests.test_limits_lesson_3426 import _write, budgets
 
-from dev_org import delivery_wiring
-from dev_org.attempts import run
-from dev_org.commands.diagnose import read_trace
-from dev_org.core.flow import diagnosis as flow_diagnosis
+from dev_org.core.observe.flow.flow import diagnosis as flow_diagnosis
+from dev_org.entries.commands.diagnose import read_trace
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import run
 
 if TYPE_CHECKING:
     import pathlib

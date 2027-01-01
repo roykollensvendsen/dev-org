@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.merge import MergeState, PullRequest
-from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT, count_return, returns_on_head
-from dev_org.core.merge.tests.test_conflict_given_up import _Gateway, _Pass
-from dev_org.core.ready_pr_guard import conflict_already_tried
+from dev_org.core.merge.drafts.ready_pr_guard import conflict_already_tried
+from dev_org.core.merge.steps.merge import MergeState, PullRequest
+from dev_org.core.merge.steps.merge.conflict_give_up import DELIVERY_LIMIT, count_return, returns_on_head
+from dev_org.core.merge.steps.merge.tests.test_conflict_given_up import _Gateway, _Pass
 
 AT = datetime(2026, 12, 20, 7, 9, tzinfo=UTC)  # 08.09 Oslo time
 PR = PullRequest(number="2080", branch="devorg/1698-quality-tab", head_sha="d9f27893")

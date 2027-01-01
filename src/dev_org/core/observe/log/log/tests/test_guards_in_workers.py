@@ -12,12 +12,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import STORE_FILENAME
+from dev_org.core.observe.log.log import STORE_FILENAME
 
 if TYPE_CHECKING:
     import pytest
 
-_ROOT = Path(__file__).resolve().parents[5]
+_ROOT = Path(__file__).resolve().parents[7]
 _TESTS_DIR = _ROOT / "tests"
 
 _CLEAN_TESTS = """

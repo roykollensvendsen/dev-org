@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import stale_review
-from dev_org.core.stale_review import ask_again
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.merge.gate import stale_review
+from dev_org.core.merge.gate.stale_review import ask_again
 
 _LIMIT = 10
 _OLD, _NEW = "a" * 40, "b" * 40

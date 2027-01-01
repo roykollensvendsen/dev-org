@@ -17,10 +17,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.quality_rust import RustAdapter, source_dir
-from dev_org.core.quality import measure, paths
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.agents.quality_rust import RustAdapter, source_dir
+from dev_org.core.observe.quality.quality import measure, paths
+from dev_org.core.observe.quality.quality import profile as quality_profile
 
 
 def measured(checkout: Path) -> dict[str, Any]:

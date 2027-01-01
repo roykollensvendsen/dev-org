@@ -6,10 +6,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.core.engine_error import engine_error_record
-from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import LESSON_TITLES, FlowResponse
+from dev_org.core.delivery.failures.engine_error import engine_error_record
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding, diagnose
+from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.flow.flow.response import LESSON_TITLES, FlowResponse
 
 NOW = datetime(2026, 12, 22, 3, 0, tzinfo=UTC)
 SINCE = NOW - timedelta(hours=2)

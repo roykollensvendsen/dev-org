@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents import claude_code, credential_reads
-from dev_org.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents import claude_code, credential_reads
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
 
-SOURCE = Path(__file__).resolve().parents[4] / "src" / "dev_org"
-RULES_FILE = SOURCE / "agents" / "credential_reads.py"
+SOURCE = Path(__file__).resolve().parents[5] / "src" / "dev_org"
+RULES_FILE = SOURCE / "adapters" / "agents" / "credential_reads.py"
 
 #: The rules a secret-file read is judged by, under the names they are defined with.
 _RULES = {

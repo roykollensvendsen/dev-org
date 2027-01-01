@@ -4,7 +4,7 @@ A ready issue that is no slice gets one note naming its faults in
 BOARD-R6 order, and under them what to mend for the first fault, with
 that part of the template written as it should be. The sentence helpers
 and the writer it shares with the other kinds stand in the package,
-:mod:`dev_org.core.comments`, which they are read from when a note is
+:mod:`dev_org.core.merge.gate.comments`, which they are read from when a note is
 written.
 """
 
@@ -14,12 +14,12 @@ import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from dev_org.core import comments
+from dev_org.core.merge.gate import comments
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
-    from dev_org.core.comments import CommentBoard, FaultInput
+    from dev_org.core.merge.gate.comments import CommentBoard, FaultInput
 
 
 def _fault_parts(fault: FaultInput) -> tuple[str, str]:

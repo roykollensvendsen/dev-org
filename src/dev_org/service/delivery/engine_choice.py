@@ -14,9 +14,9 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.agents import registry as engine_registry
-from dev_org.agents.engine_settings import claude_simple_model
+from dev_org.adapters.agents import registry as engine_registry
+from dev_org.adapters.agents.engine_settings import claude_simple_model
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import pathlib

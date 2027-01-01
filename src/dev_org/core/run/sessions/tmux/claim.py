@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux.names import DEVORG, DEVORG_TMUX_SERVER, OWNED_MARK, session_option_target
+from dev_org.core.run.sessions.tmux.names import DEVORG, DEVORG_TMUX_SERVER, OWNED_MARK, session_option_target
 
 if TYPE_CHECKING:
-    from dev_org.core.tmux.frame import DevorgFrame
+    from dev_org.core.run.sessions.tmux.frame import DevorgFrame
 
 
 def claim_dedicated_session(frame: DevorgFrame, server: str | None) -> list[str]:

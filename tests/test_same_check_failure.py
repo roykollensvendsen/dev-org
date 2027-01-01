@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.same_check_failure import KIND, AttemptEnd, same_check_failure
+from dev_org.model.results.same_check_failure import KIND, AttemptEnd, same_check_failure
 
 ERROR = "ModuleNotFoundError: No module named 'textual'"
 

@@ -16,14 +16,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.decision_hold import owner_decision
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL, STOPPED_LABEL
-from dev_org.core.slice_parser import CRITERIA_MAX, TITLE_MAX, parse_body
+from dev_org.model.backlog.decision_hold import owner_decision
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL, STOPPED_LABEL
+from dev_org.model.slices.slice_parser import CRITERIA_MAX, TITLE_MAX, parse_body
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The rule ``flow.relieved`` names when this relief labels the top blocker ``ready``.
 RULE = "top_blocker_slice_ready"

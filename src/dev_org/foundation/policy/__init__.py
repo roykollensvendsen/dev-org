@@ -7,7 +7,7 @@ model; the same evaluator is used by the performing call and by
 `evaluate_action`.
 """
 
-from dev_org.policy.engine import (
+from dev_org.foundation.policy.engine import (
     CHANGE_WORKSPACE,
     CREATE_PR,
     MERGE,
@@ -19,7 +19,7 @@ from dev_org.policy.engine import (
     PolicyEngine,
     Rule,
 )
-from dev_org.policy.owner_only import OWNER_ONLY_COMMANDS, is_owner_only
+from dev_org.foundation.policy.owner_only import OWNER_ONLY_COMMANDS, is_owner_only
 
 __all__ = [
     "CHANGE_WORKSPACE",

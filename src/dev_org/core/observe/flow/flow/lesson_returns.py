@@ -23,9 +23,9 @@ from datetime import datetime, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.flow.model_calls import MODEL_CALLS_FAIL
-from dev_org.core.flow.step_failures import STEP_FAILS, same_cause
-from dev_org.core.labels import READY_LABEL
+from dev_org.core.observe.flow.flow.model_calls import MODEL_CALLS_FAIL
+from dev_org.core.observe.flow.flow.step_failures import STEP_FAILS, same_cause
+from dev_org.model.names.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

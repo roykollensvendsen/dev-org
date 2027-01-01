@@ -12,15 +12,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, delivery_wiring, hub_facts
-from dev_org.core import hub_checks
-from dev_org.core.delivery_error import DeliveryRefusedError
-from dev_org.core.log import LogRecord, make_record
-from dev_org.core.views import log_view
-from dev_org.core.views.issue_state import issue_state
-from dev_org.loop_events import loop_event_sink
-from dev_org.sinks import loop_journal, records
-from dev_org.sinks.records import log_record_for, log_store
+from dev_org import cli
+from dev_org.core.observe.log.log import LogRecord, make_record
+from dev_org.core.observe.views.views import log_view
+from dev_org.core.observe.views.views.issue_state import issue_state
+from dev_org.model.contracts.delivery_error import DeliveryRefusedError
+from dev_org.model.machines import hub_checks
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.hosts import hub_facts
+from dev_org.service.journal.sinks import loop_journal, records
+from dev_org.service.journal.sinks.records import log_record_for, log_store
+from dev_org.service.loop.loop_events import loop_event_sink
 
 if TYPE_CHECKING:
     import argparse
@@ -131,8 +133,12 @@ def test_the_log_command_prints_the_words_deliver_printed(
         raise _refusal()
 
     monkeypatch.setattr(delivery_wiring, "_run_delivery", refuse)
-    monkeypatch.setattr("dev_org.commands.deliver_guard.guard_deliverable", lambda *_a, **_k: None)
-    monkeypatch.setattr("dev_org.commands.stop_issue.deliver_restart_stopped", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        "dev_org.entries.commands.deliver.deliver_guard.guard_deliverable", lambda *_a, **_k: None
+    )
+    monkeypatch.setattr(
+        "dev_org.entries.commands.stop.stop_issue.deliver_restart_stopped", lambda *_a, **_k: None
+    )
     assert cli.main(["deliver", "7"]) == 1
     printed = capsys.readouterr().out
     assert f"  why:  {WHY}\n  next: {NEXT}\n" in printed

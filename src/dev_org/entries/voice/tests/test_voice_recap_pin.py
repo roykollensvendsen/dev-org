@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
-from dev_org.voice.look import LookService
-from dev_org.voice.say import build_say
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.say import build_say
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 
 NEEDS = "Needs you: issue 16, orders export, a split; issue 15, card or invoice, a question."

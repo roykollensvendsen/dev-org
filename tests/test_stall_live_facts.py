@@ -14,12 +14,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import settings
-from dev_org.core import merge_pass as core_merge_pass
-from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway.github.shapes import shape_open_pr
-from dev_org.gateway.service import GatewayService
-from dev_org.loop_wiring import merge_pass, stall_facts
+from dev_org.adapters.gateway.github.shapes import shape_open_pr
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.gate import merge_pass as core_merge_pass
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.service import settings
+from dev_org.service.loop.loop_wiring import merge_pass, stall_facts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -159,7 +159,7 @@ def loop(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Loop:
     monkeypatch.setattr(settings, "PEM_FILE", key)
     monkeypatch.setattr(settings, "read_key", lambda _name: "1")
     monkeypatch.setattr(stall_watch, "datetime", Clock)
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stalls.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "stalls.json")
     monkeypatch.setattr(core_merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     monkeypatch.setattr(merge_pass, "merge_event_sink", lambda: made.note)
     return made

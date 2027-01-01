@@ -14,8 +14,8 @@ import ast
 from pathlib import Path
 from typing import Any, get_protocol_members
 
-from dev_org.sinks import records
-from dev_org.state.store import AttemptStore, InMemoryStore, TaskStore
+from dev_org.foundation.state.store import AttemptStore, InMemoryStore, TaskStore
+from dev_org.service.journal.sinks import records
 
 
 def _operations(*contracts: type) -> set[str]:

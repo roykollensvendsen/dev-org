@@ -10,13 +10,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import retry_failures
+from dev_org.core.delivery.attempts import retry_failures
 
 if TYPE_CHECKING:
     import pathlib
 
 _BRANCH = "devorg/5214-the-quality-tab-draws"
-_TEST = "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py::test_every_view_test_has_a_recorded_time"
+_TEST = "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py::test_every_view_test_has_a_recorded_time"
 
 
 def _git(common: pathlib.Path) -> object:

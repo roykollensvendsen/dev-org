@@ -26,19 +26,23 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, delivery_wiring, gh_token, settings
-from dev_org.commands import loop_stop_reason, refill_wiring, work
-from dev_org.core import merge_pass
-from dev_org.gateway.board_read import reads
-from dev_org.gateway.github.client import GitHubClient
+from dev_org import cli
+from dev_org.adapters.gateway.board_read import reads
+from dev_org.adapters.gateway.github.client import GitHubClient
+from dev_org.core.merge.gate import merge_pass
+from dev_org.entries.commands import work
+from dev_org.entries.commands.work import loop_stop_reason, refill_wiring
+from dev_org.foundation.support import gh_token
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring
 
 if TYPE_CHECKING:
     import argparse
     import urllib.request
     from collections.abc import Iterator, Sequence
 
-    from dev_org.core.board_loop import BoardLoop
-    from dev_org.core.merge_timer import MergeTimer
+    from dev_org.core.board.loop.board_loop import BoardLoop
+    from dev_org.core.merge.gate.merge_timer import MergeTimer
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "dev_org"
@@ -234,7 +238,7 @@ cur.execute("DELETE FROM devorg_operations WHERE operation_key = %s", (key,))
 
 @pytest.mark.parametrize("call", FORBIDDEN.values(), ids=FORBIDDEN.keys())
 def test_each_forbidden_call_is_caught(call: str) -> None:
-    name = "src/dev_org/gateway/planted.py"
+    name = "src/dev_org/adapters/gateway/planted.py"
 
     assert forbidden_calls_in(f"{ALLOWED}\n{call}\n", name) == [f"{name}:8"]
 

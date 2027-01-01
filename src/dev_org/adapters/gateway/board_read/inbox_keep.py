@@ -16,13 +16,13 @@ import datetime as dt
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.board_holds import edited_after_acceptance, from_outside
-from dev_org.state.outside_inbox import AcceptedBodies, InboxEntry, InboxFile, body_fingerprint
+from dev_org.foundation.state.outside_inbox import AcceptedBodies, InboxEntry, InboxFile, body_fingerprint
+from dev_org.model.board.board_holds import edited_after_acceptance, from_outside
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 def keep_inbox(repo: str, board: Sequence[BoardIssue], raw: Sequence[dict[str, Any]]) -> None:

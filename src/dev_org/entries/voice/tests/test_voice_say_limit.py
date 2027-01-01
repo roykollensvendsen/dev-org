@@ -19,14 +19,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.voice.look import LookService
-from dev_org.voice.plugin import VoicePlugin
-from dev_org.voice.say import MAX_SAY, MAX_TOTAL, SIMULATED_PREFIX, outside_quotes
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.plugin import VoicePlugin
+from dev_org.entries.voice.say import MAX_SAY, MAX_TOTAL, SIMULATED_PREFIX, outside_quotes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-SHOP = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
+SHOP = pathlib.Path(__file__).resolve().parents[5] / "example" / "shop"
 #: A title too long to say whole, given to every added issue instead of a short name.
 LONG_TITLE = "The order confirmation e-mail shows the delivery date and the tracking link"
 #: The fixture's issue each added issue is copied from: ready, running, split, question.

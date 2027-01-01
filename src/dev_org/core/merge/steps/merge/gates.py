@@ -11,20 +11,24 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.merge.model import (
+from dev_org.core.merge.gate.stale_review import STALE_REASON
+from dev_org.core.merge.steps.merge.model import (
     HELD_BY_HAND,
     HELD_FOR_LIKENESS,
     RISK_ORDER,
     MergeDecision,
     _coerce_pr,
 )
-from dev_org.core.merge.protected_approval import APPROVAL_KEPT, WAITS_FOR_OPERATOR, approval_outcome
-from dev_org.core.stale_review import STALE_REASON
+from dev_org.core.merge.steps.merge.protected_approval import (
+    APPROVAL_KEPT,
+    WAITS_FOR_OPERATOR,
+    approval_outcome,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from dev_org.core.merge.model import MergePolicy, MergeState, PullRequest
+    from dev_org.core.merge.steps.merge.model import MergePolicy, MergeState, PullRequest
 
 #: The skip reason of a pull request dev-org's own record did not open (GIT-R22, issue #5776).
 NOT_OPENED_BY_DEVORG = "not opened by dev-org"

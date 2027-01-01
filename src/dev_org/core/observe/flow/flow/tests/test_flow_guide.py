@@ -6,9 +6,9 @@ import argparse
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.commands import who
-from dev_org.core import maintainers
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     import pytest
 
 ROOT = maintainers.default_root()
-FOLDER = ROOT / "src" / "dev_org" / "core" / "flow"
+FOLDER = ROOT / "src" / "dev_org" / "core" / "observe" / "flow" / "flow"
 SECTIONS = (
     "What it is for",
     "What is here",
@@ -73,12 +73,12 @@ def test_the_guide_is_short_and_answers_each_question() -> None:
 
 
 def test_who_names_the_guide_as_the_module_expert(capsys: pytest.CaptureFixture[str]) -> None:
-    target = "src/dev_org/core/flow/diagnosis.py"
+    target = "src/dev_org/core/observe/flow/flow/diagnosis.py"
     args = argparse.Namespace(target=target, repo="owner/repo", json=False)
 
     assert who.who(args, read_body=lambda _repo, _number: "", root=ROOT) == 0
 
-    assert "module expert: src/dev_org/core/flow/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/core/observe/flow/flow/AGENTS.md" in capsys.readouterr().out
 
 
 def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:

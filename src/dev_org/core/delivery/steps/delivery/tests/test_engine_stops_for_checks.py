@@ -20,24 +20,24 @@ import subprocess
 
 import pytest
 
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.protocol import DeliveryPartialError
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.checks import (
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.protocol import DeliveryPartialError
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.checks import (
     CHECK_MARGIN_S,
     CHECK_RESERVE_FALLBACK_S,
     CHECKS_MEASURED_EVENT,
     last_check_time_from,
 )
-from dev_org.core.delivery.tests.test_delivery import (
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
     FakeBoard,
     FakeGateway,
     FakeGit,
     _git,
     _git_out,
 )
-from dev_org.delivery_wiring import last_check_time as _last_check_time
-from dev_org.state.models import Task
+from dev_org.foundation.state.models import Task
+from dev_org.service.delivery.delivery_wiring import last_check_time as _last_check_time
 
 
 @pytest.fixture

@@ -2,7 +2,7 @@
 
 The entry use cases shared by the REST and MCP inbound entries (A77) live in
 :class:`EntryService`. The command-line use cases live below it: the command
-modules under :mod:`dev_org.commands` are thin argument/printing adapters over
+modules under :mod:`dev_org.entries.commands` are thin argument/printing adapters over
 these functions, so the same delivery, observation, and communication logic is
 available to any entry without importing the CLI (issue t-GH-267).
 
@@ -18,38 +18,39 @@ from typing import TYPE_CHECKING
 
 import psycopg
 
-from dev_org import board_wiring as _board_wiring
-from dev_org import cli_errors, settings
-from dev_org.core.board import (
+from dev_org.core.board.issues.work_view import WorkView
+from dev_org.core.run.sessions.comm import SessionComms, UnknownRoleError
+from dev_org.core.run.sessions.message_channel import MessageChannel
+from dev_org.core.run.sessions.session_registry import SessionRegistry
+from dev_org.core.run.sessions.tmux import DEVORG_TMUX_SERVER, TmuxSessions
+from dev_org.foundation.state import trace_file as _trace_file
+from dev_org.foundation.state.pg.pg_store import PostgresStore
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.state.trace_records.trace import RawTraceTail, load_trace, read_trace_records
+from dev_org.foundation.support.knowledge.memory import KnowledgeProposal, ScopeRefusedError
+from dev_org.foundation.support.profile import (
+    ProfileError,
+    hub_credentialed,
+    resolve_profile,
+)
+from dev_org.model.board.board import (
     BoardIssue,
     eligible,
     pick,
     slice_reasons,
 )
-from dev_org.core.board_states import BoardKeeper, IssueFacts
-from dev_org.core.board_states import stamp as board_stamp
-from dev_org.core.checkout_status import CheckoutStatus
-from dev_org.core.comm import SessionComms, UnknownRoleError
-from dev_org.core.delivery_error import DeliveryError, DeliveryRefusedError
-from dev_org.core.message_channel import MessageChannel
-from dev_org.core.session_registry import SessionRegistry
-from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
-from dev_org.core.work_view import WorkView
-from dev_org.entry_service import EntryRecords, EntryService
-from dev_org.follow import watch as _follow_watch
-from dev_org.follow.watch import durable_events
-from dev_org.hub_store import open_hub_store
-from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
-from dev_org.loop_control import start_loop, stop_loop
-from dev_org.profile import (
-    ProfileError,
-    hub_credentialed,
-    resolve_profile,
-)
-from dev_org.state import trace_file as _trace_file
-from dev_org.state.pg.pg_store import PostgresStore
-from dev_org.state.store import InMemoryStore
-from dev_org.trace_records.trace import RawTraceTail, load_trace, read_trace_records
+from dev_org.model.board.board_states import BoardKeeper, IssueFacts
+from dev_org.model.board.board_states import stamp as board_stamp
+from dev_org.model.board.checkout_status import CheckoutStatus
+from dev_org.model.contracts.delivery_error import DeliveryError, DeliveryRefusedError
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring as _board_wiring
+from dev_org.service.hosts.hub_store import open_hub_store
+from dev_org.service.journal.follow import watch as _follow_watch
+from dev_org.service.journal.follow.watch import durable_events
+from dev_org.service.loop import cli_errors
+from dev_org.service.loop.entry_service import EntryRecords, EntryService
+from dev_org.service.loop.loop_control import start_loop, stop_loop
 
 # The follow view reads the hub's events read-only; the joining part picks the store.
 _follow_watch.EVENT_LOG = functools.partial(PostgresStore, read_only=True)
@@ -166,7 +167,7 @@ def _durable_store(*, read_only: bool = False) -> PostgresStore | None:
     """A PostgresStore on the durable log; None when it is unreachable.
 
     The service's own door, for its follow lookback; commands open the store
-    through :mod:`dev_org.commands.durable_store` (issue #4060).
+    through :mod:`dev_org.entries.cli.durable_store` (issue #4060).
 
     ``read_only`` constructs a store that performs no DDL, so the read path
     never creates tables or recreates the append-only trigger — reads do not

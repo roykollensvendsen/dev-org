@@ -1,6 +1,6 @@
 """The split proposal step: dev-org asks for a split on its own.
 
-src/dev_org/core/split/ writes the ``split`` note of BOARD-R49 from an
+src/dev_org/core/plan/slices/split/ writes the ``split`` note of BOARD-R49 from an
 engine session's proposal (``propose_a_split``) and, when an open delivery
 breaks a count of BOARD-R5, sets ``needs:split`` once and offers the split
 before any delivery starts (BOARD-R52, ``flag_split_needs``). These tests
@@ -17,10 +17,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org.core import split
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.split import (
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.plan.slices import split
+from dev_org.core.plan.slices.split import (
     SplitPart,
     SplitProposal,
     flag_split_needs,
@@ -29,15 +28,16 @@ from dev_org.core.split import (
     propose_a_split,
     splits_to_offer,
 )
-from dev_org.core.split.proposal import proposal_to_dict
-from dev_org.core.split.render import (
+from dev_org.core.plan.slices.split.proposal import proposal_to_dict
+from dev_org.core.plan.slices.split.render import (
     AnsweredFields,
     TimeoutNoteFields,
     render_answered_comment,
     render_timeout_split_note,
 )
-from dev_org.core.verdicts import CriterionVerdict, VerdictKind
-from dev_org.state import Store
+from dev_org.foundation.state import Store
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.verdicts import CriterionVerdict, VerdictKind
 
 LARGE_TITLE = "The orders page needs an export that also totals by customer and day"
 FOUR_BODY = """## Why

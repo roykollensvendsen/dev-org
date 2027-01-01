@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.providers import (
+from dev_org.adapters.machines.providers import (
     CloudWorkerPoolProvider,
     DirectExecutionBackend,
     ExecutionProfile,

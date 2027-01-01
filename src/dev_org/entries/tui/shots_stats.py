@@ -3,7 +3,7 @@
 The tab's own picture shows only its first chart, bars per hour, so a pull
 request that changed another chart, or the curve that ``v`` shows, said no
 screen changed. Each chart is drawn here on the fixed Stats document of
-:mod:`dev_org.tui.shots_tabs`, named ``stats-<chart>``, and the first chart's
+:mod:`dev_org.entries.tui.shots_tabs`, named ``stats-<chart>``, and the first chart's
 curve as ``stats-merges-curve``.
 """
 
@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING, Any
 
 from textual.widgets import TabbedContent
 
-from dev_org.tui import screens, shots_tabs, stats
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.tui import screens, shots_tabs, stats
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     from textual.pilot import Pilot

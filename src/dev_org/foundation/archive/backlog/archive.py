@@ -8,7 +8,7 @@ it back from disk. It also notes which numbers the last complete board read
 saw open, so the board read can tell which ones have closed since.
 
 One record, ``backlog-archive/<number>.json``, has the backup entry's shape
-of :mod:`dev_org.backlog.lookup`: ``number``, ``kind`` (``issue`` or
+of :mod:`dev_org.foundation.archive.backlog.lookup`: ``number``, ``kind`` (``issue`` or
 ``pull_request``), ``title``, ``body``, ``labels``, ``state`` and
 ``closed_at``, and ``close_reason`` when the closer gave one. Nothing here calls a tracker.
 """
@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Collection

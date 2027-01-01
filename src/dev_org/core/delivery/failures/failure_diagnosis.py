@@ -26,9 +26,9 @@ import re
 import tomllib
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.board_files import expected_files
-from dev_org.core.branches import is_own_branch
-from dev_org.core.repeat_guard import Attempt, attempt_from_record
+from dev_org.core.board.loop.repeat_guard import Attempt, attempt_from_record
+from dev_org.model.board.board_files import expected_files
+from dev_org.model.names.branches import is_own_branch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence

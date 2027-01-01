@@ -4,7 +4,7 @@ Epic #4283 asks that every old pull request can be looked up without GitHub.
 :class:`ClosedPulls` remembers the open pull requests one merge pass read.
 A pull request open at one pass and gone at the next has merged or closed,
 so its last seen number, title, body, head commit and the issue it closes
-are kept once in the archive of :mod:`dev_org.backlog.archive`, with
+are kept once in the archive of :mod:`dev_org.foundation.archive.backlog.archive`, with
 ``merged`` or ``closed`` as its state. The loop still decides from GitHub
 (BOARD-R1); this copy is only dev-org's record of what GitHub said.
 """
@@ -15,7 +15,7 @@ import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org.backlog import archive
+from dev_org.foundation.archive.backlog import archive
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

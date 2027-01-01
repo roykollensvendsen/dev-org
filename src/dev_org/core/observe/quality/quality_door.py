@@ -1,7 +1,7 @@
 """The one door the quality commands reach the quality area through (issue #3916).
 
 ``dev-org quality``, ``dev-org move`` and the idle lane's refill wiring used to
-import fifteen submodules of :mod:`dev_org.core.quality` between them, so any
+import fifteen submodules of :mod:`dev_org.core.observe.quality.quality` between them, so any
 rename inside that package reached into three commands (epic #3322). They
 now import only this door, which offers the functions they call and no
 others. Each function looks its target up when it is called, so a test that
@@ -12,29 +12,29 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality import deliveries as _deliveries
-from dev_org.core.quality import delivery_effect as _effect
-from dev_org.core.quality import edges as _edges
-from dev_org.core.quality import groom as _groom
-from dev_org.core.quality import history as _history
-from dev_org.core.quality import jobs as _jobs
-from dev_org.core.quality import measure as _measure
-from dev_org.core.quality import moved_upward as _moved_upward
-from dev_org.core.quality import profile as _profile
-from dev_org.core.quality import project_store as _project_store
-from dev_org.core.quality import self_reviews as _self_reviews
-from dev_org.core.quality import stability as _stability
-from dev_org.core.quality import sublevels as _sublevels
-from dev_org.core.quality import trial as _trial
-from dev_org.core.quality.jobs import CHANGE_DAYS, JobInputs
-from dev_org.core.quality.profile import CLEAN, Profile
+from dev_org.core.observe.quality.quality import deliveries as _deliveries
+from dev_org.core.observe.quality.quality import delivery_effect as _effect
+from dev_org.core.observe.quality.quality import edges as _edges
+from dev_org.core.observe.quality.quality import groom as _groom
+from dev_org.core.observe.quality.quality import history as _history
+from dev_org.core.observe.quality.quality import jobs as _jobs
+from dev_org.core.observe.quality.quality import measure as _measure
+from dev_org.core.observe.quality.quality import moved_upward as _moved_upward
+from dev_org.core.observe.quality.quality import profile as _profile
+from dev_org.core.observe.quality.quality import project_store as _project_store
+from dev_org.core.observe.quality.quality import self_reviews as _self_reviews
+from dev_org.core.observe.quality.quality import stability as _stability
+from dev_org.core.observe.quality.quality import sublevels as _sublevels
+from dev_org.core.observe.quality.quality import trial as _trial
+from dev_org.core.observe.quality.quality.jobs import CHANGE_DAYS, JobInputs
+from dev_org.core.observe.quality.quality.profile import CLEAN, Profile
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from datetime import datetime
     from pathlib import Path
 
-    from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts, LanguageAdapter
 
 __all__ = [
     "CHANGE_DAYS",

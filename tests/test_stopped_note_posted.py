@@ -12,13 +12,17 @@ from typing import Any, cast
 
 import pytest
 
-from dev_org.agents.protocol import EngineError
-from dev_org.core import checks_handback
-from dev_org.core.comments import OPENINGS, STOPPED, marker_for
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway, _repo, _StepEngine
-from dev_org.core.lifecycle import OUTCOME_COMPLETE, OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
-from dev_org.gateway.service import GatewayService
+from dev_org.adapters.agents.protocol import EngineError
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import (
+    _Gateway,
+    _repo,
+    _StepEngine,
+)
+from dev_org.core.merge.gate.comments import OPENINGS, STOPPED, marker_for
+from dev_org.model.board.lifecycle import OUTCOME_COMPLETE, OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
 
 ISSUE = "GH-2783"
 GUIDE = pathlib.Path(__file__).parent.parent / "docs" / "development" / "synthetic-scenario.md"
@@ -99,7 +103,7 @@ class _Rig:
         def outcome(**_: object) -> AttemptOutcome:
             return judged
 
-        self.patch.setattr("dev_org.core.delivery.attempt.attempt_outcome", outcome)
+        self.patch.setattr("dev_org.core.delivery.steps.delivery.attempt.attempt_outcome", outcome)
         return self.deliver(self.engine)
 
     def event_types(self) -> list[object]:

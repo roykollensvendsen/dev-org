@@ -14,15 +14,15 @@ import pytest
 from tests.loop_lanes import wait_for_lanes
 from tests.test_board_loop import Recorded, issue
 
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway, _git, _repo
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _Gateway, _git, _repo
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 NUMBER = "5828"
 #: The scripted engine commits under the issue's title, so it reads as a commit subject.

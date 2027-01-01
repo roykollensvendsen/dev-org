@@ -5,9 +5,9 @@
 # any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.gateway.outside_agents"
+name = "dev_org.adapters.gateway.outside_agents"
 uses = [
-    "dev_org.state.models",
+    "dev_org.foundation.state.models",
 ]
 
 # Who looks after the outside agents' adapter: read by dev-org who and the delivery brief.

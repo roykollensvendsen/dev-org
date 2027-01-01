@@ -20,12 +20,9 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.test_board_forbidden_writes import BOARD, REPO, GitHub, github
 
-from dev_org import cli, delivery_wiring, quality_refresh
-from dev_org.commands import approve, work
-from dev_org.core.split import SplitPart, SplitProposal, render_proposal_comment
-from dev_org.core.split.tests.split_board import CRITERIA, issue_body
-from dev_org.gateway.github.client import GitHubClient
-from dev_org.gateway.github.tests.test_board_never_does import (
+from dev_org import cli
+from dev_org.adapters.gateway.github.client import GitHubClient
+from dev_org.adapters.gateway.github.tests.test_board_never_does import (
     READY,
     READY_BODY,
     READY_LABELS,
@@ -36,7 +33,12 @@ from dev_org.gateway.github.tests.test_board_never_does import (
     _write_down_calls,
     changes,
 )
-from dev_org.gateway.github.tests.test_delivery_board_writes import Delivery, delivery, origin
+from dev_org.adapters.gateway.github.tests.test_delivery_board_writes import Delivery, delivery, origin
+from dev_org.core.plan.slices.split import SplitPart, SplitProposal, render_proposal_comment
+from dev_org.core.plan.slices.split.tests.split_board import CRITERIA, issue_body
+from dev_org.entries.cli import quality_refresh
+from dev_org.entries.commands import approve, work
+from dev_org.service.delivery import delivery_wiring
 
 if TYPE_CHECKING:
     import urllib.request

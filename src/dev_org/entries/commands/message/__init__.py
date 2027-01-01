@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors
-from dev_org.commands import durable_store, message_wiring
-from dev_org.core.message_channel import MessageChannel
+from dev_org.core.run.sessions.message_channel import MessageChannel
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands.message import message_wiring
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.state.models import Event, Task
+    from dev_org.foundation.state.models import Event, Task
 
 
 def message(args: argparse.Namespace) -> int:

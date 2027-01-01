@@ -17,9 +17,9 @@ from __future__ import annotations
 
 import pytest
 
+from dev_org.adapters.gateway import A2A_PROTOCOL, A2AAdapter, AgentCard
 from dev_org.core import ExtensionLifecycle
-from dev_org.gateway import A2A_PROTOCOL, A2AAdapter, AgentCard
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.store import InMemoryStore
 
 
 def make_lifecycle() -> ExtensionLifecycle:

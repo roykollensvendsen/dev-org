@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from dev_org.agents.quality_rust.functions import mask
+from dev_org.adapters.agents.quality_rust.functions import mask
 
 _CFG_TEST = re.compile(r"#\[cfg\(test\)\]")
 _USE = re.compile(r"\buse\s+([^;]*);")

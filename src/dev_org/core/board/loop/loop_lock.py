@@ -34,9 +34,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core import stop_request
-from dev_org.state import forms
-from dev_org.state.generations import generation_of_version
+from dev_org.core.board.loop import stop_request
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.generations import generation_of_version
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

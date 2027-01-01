@@ -12,10 +12,10 @@ import shlex
 import subprocess
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core.delivery.check_env import checks_environment
-from dev_org.core.delivery.checks import run_check
-from dev_org.core.delivery.local_tests import local_tests
-from dev_org.core.delivery.self_review import (
+from dev_org.core.delivery.steps.delivery.check_env import checks_environment
+from dev_org.core.delivery.steps.delivery.checks import run_check
+from dev_org.core.delivery.steps.delivery.local_tests import local_tests
+from dev_org.core.delivery.steps.delivery.self_review import (
     FixHooks,
     Round,
     SelfReviewInput,
@@ -23,14 +23,14 @@ from dev_org.core.delivery.self_review import (
     facts_of,
     run_self_review,
 )
-from dev_org.core.processes import check_mark
-from dev_org.state import forms
+from dev_org.core.delivery.workspace.processes import check_mark
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
 
-    from dev_org.core.delivery.pr_review import ReviewEngine
+    from dev_org.core.delivery.steps.delivery.pr_review import ReviewEngine
 
 
 #: The seconds the tests a fix touches may take before the fix is dropped.

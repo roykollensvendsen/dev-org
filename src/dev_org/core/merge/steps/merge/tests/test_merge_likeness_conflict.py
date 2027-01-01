@@ -10,12 +10,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.merge import MergePolicy, MergeService, PullRequest
-from dev_org.core.merge.likeness_overdue import LIKENESS_RULE
-from dev_org.core.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
-from dev_org.core.views.needs import open_stalls
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, PullRequest
+from dev_org.core.merge.steps.merge.likeness_overdue import LIKENESS_RULE
+from dev_org.core.merge.steps.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
+from dev_org.core.observe.views.views.needs import open_stalls
 
-VIEW_FILE = "src/dev_org/tui/sections.py"
+VIEW_FILE = "src/dev_org/entries/tui/sections.py"
 AT_1438 = datetime(2026, 12, 24, 14, 38, tzinfo=UTC)
 
 

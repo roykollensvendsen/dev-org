@@ -10,8 +10,8 @@ from __future__ import annotations
 import pathlib
 from typing import Any
 
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.delivery.tests.test_delivery import (
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
     FakeBoard,
     FakeGateway,
     FakeGit,
@@ -20,7 +20,7 @@ from dev_org.core.delivery.tests.test_delivery import (
     _git_out,
     _worktree_repo,
 )
-from dev_org.core.workspace import partial_start
+from dev_org.core.delivery.workspace.workspace import partial_start
 
 _OLDER = "20261229T120000Z"
 _NEWER = "20261230T120000Z"

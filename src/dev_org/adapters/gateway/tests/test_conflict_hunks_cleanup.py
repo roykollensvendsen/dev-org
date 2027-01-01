@@ -10,8 +10,8 @@ from __future__ import annotations
 import shutil
 from typing import TYPE_CHECKING
 
-from dev_org.core.merge.tests.test_conflict_hunks_real import _recorded_origin
-from dev_org.gateway import conflict_hunks
+from dev_org.adapters.gateway import conflict_hunks
+from dev_org.core.merge.steps.merge.tests.test_conflict_hunks_real import _recorded_origin
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -13,9 +13,10 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.branches import is_delivery_branch
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
-from dev_org.core.sent_back import (
+from dev_org.adapters.gateway.conflict_hunks import trial_rebase_hunks
+from dev_org.model.names.branches import is_delivery_branch
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.model.results.sent_back import (
     CONFLICT_EVENT,
     LIKENESS_EVENT,
     LIKENESS_HEADING,
@@ -25,12 +26,11 @@ from dev_org.core.sent_back import (
     SentBack,
     changes_requested,
 )
-from dev_org.gateway.conflict_hunks import trial_rebase_hunks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The hidden line a conflict send-back comment carries, with the head it was made on (issue #1441).
 CONFLICT_MARK = "<!-- dev-org:conflict-return head="

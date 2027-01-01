@@ -14,17 +14,17 @@ from typing import Any
 import pytest
 from textual.widgets import DataTable, TabbedContent
 
-from dev_org import cli_shell
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import quality as quality_cmd
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import measure as quality
-from dev_org.follow import module_work
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import quality as quality_cmd
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
+from dev_org.service.journal.follow import module_work
 
-CRATE = (Path(__file__).resolve().parents[4] / "tests") / "fixtures" / "rust_checkout"
+CRATE = (Path(__file__).resolve().parents[6] / "tests") / "fixtures" / "rust_checkout"
 
 
 def _printed(capsys: pytest.CaptureFixture[str]) -> dict[str, Any]:

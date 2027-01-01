@@ -28,7 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.change_frame import RiskClass
+from dev_org.core.generation.switch.change_frame import RiskClass
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

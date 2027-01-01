@@ -9,18 +9,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.attempts.sandbox_job import RoomJob, resolve_commit, run_one_job
-from dev_org.commands import wiring
-from dev_org.core.machines_door import GO_SWITCH, SpendRefused
-from dev_org.git_run import GIT_TIMEOUT_SECONDS
+from dev_org.entries.commands import wiring
+from dev_org.foundation.support.git_run import GIT_TIMEOUT_SECONDS
+from dev_org.model.machines.machines_door import GO_SWITCH, SpendRefused
+from dev_org.service.delivery.attempts.sandbox_job import RoomJob, resolve_commit, run_one_job
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Sequence
     from decimal import Decimal
 
-    from dev_org.attempts.sandbox_job import SandboxIO
-    from dev_org.core.machines_door import JobResult
+    from dev_org.model.machines.machines_door import JobResult
+    from dev_org.service.delivery.attempts.sandbox_job import SandboxIO
 
 #: The first job a room runs: the test suite, with a report to bring home.
 #: The room's network is closed, so the image must already hold the

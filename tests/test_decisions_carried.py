@@ -12,20 +12,20 @@ import pathlib
 import sys
 from datetime import UTC, datetime
 
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.brief import DECIDED_HEADING, DECIDED_RULE, decided_first
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.core.board import BoardIssue
-from dev_org.core.decisions_carried import (
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.brief import DECIDED_HEADING, DECIDED_RULE, decided_first
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.core.plan.groom.decisions_carried import (
     carried_decisions,
     decision_lines,
     decisions_reasons,
     missing_decisions,
     read_epic,
 )
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.split.proposal import SplitPart
-from dev_org.core.split.render import SliceBodyFields, render_slice_body
+from dev_org.core.plan.slices.split.proposal import SplitPart
+from dev_org.core.plan.slices.split.render import SliceBodyFields, render_slice_body
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.slices.slice_parser import parse_slice
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "scripts"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -68,7 +68,7 @@ Split from #780.
 
 ## Expected files
 
-- src/dev_org/tui/app.py
+- src/dev_org/entries/tui/app.py
 
 ## Depends on
 
@@ -114,7 +114,7 @@ def test_the_split_copies_the_epics_decisions_unchanged() -> None:
             part=SplitPart(part=1, criteria=(1,), title="The view shows the board"),
             criteria_texts={1: "1. The view shows the board."},
             depends_on=(),
-            expected_files=("src/dev_org/tui/app.py",),
+            expected_files=("src/dev_org/entries/tui/app.py",),
             when=datetime(2026, 12, 15, tzinfo=UTC),
             decisions=decisions,
         )
@@ -124,7 +124,7 @@ def test_the_split_copies_the_epics_decisions_unchanged() -> None:
     assert decisions_reasons(body, [_issue("780", EPIC_780)]) == []
     # The decisions section does not break the slice grammar the loop reads.
     form = parse_slice(body)
-    assert form.expected_files == ("src/dev_org/tui/app.py",)
+    assert form.expected_files == ("src/dev_org/entries/tui/app.py",)
     assert [criterion.text for criterion in form.criteria] == ["1. The view shows the board."]
 
 

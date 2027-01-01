@@ -105,9 +105,9 @@ rather than left to whoever writes the next loop:
   `decisions/ADR-DEV-012-core-depends-on-contracts-not-concretes.md`,
   `decisions/ADR-DEV-015-insight-and-steering-through-engine-surfaces.md`,
   `decisions/ADR-DEV-016-delivery-entry-durable-lease.md`.
-- `src/dev_org/core/scheduler.py`, `src/dev_org/core/delivery.py`,
-  `src/dev_org/core/board_loop.py`, `src/dev_org/agents/session_history.py`,
-  `src/dev_org/state/store.py`.
+- `src/dev_org/core/board/loop/scheduler.py`, `src/dev_org/core/delivery.py`,
+  `src/dev_org/core/board_loop.py`, `src/dev_org/adapters/agents/session_history.py`,
+  `src/dev_org/foundation/state/store.py`.
 - `tests/test_db_isolation.py`, `tests/test_check_trace.py`,
   `tests/test_delivery_entry.py`, `tests/test_restart_recovery.py`.
 - Issues #166-#170 and the operator-insight review.

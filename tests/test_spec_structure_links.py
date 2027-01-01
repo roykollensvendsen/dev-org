@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from dev_org import cli
-from dev_org.core import spec_structure
+from dev_org.core.plan.spec import spec_structure
 
 SKILL = Path(__file__).resolve().parents[1] / "skills" / "dev-org-start-project" / "SKILL.md"
 #: A whole requirement with its example, so each test adds only its own hole.

@@ -7,8 +7,8 @@ import json
 import subprocess
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands import quality as command
-from dev_org.core.quality import measure as quality
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.commands import quality as command
 
 if TYPE_CHECKING:
     from pathlib import Path

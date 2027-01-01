@@ -2,7 +2,7 @@
 
 The delivery numbers say how often the owner stepped in; these rows say
 where and how, so a reader sees which deliveries needed help. The fold of
-the log in :mod:`dev_org.core.report.totals` makes one row for each step-in
+the log in :mod:`dev_org.core.observe.report.report.totals` makes one row for each step-in
 it counts, so the count and the rows cannot differ. A report without the
 rows, such as one written before they existed, has ``None`` instead.
 """

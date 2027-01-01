@@ -8,19 +8,19 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import losses as losses_command
-from dev_org.core import ready_on_ci
-from dev_org.core.flow import losses, losses_daily, self_questions
-from dev_org.loop_wiring import flow_watch
+from dev_org.core.merge.drafts import ready_on_ci
+from dev_org.core.observe.flow.flow import losses, losses_daily, self_questions
+from dev_org.entries.commands import losses as losses_command
+from dev_org.service.loop.loop_wiring import flow_watch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pytest
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
-FIXTURE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "flow" / "losses.jsonl"
+FIXTURE = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "flow" / "losses.jsonl"
 NOW = datetime(2026, 12, 26, tzinfo=UTC)
 SPLIT_SHAPE = "the split proposal does not cover the issue"
 
@@ -113,7 +113,7 @@ def test_a_day_the_trace_already_holds_is_not_recorded_again() -> None:
 def test_dev_org_losses_json_gives_the_sum(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("dev_org.service.CONFIG_DIR", FIXTURE.parent)
+    monkeypatch.setattr("dev_org.service.loop.service.CONFIG_DIR", FIXTURE.parent)
     monkeypatch.setattr(losses_command, "_TRACE", FIXTURE.name)
     assert losses_command.losses(argparse.Namespace(json=True, now=NOW)) == 0
     printed = json.loads(capsys.readouterr().out)

@@ -10,19 +10,21 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, gh_app_run, settings
-from dev_org.commands import merge_step_wiring, work
-from dev_org.core import loop_handover
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop.open_pr_limit import MEND_HEADING
-from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
+from dev_org.core.board.loop import loop_handover
+from dev_org.core.board.loop.board_loop.open_pr_limit import MEND_HEADING
+from dev_org.core.board.loop.limits import DEFAULT_OPEN_PR_LIMIT
+from dev_org.entries.commands import work
+from dev_org.entries.commands.merge import merge_step_wiring
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring, gh_app_run
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
 
-    from dev_org.core.board_loop import BoardLoop
+    from dev_org.core.board.loop.board_loop import BoardLoop
 
 
 def _slice(number: str, **fields: object) -> BoardIssue:

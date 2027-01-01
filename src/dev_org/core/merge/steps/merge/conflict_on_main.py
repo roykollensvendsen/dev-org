@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.merge.model import PullRequest
+    from dev_org.core.merge.steps.merge.model import PullRequest
 
     Record = Callable[[str, dict[str, object], str], None]
 

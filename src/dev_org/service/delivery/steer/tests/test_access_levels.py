@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org import access_levels
-from dev_org.access_levels import AccessLevel, role_access_level
-from dev_org.mcp import registry
-from dev_org.steer import _can_steer
+from dev_org.entries.api.mcp import registry
+from dev_org.foundation.support import access_levels
+from dev_org.foundation.support.access_levels import AccessLevel, role_access_level
+from dev_org.service.delivery.steer import _can_steer
 
 
 @pytest.mark.parametrize(

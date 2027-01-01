@@ -30,10 +30,10 @@ PR_5219_FILES = [
     "docs/design/tui-demo/quality_draft.py",
     "docs/design/tui-demo/shots/quality/draft-decoupling-dev-org.svg",
     "docs/design/tui-demo/shots/quality/draft-decoupling-rust-trial.svg",
-    "src/dev_org/tui/tests/test_quality_draft_decoupling.py",
+    "src/dev_org/entries/tui/tests/test_quality_draft_decoupling.py",
 ]
 VIEW_GUARDS = (
-    "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py",
+    "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py",
     "tests/test_tui_suite_time.py",
 )
 
@@ -45,7 +45,7 @@ def test_pr_5219_plans_the_two_guards_of_the_views_tests() -> None:
 
 
 def test_the_view_lists_its_guards() -> None:
-    view = next(module for module in _ci_changes.read_modules() if module.name == "dev_org.tui")
+    view = next(module for module in _ci_changes.read_modules() if module.name == "dev_org.entries.tui")
     assert view.guards == VIEW_GUARDS
 
 
@@ -54,19 +54,19 @@ def test_a_plan_without_a_listed_guard_is_refused_with_its_name() -> None:
     plan = _ci_changes.classify(PR_5219_FILES, "pull_request", modules)
     plan["tests"] = " ".join(test for test in plan["tests"].split() if test != VIEW_GUARDS[1])
     assert _ci_changes.missing_guards(plan, modules) == [
-        f"dev_org.tui: guard {VIEW_GUARDS[1]} is missing from the plan"
+        f"dev_org.entries.tui: guard {VIEW_GUARDS[1]} is missing from the plan"
     ]
 
 
 def test_a_guard_whose_file_is_gone_is_refused_with_its_name() -> None:
     gone = "tests/test_no_such_guard.py"
     modules = [
-        dataclasses.replace(module, guards=(gone,)) if module.name == "dev_org.tui" else module
+        dataclasses.replace(module, guards=(gone,)) if module.name == "dev_org.entries.tui" else module
         for module in _ci_changes.read_modules()
     ]
     plan = _ci_changes.classify(PR_5219_FILES, "pull_request", modules)
     assert _ci_changes.missing_guards(plan, modules) == [
-        f"dev_org.tui: guard {gone} is missing from the plan"
+        f"dev_org.entries.tui: guard {gone} is missing from the plan"
     ]
 
 

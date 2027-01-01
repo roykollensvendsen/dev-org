@@ -19,12 +19,14 @@ import jsonschema
 import pytest
 from tests.test_cli_status import NOW, story_env  # noqa: F401 - the held board, log and clock
 
-from dev_org import cli, cli_view, settings
-from dev_org.commands import places as places_module
-from dev_org.commands import status as status_module
-from dev_org.commands.status import show_object
-from dev_org.follow import needs as follow_needs
-from dev_org.gateway.local import LocalBoard
+from dev_org import cli
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import places as places_module
+from dev_org.entries.commands import status as status_module
+from dev_org.entries.commands.status import show_object
+from dev_org.service import settings
+from dev_org.service.journal.follow import needs as follow_needs
 
 SCHEMA_PATH = pathlib.Path(cli.__file__).parent / "schemas" / "dev-org.view.v1.json"
 

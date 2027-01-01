@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
-from dev_org.gateway.github_sent_back import CONFLICT_MARK, SEND_BACK_LIMIT, ConflictReturnMixin
+from dev_org.adapters.gateway.github_sent_back import CONFLICT_MARK, SEND_BACK_LIMIT, ConflictReturnMixin
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 
 HEAD = "abc123"
 

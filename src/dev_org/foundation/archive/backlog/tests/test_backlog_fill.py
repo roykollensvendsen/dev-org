@@ -2,7 +2,7 @@
 
 Step 2 of the own-backlog plan (epic #4283): the store holds whole tasks,
 filled from GitHub at each look while GitHub still decides. The fill in
-``dev_org.backlog.fill`` turns the open issues into ``BacklogTask`` records
+``dev_org.foundation.archive.backlog.fill`` turns the open issues into ``BacklogTask`` records
 and saves each with its tracker number; ``loop_backlog_fill`` in the loop
 wiring runs it at each look, best-effort, without ever stopping the look.
 """
@@ -16,16 +16,16 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.backlog.fill import AUTHOR, DEFAULT_PRIORITY, StoredIssue, fill, task_for
-from dev_org.commands import work
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop.loop import BoardLoop
-from dev_org.core.task_diff import DIFFED
-from dev_org.loop_wiring import task_mirror
-from dev_org.state import InMemoryStore, PostgresStore
+from dev_org.core.board.loop.board_loop.loop import BoardLoop
+from dev_org.core.board.store.task_diff import DIFFED
+from dev_org.entries.commands import work
+from dev_org.foundation.archive.backlog.fill import AUTHOR, DEFAULT_PRIORITY, StoredIssue, fill, task_for
+from dev_org.foundation.state import InMemoryStore, PostgresStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring import task_mirror
 
 if TYPE_CHECKING:
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 DAY = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 NUMBER = 4439

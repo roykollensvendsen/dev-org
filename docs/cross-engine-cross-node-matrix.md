@@ -11,7 +11,7 @@ cell is silently assumed to pass.
 A cell is **verified** when a real run of the code produces the exchange with
 evidence (send → receipt → visible consumption), where the delivery crosses the
 engine-adapter or node boundary shown. The deterministic regression harness
-`src/dev_org/state/tests/test_cross_engine_cross_node_exchange.py`, run in CI, drives the real
+`src/dev_org/foundation/state/tests/test_cross_engine_cross_node_exchange.py`, run in CI, drives the real
 `MessageChannel`, `MessageInbox`, `MessageSink`, and `NodeLeaseService` with
 contract-faithful adapters and leased nodes, and records:
 
@@ -22,7 +22,7 @@ contract-faithful adapters and leased nodes, and records:
 - **consumption** — the recipient marks it `received` then `processed`.
 
 Because every engine adapter already passes the same open contract
-(`src/dev_org/agents/tests/test_agent_adapter_contract.py`, issues #8/#12), an exchange proven on
+(`src/dev_org/adapters/agents/tests/test_agent_adapter_contract.py`, issues #8/#12), an exchange proven on
 the channel through two distinct adapter contracts is verified for any engine
 pair at the contract level. "Not-yet-verified" is reserved for the cells whose
 verification additionally requires a live engine session or a remotely leased

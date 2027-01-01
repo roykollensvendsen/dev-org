@@ -18,11 +18,11 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core import keep
-from dev_org.core.branches import is_delivery_branch, issue_number_from_branch
-from dev_org.core.workspace.git_limit import GIT_TIMEOUT
-from dev_org.state import forms
-from dev_org.state.created_things import LOCAL_BRANCH, WORKING_COPY, CreatedThings
+from dev_org.core.board.loop import keep
+from dev_org.core.delivery.workspace.workspace.git_limit import GIT_TIMEOUT
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.created_things import LOCAL_BRANCH, WORKING_COPY, CreatedThings
+from dev_org.model.names.branches import is_delivery_branch, issue_number_from_branch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

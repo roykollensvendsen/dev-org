@@ -8,8 +8,8 @@ One service keeps its state across the passes, as the loop's service does.
 
 from __future__ import annotations
 
-from dev_org.core.merge import MergeDecision, MergePolicy, MergeService, MergeState
-from dev_org.core.merge.model import HELD_BY_HAND
+from dev_org.core.merge.steps.merge import MergeDecision, MergePolicy, MergeService, MergeState
+from dev_org.core.merge.steps.merge.model import HELD_BY_HAND
 
 NUMBER = "6038"
 

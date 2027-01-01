@@ -1,6 +1,6 @@
 """The follow module takes only the small record contracts it reads (issue #5182).
 
-MOD-R9: a module names the contract it relies on. ``dev_org.follow`` reads the
+MOD-R9: a module names the contract it relies on. ``dev_org.service.journal.follow`` reads the
 watch state, the trace and the attempt records, so no file under it may take
 the whole ``Store``; it takes the per-record contracts instead.
 """
@@ -10,8 +10,8 @@ from __future__ import annotations
 import ast
 import pathlib
 
-FOLLOW = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "follow"
-WHOLE_STORE_MODULES = {"dev_org.state", "dev_org.state.store"}
+FOLLOW = pathlib.Path(__file__).resolve().parents[6] / "src" / "dev_org" / "service" / "journal" / "follow"
+WHOLE_STORE_MODULES = {"dev_org.foundation.state", "dev_org.foundation.state.store"}
 
 
 def _whole_store_imports(path: pathlib.Path) -> list[str]:

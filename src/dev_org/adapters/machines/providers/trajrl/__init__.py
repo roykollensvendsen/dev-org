@@ -10,7 +10,7 @@ expired, or a machine with no measured launch policy.
 
 from __future__ import annotations
 
-from dev_org.providers.trajrl.pinned import (
+from dev_org.adapters.machines.providers.trajrl.pinned import (
     PINNED_SHA256,
     PINNED_VERSION,
     PinnedProgram,

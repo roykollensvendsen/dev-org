@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 from statistics import fmean, median
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow import hourly, unrecorded
+from dev_org.core.observe.flow.flow import hourly, unrecorded
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

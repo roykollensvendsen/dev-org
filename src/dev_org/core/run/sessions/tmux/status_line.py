@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import re
 
-from dev_org.core.tmux.frame import DevorgFrame
-from dev_org.core.tmux.names import DEVORG, session_option_target, window_target
-from dev_org.core.views import windows
+from dev_org.core.observe.views.views import windows
+from dev_org.core.run.sessions.tmux.frame import DevorgFrame
+from dev_org.core.run.sessions.tmux.names import DEVORG, session_option_target, window_target
 
 #: Line 1 of ``dev-org status``: an alarm when one holds, then the count. A
 #: pane shows other words before its first drawing, and those are never taken.

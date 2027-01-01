@@ -11,10 +11,10 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING, Any
 
-from dev_org import workspace_wiring
-from dev_org.core.expert_names import named_experts
-from dev_org.gateway import dependency_reads
-from dev_org.gateway.board_read import expert_reads
+from dev_org.adapters.gateway import dependency_reads
+from dev_org.adapters.gateway.board_read import expert_reads
+from dev_org.model.slices.expert_names import named_experts
+from dev_org.service.hosts import workspace_wiring
 
 if TYPE_CHECKING:
     import pytest
@@ -57,8 +57,8 @@ def test_an_expert_read_that_times_out_leaves_the_file_out() -> None:
 
 def test_open_pr_heads_that_time_out_keep_the_branch(monkeypatch: pytest.MonkeyPatch) -> None:
     """AC2: ``open_pr_heads`` gives None when its call times out, so the branch is not discarded."""
-    monkeypatch.setattr("dev_org.workspace_wiring.shutil.which", lambda _name: "/usr/bin/gh")
-    monkeypatch.setattr("dev_org.hub_repo.hub_repository", lambda: "o/r")
-    monkeypatch.setattr("dev_org.gh_app_run.run_gh", _hang)
+    monkeypatch.setattr("dev_org.service.hosts.workspace_wiring.shutil.which", lambda _name: "/usr/bin/gh")
+    monkeypatch.setattr("dev_org.foundation.support.hub_repo.hub_repository", lambda: "o/r")
+    monkeypatch.setattr("dev_org.service.hosts.gh_app_run.run_gh", _hang)
     assert workspace_wiring.open_pr_heads("devorg/7-x") is None
     assert workspace_wiring.branch_has_pr("devorg/7-x") is True

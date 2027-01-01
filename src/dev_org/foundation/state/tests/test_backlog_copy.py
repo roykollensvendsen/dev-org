@@ -15,12 +15,12 @@ from typing import Any
 
 import pytest
 
-from dev_org.commands import backlog
-from dev_org.core.backlog_copy import DIFFERS, CopyRecorder, comparing
-from dev_org.core.board import BoardIssue
-from dev_org.core.task_diff import DIFF_FAILED, DIFFED
-from dev_org.state.models import BacklogTask
-from dev_org.state.store import InMemoryStore
+from dev_org.core.board.store.backlog_copy import DIFFERS, CopyRecorder, comparing
+from dev_org.core.board.store.task_diff import DIFF_FAILED, DIFFED
+from dev_org.entries.cli import backlog
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
 
 BODY = "## Why\n\nA slice.\n\n## Depends on\n\n- #3\n- #4\n"
 ISSUE = BoardIssue("7", "Show the total", frozenset({"prio:1", "ready"}), body=BODY)

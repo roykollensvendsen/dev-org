@@ -16,15 +16,15 @@ from typing import TYPE_CHECKING
 
 from tests.test_cli_status import _needs_block, _run_status, story_env
 
-from dev_org.core.log import make_record
-from dev_org.core.views import windows
-from dev_org.voice.look.service import LookService
-from dev_org.voice.say import build_say
+from dev_org.core.observe.log.log import make_record
+from dev_org.core.observe.views.views import windows
+from dev_org.entries.voice.look.service import LookService
+from dev_org.entries.voice.say import build_say
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 __all__ = ["story_env"]
 
@@ -41,7 +41,7 @@ ANSWERS = {16: "  dev-org approve 16", 15: '  dev-org answer 15 "<your answer>"'
 _LOG_ROW = re.compile(r"^\d\d:\d\d:\d\d ")
 
 #: The reference story's records folder, which the voice tool reads.
-SHOP = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
+SHOP = pathlib.Path(__file__).resolve().parents[5] / "example" / "shop"
 
 _ISSUE_LINE = re.compile(r"^\S+ #(\d+) ")
 

@@ -25,10 +25,10 @@ from decimal import Decimal
 
 import pytest
 
-from dev_org.agents.protocol import SessionUsage
-from dev_org.commands.status import show_gather, show_render
-from dev_org.core.delivery import DeliveryRunner, model_price, provider_of
-from dev_org.state.models import Event
+from dev_org.adapters.agents.protocol import SessionUsage
+from dev_org.core.delivery.steps.delivery import DeliveryRunner, model_price, provider_of
+from dev_org.entries.commands.status import show_gather, show_render
+from dev_org.foundation.state.models import Event
 
 
 def _git(where: pathlib.Path, *args: str) -> None:

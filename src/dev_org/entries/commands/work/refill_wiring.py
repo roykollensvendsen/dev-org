@@ -13,16 +13,16 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands.modules import graph_lines, modules_root, read_modules
-from dev_org.commands.quality import documents_of
-from dev_org.core import quality_door as quality
-from dev_org.core.board_files import lane_files
-from dev_org.core.refill_hotspots import Hotspot
+from dev_org.core.observe.quality import quality_door as quality
+from dev_org.entries.commands.modules import graph_lines, modules_root, read_modules
+from dev_org.entries.commands.quality import documents_of
+from dev_org.model.backlog.refill_hotspots import Hotspot
+from dev_org.model.board.board_files import lane_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 MODULE_MAP = Path("docs/design/module-map.md")
 #: Where a project's specification lives: the folder the start-project skill

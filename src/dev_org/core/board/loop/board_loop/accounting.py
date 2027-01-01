@@ -67,10 +67,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.already_on_main import on_main_reason
-from dev_org.core.attempt_count import failures_after, follow_line
-from dev_org.core.board_loop.hub_pause import refused_hub_check
-from dev_org.core.board_loop.policy import (
+from dev_org.core.board.loop.already_on_main import on_main_reason
+from dev_org.core.board.loop.board_loop.hub_pause import refused_hub_check
+from dev_org.core.board.loop.board_loop.policy import (
     CHECKS_BROKEN_AFTER,
     CHECKS_BROKEN_RECOVERY_S,
     DETERMINISTIC_FAILURE_REASONS,
@@ -85,16 +84,17 @@ from dev_org.core.board_loop.policy import (
     failure_reason,
     failure_refusal,
 )
-from dev_org.core.delivery_error import DeliveryRefusedError
-from dev_org.core.same_check_failure import AttemptEnd, same_check_failure
+from dev_org.model.contracts.delivery_error import DeliveryRefusedError
+from dev_org.model.results.attempt_count import failures_after, follow_line
+from dev_org.model.results.same_check_failure import AttemptEnd, same_check_failure
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.already_on_main import AlreadyOnMain
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.board_loop.hub_pause import HubPause
-    from dev_org.core.board_loop.provider_pause import ProviderPause
+    from dev_org.core.board.loop.already_on_main import AlreadyOnMain
+    from dev_org.core.board.loop.board_loop.hub_pause import HubPause
+    from dev_org.core.board.loop.board_loop.provider_pause import ProviderPause
+    from dev_org.model.board.board import BoardIssue
 
 
 class FailureAccounting:

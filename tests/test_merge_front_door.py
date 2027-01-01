@@ -13,18 +13,18 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.merge import MergeFront, MergeStateStore, make_merge_policy
-from dev_org.core.quality import measure as quality
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
-from dev_org.gateway.service import GatewayService
-from dev_org.loop_wiring import merge_pass
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.steps.merge import MergeFront, MergeStateStore, make_merge_policy
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.service.loop.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from dev_org.core.merge import MergeGateway
+    from dev_org.core.merge.steps.merge import MergeGateway
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
@@ -49,17 +49,31 @@ def _imports(path: pathlib.Path) -> list[str]:
 
 def test_the_merge_command_has_no_shortcut(tmp_path: Path) -> None:
     assert not [
-        name for name in _imports(SRC / "commands" / "merge.py") if name.startswith("dev_org.gateway")
+        name
+        for name in _imports(SRC / "entries" / "commands" / "merge" / "__init__.py")
+        if name.startswith("dev_org.adapters.gateway")
     ]
     root = tmp_path / "dev_org"
-    for name in ("__init__.py", "commands/__init__.py", "commands/merge.py"):
+    for name in (
+        "__init__.py",
+        "entries/__init__.py",
+        "entries/commands/__init__.py",
+        "entries/commands/merge/__init__.py",
+    ):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text((SRC / name).read_text(encoding="utf-8"), encoding="utf-8")
-    for stub in ("gateway/__init__.py", "gateway/github/__init__.py", "loop_wiring/__init__.py"):
+    for stub in (
+        "adapters/__init__.py",
+        "adapters/gateway/__init__.py",
+        "adapters/gateway/github/__init__.py",
+        "service/__init__.py",
+        "service/loop/__init__.py",
+        "service/loop/loop_wiring/__init__.py",
+    ):
         (root / stub).parent.mkdir(parents=True, exist_ok=True)
         (root / stub).write_text("", encoding="utf-8")
     modules = {m["module"]: m for m in quality.measure(root, None, adapter=PythonAdapter())["modules"]}
-    assert modules["commands.merge"]["shortcut_lines"] == []
+    assert modules["entries.commands.merge"]["shortcut_lines"] == []
 
 
 def test_the_merge_front_door_works_on_a_local_board(tmp_path: Path) -> None:

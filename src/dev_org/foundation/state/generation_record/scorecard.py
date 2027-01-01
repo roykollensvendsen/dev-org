@@ -3,7 +3,7 @@
 :func:`scorecard_lines` lays out the headings, columns, rows and verdict words
 as GEN-E5 of the generations page prints them, from the twin of GEN-E15. The
 rest of the printed form is the job of
-:mod:`dev_org.state.generation_record.text`, which imports this module; this
+:mod:`dev_org.foundation.state.generation_record.text`, which imports this module; this
 module never imports it back. Nothing here does file IO.
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.state.generation_record.check import as_dict, as_int
+from dev_org.foundation.state.generation_record.check import as_dict, as_int
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

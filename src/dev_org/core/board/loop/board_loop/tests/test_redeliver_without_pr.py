@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.policy import RETRY_HOLD_LOOKS
-from dev_org.core.board_loop.without_pr import UNSEEN_LOOKS
-from dev_org.core.review_retry import Review, ReviewRetry, SentBack
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.policy import RETRY_HOLD_LOOKS
+from dev_org.core.board.loop.board_loop.without_pr import UNSEEN_LOOKS
+from dev_org.core.merge.gate.review_retry import Review, ReviewRetry, SentBack
+from dev_org.model.board.board import BoardIssue
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"

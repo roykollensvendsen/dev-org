@@ -16,29 +16,29 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.core import LeaseRefusedError, NodeLeaseService, TaskLifecycle
-from dev_org.core.activation import ActivationEvents, ActivationService
-from dev_org.core.scheduler import ReadyTasks, Scheduler
-from dev_org.core.session_registry import SessionRecords, SessionRegistry
-from dev_org.knowledge import KnowledgeMemory, KnowledgeProposal
-from dev_org.knowledge.memory import KnowledgeRecords
-from dev_org.state.models import Reservation, Task
-from dev_org.state.store import InMemoryStore, ReservationStore
-from dev_org.state.tests.test_comm_record_contracts import _KnowledgeOnly
-from dev_org.state.tests.test_node_lease import FakeClock
-from dev_org.state.tests.test_single_record_contracts import OnlyEvents, OnlySessions, OnlyTasks
+from dev_org.core.board.loop.scheduler import ReadyTasks, Scheduler
+from dev_org.core.generation.switch.activation import ActivationEvents, ActivationService
+from dev_org.core.run.sessions.session_registry import SessionRecords, SessionRegistry
+from dev_org.foundation.state.models import Reservation, Task
+from dev_org.foundation.state.store import InMemoryStore, ReservationStore
+from dev_org.foundation.state.tests.test_comm_record_contracts import _KnowledgeOnly
+from dev_org.foundation.state.tests.test_node_lease import FakeClock
+from dev_org.foundation.state.tests.test_single_record_contracts import OnlyEvents, OnlySessions, OnlyTasks
+from dev_org.foundation.support.knowledge import KnowledgeMemory, KnowledgeProposal
+from dev_org.foundation.support.knowledge.memory import KnowledgeRecords
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-SOURCE = Path(__file__).resolve().parents[4] / "src" / "dev_org"
+SOURCE = Path(__file__).resolve().parents[5] / "src" / "dev_org"
 
 #: Each service's file, and the one small contract its ``store`` is declared as.
 CONTRACTS = {
-    "core/scheduler.py": "ReadyTasks",
-    "core/activation.py": "ActivationEvents",
-    "core/session_registry.py": "SessionRecords",
-    "core/node_lease.py": "ReservationStore",
-    "knowledge/memory.py": "KnowledgeRecords",
+    "core/board/loop/scheduler.py": "ReadyTasks",
+    "core/generation/switch/activation.py": "ActivationEvents",
+    "core/run/sessions/session_registry.py": "SessionRecords",
+    "core/run/machines/node_lease.py": "ReservationStore",
+    "foundation/support/knowledge/memory.py": "KnowledgeRecords",
 }
 
 

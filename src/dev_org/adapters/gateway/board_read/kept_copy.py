@@ -16,8 +16,8 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.board import BoardIssue
-from dev_org.state import forms, trace_file
+from dev_org.foundation.state import forms, trace_file
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

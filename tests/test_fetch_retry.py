@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import fetch_retry
+from dev_org.core.delivery.attempts import fetch_retry
 
 if TYPE_CHECKING:
     import pathlib

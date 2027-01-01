@@ -6,9 +6,9 @@ import argparse
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.commands import who
-from dev_org.core import maintainers
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     import pytest
 
 ROOT = maintainers.default_root()
-FOLDER = ROOT / "src" / "dev_org" / "core" / "workspace"
+FOLDER = ROOT / "src" / "dev_org" / "core" / "delivery" / "workspace" / "workspace"
 SECTIONS = (
     "What it is for",
     "What is here",
@@ -56,12 +56,12 @@ def test_the_guide_is_short_and_answers_each_question() -> None:
 
 
 def test_who_prints_the_guide_for_a_file_in_the_folder(capsys: pytest.CaptureFixture[str]) -> None:
-    target = "src/dev_org/core/workspace/rebase.py"
+    target = "src/dev_org/core/delivery/workspace/workspace/rebase.py"
     args = argparse.Namespace(target=target, repo="owner/repo", json=False)
 
     assert who.who(args, read_body=lambda _repo, _number: "", root=ROOT) == 0
 
-    assert "src/dev_org/core/workspace/AGENTS.md" in capsys.readouterr().out
+    assert "src/dev_org/core/delivery/workspace/workspace/AGENTS.md" in capsys.readouterr().out
 
 
 def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:

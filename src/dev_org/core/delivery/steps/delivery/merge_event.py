@@ -5,7 +5,7 @@ for the next step. ``pr_merged_event`` builds the one ``pr.merged`` event a
 merge leaves, and ``review_mandate_amendment`` turns a review that requests
 changes into text for the next attempt. Both moved out of the runner's
 ``__init__.py`` unchanged; the package re-exports them, so
-``dev_org.core.delivery.pr_merged_event`` still works.
+``dev_org.core.delivery.steps.delivery.pr_merged_event`` still works.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 #: The delivery author's identity (GIT-R9, GIT-R21) lives in the core's
 #: common part, so the look wiring and the worktree helpers read the one pair
 #: without leaning on this runner; the merge record names that author here.
-from dev_org.core.delivery_identity import DELIVERY_AUTHOR_NAME
+from dev_org.model.results.delivery_identity import DELIVERY_AUTHOR_NAME
 
 
 def pr_merged_event(

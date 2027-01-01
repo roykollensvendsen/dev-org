@@ -20,18 +20,20 @@ import tempfile
 
 import pytest
 
-from dev_org import cli, settings, tmux_view
-from dev_org.agents.protocol import EngineError
-from dev_org.agents.remote_engine import (
+from dev_org import cli
+from dev_org.adapters.agents.protocol import EngineError
+from dev_org.adapters.agents.remote_engine import (
     RemoteEngine,
     SSHRemoteTransport,
     build_remote_delivery_line,
     build_remote_stop_line,
 )
-from dev_org.attempts import dispatch
-from dev_org.attempts.dispatch import _delivery_lease
-from dev_org.core.delivery import DeliveryRunner, make_policy
-from dev_org.gateway.service import GatewayService, OperationJournal
+from dev_org.adapters.gateway.service import GatewayService, OperationJournal
+from dev_org.core.delivery.steps.delivery import DeliveryRunner, make_policy
+from dev_org.service import settings
+from dev_org.service.delivery.attempts import dispatch
+from dev_org.service.delivery.attempts.dispatch import _delivery_lease
+from dev_org.service.loop import tmux_view
 
 #: The remote node the dispatch tests route through (a deterministic double).
 DISPATCH_NODE = "node-targon"

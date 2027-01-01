@@ -8,14 +8,14 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import quality_reading
-from dev_org.agents.quality_rust import coverage
-from dev_org.commands import quality as quality_cmd
+from dev_org.adapters.agents.quality_rust import coverage
+from dev_org.entries.commands import quality as quality_cmd
+from dev_org.service.journal import quality_reading
 
 if TYPE_CHECKING:
     import pytest
 
-FIXTURE = (Path(__file__).resolve().parents[4] / "tests") / "fixtures" / "rust_coverage" / "llvm-cov.json"
+FIXTURE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "rust_coverage" / "llvm-cov.json"
 
 SOURCES = {
     "Cargo.toml": '[package]\nname = "rig"\nversion = "0.1.0"\n',

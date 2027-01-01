@@ -2,7 +2,7 @@
 
 The position (level, picked rows, table and filters) and the reading of the
 status, places and health documents live here, apart from the keys and the
-drawing in :mod:`dev_org.tui.app`, so each stays short enough to read.
+drawing in :mod:`dev_org.entries.tui.app`, so each stays short enough to read.
 """
 
 from __future__ import annotations
@@ -10,13 +10,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.tui import health as health_view
-from dev_org.tui import real_world as real_world_builder
+from dev_org.entries.tui import health as health_view
+from dev_org.entries.tui import real_world as real_world_builder
 
 if TYPE_CHECKING:
     from datetime import datetime, tzinfo
 
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 #: The four levels, outermost first.
 LEVELS = ("overview", "board", "issue", "session")
@@ -119,7 +119,7 @@ def place_of(item: dict[str, object]) -> str:
     """
     where = as_dict(item.get("where"))
     node = where.get("node")
-    from dev_org.commands import places as _places  # noqa: PLC0415
+    from dev_org.entries.commands import places as _places  # noqa: PLC0415
 
     return _places.where_of(node if isinstance(node, str) else None)
 

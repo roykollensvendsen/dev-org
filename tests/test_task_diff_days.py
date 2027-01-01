@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.task_diff import DIFF_FAILED, DIFFED
-from dev_org.core.task_diff_days import agreed_since
+from dev_org.core.board.store.task_diff import DIFF_FAILED, DIFFED
+from dev_org.core.board.store.task_diff_days import agreed_since
 
 #: A silence of exactly this long is not yet a reset; a second longer is.
 DAY = timedelta(hours=24)

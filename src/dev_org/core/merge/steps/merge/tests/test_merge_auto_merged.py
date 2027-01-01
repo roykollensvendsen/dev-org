@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import dataclasses
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
-from dev_org.core.merge.auto_merged import AUTO_MERGE_ACTOR
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState, PullRequest
+from dev_org.core.merge.steps.merge.auto_merged import AUTO_MERGE_ACTOR
 
 
 def _pr(number: str) -> PullRequest:

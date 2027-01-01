@@ -6,8 +6,10 @@ import ast
 import pathlib
 import re
 
-from dev_org.core import handover, lifecycle, node_lease
-from dev_org.core.quality.history import STORE_NAMES
+from dev_org.core.delivery.attempts import handover
+from dev_org.core.observe.quality.quality.history import STORE_NAMES
+from dev_org.core.run.machines import node_lease
+from dev_org.model.board import lifecycle
 
 #: The contract for every kind of record, and the two stores that keep them all.
 WHOLE_STORE = re.compile(r"\b(?:Store|InMemoryStore|PostgresStore)\b")
@@ -29,4 +31,4 @@ def test_the_task_lifecycle_names_only_the_record_contracts_it_uses() -> None:
     assert [name for name, src in sources.items() if _imported_names(src) & STORE_NAMES] == []
     assert [name for name, src in sources.items() if WHOLE_STORE.search(src)] == []
     # Each one names a small contract from the store instead.
-    assert all("dev_org.state.store import" in src for src in sources.values())
+    assert all("dev_org.foundation.state.store import" in src for src in sources.values())

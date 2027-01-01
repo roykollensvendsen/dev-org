@@ -7,7 +7,7 @@ it, so the criterion read "was not found" and the issue was released.
 
 from __future__ import annotations
 
-from dev_org.core.lifecycle import criterion_evidence
+from dev_org.model.board.lifecycle import criterion_evidence
 
 NAMED = "tests/test_slice_parser.py::test_criteria_keep_their_numbers"
 TEXT = "Criteria keep the numbers the issue gives them."

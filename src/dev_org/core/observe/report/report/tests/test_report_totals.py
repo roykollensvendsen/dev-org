@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.core.log import LogRecord
-from dev_org.core.report.model import Count, Deliveries, StoppedMost
-from dev_org.core.report.step_in_rows import StepInRow
-from dev_org.core.report.totals import DeliveryTotals, delivery_totals
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.report.report.model import Count, Deliveries, StoppedMost
+from dev_org.core.observe.report.report.step_in_rows import StepInRow
+from dev_org.core.observe.report.report.totals import DeliveryTotals, delivery_totals
 
 
 def _record(event_type: str, minute: str, issue: int, **payload: object) -> LogRecord:

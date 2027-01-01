@@ -6,9 +6,9 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.commands import stats as stats_cmd
-from dev_org.tui import stats as stats_tab
+from dev_org.entries.commands import stats as stats_cmd
+from dev_org.entries.tui import stats as stats_tab
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from pathlib import Path

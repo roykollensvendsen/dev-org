@@ -15,12 +15,13 @@ import time
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run, hub_repo
-from dev_org.core import stall_memory
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.views import needs as core_needs
-from dev_org.core.views.idle_need import idle_needs
-from dev_org.core.views.needs import open_needs, open_stalls
+from dev_org.core.observe.views.views import needs as core_needs
+from dev_org.core.observe.views.views.idle_need import idle_needs
+from dev_org.core.observe.views.views.needs import open_needs, open_stalls
+from dev_org.core.observe.watch import stall_memory
+from dev_org.foundation.support import hub_repo
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     from collections.abc import Callable

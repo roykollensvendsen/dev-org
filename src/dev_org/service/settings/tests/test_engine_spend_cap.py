@@ -10,11 +10,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org import engine_spend, settings
-from dev_org.commands import engine_lanes_wiring, places
-from dev_org.commands.engine_lanes_wiring import SpendGate
+from dev_org.entries.commands import places
+from dev_org.entries.commands.work import engine_lanes_wiring
+from dev_org.entries.commands.work.engine_lanes_wiring import SpendGate
+from dev_org.service import settings
+from dev_org.service.delivery import engine_spend
 
-COMMANDS = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "commands"
+COMMANDS = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org" / "entries" / "commands"
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
 
 
@@ -175,7 +177,8 @@ def test_no_command_reads_the_spend_from_the_engine_adapters():
     offenders = [
         path.name
         for path in sorted(COMMANDS.rglob("*.py"))
-        if "dev_org.agents.engine_spend" in _imported_names(ast.parse(path.read_text(encoding="utf-8")))
+        if "dev_org.adapters.agents.engine_spend"
+        in _imported_names(ast.parse(path.read_text(encoding="utf-8")))
     ]
     assert offenders == []
     assert not (COMMANDS.parent / "agents" / "engine_spend.py").exists()

@@ -14,10 +14,16 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.core.delivery import VERIFY_BUDGET_S, DeliveryRunner, fix_proof
-from dev_org.core.delivery.checks import run_check
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.tests.test_delivery import FakeBoard, FakeGateway, FakeGit, _git, _git_out
+from dev_org.core.delivery.steps.delivery import VERIFY_BUDGET_S, DeliveryRunner, fix_proof
+from dev_org.core.delivery.steps.delivery.checks import run_check
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
+    FakeBoard,
+    FakeGateway,
+    FakeGit,
+    _git,
+    _git_out,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

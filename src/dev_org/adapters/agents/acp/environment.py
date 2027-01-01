@@ -11,9 +11,9 @@ import os
 import tempfile
 from typing import TYPE_CHECKING
 
-from dev_org.agents.python_env import scrub_python_env
-from dev_org.core.adapter_contracts.engine import OWNER_ENV, attempt_mark
-from dev_org.state import forms
+from dev_org.adapters.agents.python_env import scrub_python_env
+from dev_org.foundation.state import forms
+from dev_org.model.contracts.adapter_contracts.engine import OWNER_ENV, attempt_mark
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

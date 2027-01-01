@@ -26,20 +26,20 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality import functions as worst_functions
-from dev_org.core.quality import paths as layer_paths
-from dev_org.core.quality import propagation, shortcuts, stability, unreached
-from dev_org.core.quality import upward as upward_import
-from dev_org.core.quality.profile import CLEAN, Profile
-from dev_org.core.runner import _git as runner_git
-from dev_org.graph import Digraph
-from dev_org.state import forms
+from dev_org.core.generation.build.runner import _git as runner_git
+from dev_org.core.observe.quality.quality import functions as worst_functions
+from dev_org.core.observe.quality.quality import paths as layer_paths
+from dev_org.core.observe.quality.quality import propagation, shortcuts, stability, unreached
+from dev_org.core.observe.quality.quality import upward as upward_import
+from dev_org.core.observe.quality.quality.profile import CLEAN, Profile
+from dev_org.foundation.state import forms
+from dev_org.foundation.support.graph import Digraph
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from pathlib import Path
 
-    from dev_org.core.adapter_contracts.language import FileFacts, LanguageAdapter
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts, LanguageAdapter
 
 SCHEMA = "dev-org.quality.v1"
 
@@ -74,7 +74,9 @@ def only_marks_a_package(rel: Path, facts: FileFacts, profile: Profile = CLEAN) 
     folder = ".".join(rel.parts[:-1])
     if folder in profile.split or not profile.is_group(folder):
         return False
-    return not (facts.functions or facts.classes or facts.imports or facts.type_imports or facts.dynamic_imports)
+    return not (
+        facts.functions or facts.classes or facts.imports or facts.type_imports or facts.dynamic_imports
+    )
 
 
 def grade(value: float, cuts: tuple[float, ...], *, higher_better: bool = False) -> str:

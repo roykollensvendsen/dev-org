@@ -21,12 +21,12 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
-from dev_org import look_wiring
-from dev_org.gateway.board_dir import BOARD_DIR_ENV
-from dev_org.gateway.clock import Clock
-from dev_org.gateway.engine_script import SCRIPT_ENV, ScriptedEngine
-from dev_org.gateway.github_dir import GITHUB_DIR_ENV
-from dev_org.gateway.tests.test_seams import cet, issue_records, look, seam, write_pr_checks
+from dev_org.adapters.gateway.board_dir import BOARD_DIR_ENV
+from dev_org.adapters.gateway.clock import Clock
+from dev_org.adapters.gateway.engine_script import SCRIPT_ENV, ScriptedEngine
+from dev_org.adapters.gateway.github_dir import GITHUB_DIR_ENV
+from dev_org.adapters.gateway.tests.test_seams import cet, issue_records, look, seam, write_pr_checks
+from dev_org.service.board import look_wiring
 
 if TYPE_CHECKING:
     import types
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 __all__ = ["seam"]
 
 #: The delivery page, whose walk-through names the events in order.
-DELIVERY_PAGE = pathlib.Path(__file__).resolve().parents[5] / "spec" / "delivery.md"
+DELIVERY_PAGE = pathlib.Path(__file__).resolve().parents[7] / "spec" / "delivery.md"
 
 #: The walk-through's events no delivery writes yet: DEL-R1 is a target, and the
 #: local checks write no record of their own. When one is written, this set

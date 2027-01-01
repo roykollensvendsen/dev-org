@@ -7,13 +7,18 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.ready_top_blocker import RULE, UNDO_HINT, ReadyTopBlocker, no_relief_reason
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch
+from dev_org.core.observe.flow.flow.ready_top_blocker import (
+    RULE,
+    UNDO_HINT,
+    ReadyTopBlocker,
+    no_relief_reason,
+)
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IDLE_LIMIT_S, IdleWatch
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import ready_blocker_watch
 
-SPELL = (Path(__file__).resolve().parents[5] / "tests") / "data" / "idle_spells" / "3606_waits_on_3325.jsonl"
+SPELL = (Path(__file__).resolve().parents[7] / "tests") / "data" / "idle_spells" / "3606_waits_on_3325.jsonl"
 WAITING_ON_3325 = ("3454", "3471", "3472", "3489", "3490", "3491", "3492")
 
 SLICE_BODY = """## Why
@@ -27,7 +32,7 @@ Seven issues wait on this one.
 
 ## Expected files
 
-- src/dev_org/core/flow/top_blocker.py
+- src/dev_org/core/observe/flow/flow/top_blocker.py
 
 ## Depends on
 

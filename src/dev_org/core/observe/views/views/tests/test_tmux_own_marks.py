@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.tmux import OWNED_MARK, TmuxSessions
+from dev_org.core.run.sessions.tmux import OWNED_MARK, TmuxSessions
 
 #: One tmux call on the private server: the command in, its code and output back.
 Runner = Callable[[list[str]], tuple[int, str]]

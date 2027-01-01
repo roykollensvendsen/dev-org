@@ -4,7 +4,7 @@ Three counted failures on an issue stop dev-org (DEL-R14), and the owner must
 hear of it: one ``stopped`` note on the issue (BOARD-R23), with the label
 ``stopped`` that hands the issue to dev-org's groomer, never ``needs:human``
 (issue #4109).
-The words and their writer stand in :mod:`dev_org.core.comments`; this file
+The words and their writer stand in :mod:`dev_org.core.merge.gate.comments`; this file
 decides whether an attempt that just ended is the one that calls for them.
 
 No note is written while a pull request is open, nor for an issue whose work
@@ -17,15 +17,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 
-from dev_org.core.attempt_count import FAILURE_LIMIT
-from dev_org.core.branches import _issue_number
-from dev_org.core.ci_handback import stop_after_merge
-from dev_org.core.comments import AttemptsFailedFacts, CommentBoard, post_attempts_failed
-from dev_org.core.delivery import on_main
-from dev_org.core.draft_retry import OpenPrLookup
+from dev_org.core.delivery.steps.delivery import on_main
+from dev_org.core.merge.ci.ci_handback import stop_after_merge
+from dev_org.core.merge.drafts.draft_retry import OpenPrLookup
+from dev_org.core.merge.gate.comments import AttemptsFailedFacts, CommentBoard, post_attempts_failed
+from dev_org.model.names.branches import _issue_number
+from dev_org.model.results.attempt_count import FAILURE_LIMIT
 
 if TYPE_CHECKING:
-    from dev_org.core.delivery.endings import AttemptState, Ending, Run
+    from dev_org.core.delivery.steps.delivery.endings import AttemptState, Ending, Run
 
 #: The trace events that say the note was written, or why it was not.
 NOTED = "delivery.stopped_noted"

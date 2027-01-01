@@ -15,13 +15,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, engine_facts, machines_choice, settings
-from dev_org.commands import status as _status
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands import status as _status
+from dev_org.service import settings
+from dev_org.service.delivery import engine_facts
+from dev_org.service.hosts import machines_choice
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.places_door import RentedMachines
+    from dev_org.core.run.machines.places_door import RentedMachines
 
 #: The name the hub itself goes by in the view.
 HUB = "hub"

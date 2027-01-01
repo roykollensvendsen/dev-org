@@ -6,11 +6,16 @@ a gateway whose conflict steps all give up, and reads what it did.
 
 from __future__ import annotations
 
-from dev_org.core import set_aside
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, STOPPED_LABEL
-from dev_org.core.merge import MergeState, PullRequest
-from dev_org.core.merge.arm_every import ArmEvery
-from dev_org.core.merge.conflict_restart import RESTART_EVENT, RESTART_MARKER, SET_ASIDE_EVENT, aside_marker
+from dev_org.core.merge.steps.merge import MergeState, PullRequest
+from dev_org.core.merge.steps.merge.arm_every import ArmEvery
+from dev_org.core.merge.steps.merge.conflict_restart import (
+    RESTART_EVENT,
+    RESTART_MARKER,
+    SET_ASIDE_EVENT,
+    aside_marker,
+)
+from dev_org.model.backlog import set_aside
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, STOPPED_LABEL
 
 OWN = "devorg/42-fix-the-thing"
 

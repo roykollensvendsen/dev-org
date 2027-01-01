@@ -18,11 +18,11 @@ from typing import Any, cast
 
 import pytest
 
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.pr_body import PrBodyMixin, PrFacts
-from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin, PrFacts
+from dev_org.model.board.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 
 CHECKED = CriterionEvidence(n=1, text="The cart shows its total", evidence="Checked: test_total passed.")
 UNCHECKED = CriterionEvidence(n=2, text="The cart shows its tax", evidence="Not checked: no test named.")

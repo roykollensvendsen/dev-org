@@ -15,19 +15,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import follow as follow_command
-from dev_org.core.log import LOG_DIR_ENV, FileLogStore, LogError
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.log.log import LOG_DIR_ENV, FileLogStore, LogError
+from dev_org.entries.commands import follow as follow_command
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     import pytest
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 #: The stored logs stay in the shared folder: ``tests/test_exit_codes.py`` reads them too.
-FIXTURES = Path(__file__).resolve().parents[4] / "tests" / "fixtures" / "follow_until"
+FIXTURES = Path(__file__).resolve().parents[6] / "tests" / "fixtures" / "follow_until"
 
 #: The most independent paths one function may have.
 _LIMIT = 10

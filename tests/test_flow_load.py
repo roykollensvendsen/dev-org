@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.commands import flow
-from dev_org.core.limits import load_line
+from dev_org.core.board.loop.limits import load_line
+from dev_org.entries.commands import flow
 
 if TYPE_CHECKING:
     import pytest

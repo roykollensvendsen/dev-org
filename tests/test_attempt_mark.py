@@ -15,13 +15,13 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.agents import codex_adapter, registry
-from dev_org.agents.acp import adapter as acp_adapter
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV, attempt_mark
-from dev_org.core.delivery.check_env import checks_environment
-from dev_org.core.delivery.tests.test_delivery import _make_runner
-from dev_org.core.processes import CHECK_ENV
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents import codex_adapter, registry
+from dev_org.adapters.agents.acp import adapter as acp_adapter
+from dev_org.core.delivery.steps.delivery.check_env import checks_environment
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import _make_runner
+from dev_org.core.delivery.workspace.processes import CHECK_ENV
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV, attempt_mark
 
 if TYPE_CHECKING:
     from collections.abc import Callable

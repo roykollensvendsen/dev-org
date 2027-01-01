@@ -13,9 +13,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from dev_org import cli, issued_tokens, steer
-from dev_org.cli_errors import Code, Exit, read_refused
-from dev_org.state.models import Event
+from dev_org import cli
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.delivery import steer
+from dev_org.service.loop.cli_errors import Code, Exit, read_refused
 
 TASK = "t-GH-5711"
 ARGV = ["session", "--task", TASK, "--actor", "roy", "--org", "o-1", "--project", "p-1"]

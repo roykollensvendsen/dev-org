@@ -6,11 +6,13 @@ import logging
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core import actual_files, actual_files_record, board, board_files
-from dev_org.core.board import BoardIssue, select
-from dev_org.core.board_files import expected_files, lane_files, overlap_partners
-from dev_org.core.labels import READY_LABEL
-from dev_org.core.slice_parser import (
+from dev_org.core.delivery.checks import actual_files_record
+from dev_org.model.board import board, board_files
+from dev_org.model.board.board import BoardIssue, select
+from dev_org.model.board.board_files import expected_files, lane_files, overlap_partners
+from dev_org.model.names.labels import READY_LABEL
+from dev_org.model.results import actual_files
+from dev_org.model.slices.slice_parser import (
     ACTUAL_FILES_END,
     ACTUAL_FILES_HEADING,
     ACTUAL_FILES_START,
@@ -79,7 +81,7 @@ def test_a_section_in_the_middle_is_replaced_in_place() -> None:
 
 def test_a_failed_write_is_logged_and_never_ends_the_delivery(caplog: pytest.LogCaptureFixture) -> None:
     board = _Board(BODY, fail=True)
-    with caplog.at_level(logging.ERROR, logger="dev_org.core.actual_files_record"):
+    with caplog.at_level(logging.ERROR, logger="dev_org.core.delivery.checks.actual_files_record"):
         assert not actual_files_record.record(board, "544", ["src/a.py"])
     assert "544" in caplog.text
     assert board.body == BODY
@@ -92,11 +94,13 @@ def test_a_gateway_that_cannot_rewrite_an_issue_is_skipped() -> None:
 def test_the_writer_leans_only_on_the_issue_grammar() -> None:
     source = pathlib.Path(actual_files.__file__).read_text(encoding="utf-8")  # issues #4890 and #5309
     imports = [line for line in source.splitlines() if line.startswith("from dev_org")]
-    assert imports == ["from dev_org.core import slice_parser"]
+    assert imports == ["from dev_org.model.slices import slice_parser"]
 
 
 def test_the_delivery_records_the_files_right_after_its_pull_request_opens() -> None:
-    source = pathlib.Path("src/dev_org/core/delivery/attempt.py").read_text(encoding="utf-8")  # issue #2326
+    source = pathlib.Path("src/dev_org/core/delivery/steps/delivery/attempt.py").read_text(
+        encoding="utf-8"
+    )  # issue #2326
     opened = source.index("pr_number, body = open_reviewed_pr(")  # opens after its review (issue #1453)
     recorded = source.index("record_actual_files(self.gateway, external_id, self._changed_paths(branch))")
     assert opened < recorded < source.index('self._step = "opened"', opened)
@@ -115,7 +119,7 @@ def test_the_file_rules_take_the_actual_files_as_data_not_by_reading_them() -> N
     """Neither the board nor its file rules import the writer module (issue #5309)."""
     for module in (board, board_files):
         source = pathlib.Path(module.__file__ or "").read_text(encoding="utf-8")
-        assert "dev_org.core.actual_files" not in source, module.__name__
+        assert "dev_org.model.results.actual_files" not in source, module.__name__
     body = actual_files.with_actual_files(BODY, ["src/b.py"])
     issue = BoardIssue(external_id="1", title="1", body=body, has_open_pr=True)
     assert issue.actual_files == {"src/b.py"}

@@ -17,15 +17,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.adapter_contracts.engine import EngineError
-from dev_org.core.attempt_count import counts_as_failure
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.provider_pause import ProviderPause
-from dev_org.core.delivery.tests.test_engine_error import FailingEngine, _runner, workspace
-from dev_org.core.engine_error import failure_kind
-from dev_org.core.provider_refusal import ProviderRefusedError, provider_refusal
-from dev_org.sinks.records import log_record_for
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.provider_pause import ProviderPause
+from dev_org.core.delivery.failures.engine_error import failure_kind
+from dev_org.core.delivery.failures.provider_refusal import ProviderRefusedError, provider_refusal
+from dev_org.core.delivery.steps.delivery.tests.test_engine_error import FailingEngine, _runner, workspace
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.contracts.adapter_contracts.engine import EngineError
+from dev_org.model.results.attempt_count import counts_as_failure
+from dev_org.service.journal.sinks.records import log_record_for
 
 if TYPE_CHECKING:
     import pathlib
@@ -36,7 +36,7 @@ NOW = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
 RESET = datetime(2026, 12, 28, 14, 0, tzinfo=UTC)
 #: Claude Code's own words for a usage limit: the reset as seconds since 1970 after a bar.
 CLAUDE_LIMIT = f"Claude AI usage limit reached|{int(RESET.timestamp())}"
-_COMMANDS = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "commands"
+_COMMANDS = Path(__file__).resolve().parents[7] / "src" / "dev_org" / "entries" / "commands"
 
 Events = list[tuple[str, dict[str, object]]]
 

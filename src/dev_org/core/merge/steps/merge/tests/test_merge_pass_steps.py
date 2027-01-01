@@ -12,8 +12,8 @@ import ast
 from pathlib import Path
 from typing import cast
 
-from dev_org.agents import quality_python
-from dev_org.core.merge import (
+from dev_org.adapters.agents import quality_python
+from dev_org.core.merge.steps.merge import (
     MergeDecision,
     MergeGateway,
     MergePolicy,
@@ -21,7 +21,7 @@ from dev_org.core.merge import (
     MergeState,
     PullRequest,
 )
-from dev_org.core.merge import service as merge_service
+from dev_org.core.merge.steps.merge import service as merge_service
 
 
 def _pr(number: str, **overrides: object) -> PullRequest:

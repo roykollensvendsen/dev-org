@@ -13,10 +13,10 @@ from datetime import UTC, datetime
 
 from tests.loop_lanes import wait_for_lanes
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.epic import CAP, Child, render_progress_block
-from dev_org.core.limits import Places
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import Places
+from dev_org.core.plan.spec.epic import CAP, Child, render_progress_block
+from dev_org.model.board.board import BoardIssue
 
 #: The epic the children name on their first line.
 _EPIC = "4283"

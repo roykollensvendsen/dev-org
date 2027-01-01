@@ -13,11 +13,11 @@ import re
 import subprocess
 from pathlib import Path
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 NOTE = ROOT / "docs" / "design" / "command-shortcuts.md"
 SYNC = ROOT / "scripts" / "sync_documented_output.py"
 

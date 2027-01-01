@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.ends import moment_of, payload_of
+from dev_org.core.observe.flow.flow.ends import moment_of, payload_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping

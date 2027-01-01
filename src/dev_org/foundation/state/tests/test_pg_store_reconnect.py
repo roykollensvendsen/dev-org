@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Self, cast
 
-from dev_org.state.pg.pg_store import PostgresStore
+from dev_org.foundation.state.pg.pg_store import PostgresStore
 
 if TYPE_CHECKING:
     from psycopg import Connection

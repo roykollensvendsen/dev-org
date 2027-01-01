@@ -11,8 +11,8 @@ from __future__ import annotations
 import operator
 from typing import Any
 
-from dev_org.core.quality import propagation, shortcuts, stability
-from dev_org.core.quality import upward as upward_import
+from dev_org.core.observe.quality.quality import propagation, shortcuts, stability
+from dev_org.core.observe.quality.quality import upward as upward_import
 
 #: How many points the system's propagation cost may rise above its base before it is refused (issue #5547).
 COST_SLACK = 0.03

@@ -11,9 +11,9 @@ import hashlib
 import subprocess
 from pathlib import Path
 
-from dev_org.core.quality.measure import DOCUMENTS_DIR, HISTORY_FILE
-from dev_org.core.runner import _git as runner_git
-from dev_org.state import forms
+from dev_org.core.generation.build.runner import _git as runner_git
+from dev_org.core.observe.quality.quality.measure import DOCUMENTS_DIR, HISTORY_FILE
+from dev_org.foundation.state import forms
 
 
 def _home(checkout: Path) -> Path:

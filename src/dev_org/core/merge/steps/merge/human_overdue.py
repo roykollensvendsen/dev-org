@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable, Container, MutableMapping
 
-    from dev_org.core.merge import MergeStatus, PullRequest
+    from dev_org.core.merge.steps.merge import MergeStatus, PullRequest
 
     Record = Callable[[str, dict[str, object], str], None]
 

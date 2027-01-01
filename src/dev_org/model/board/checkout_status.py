@@ -1,7 +1,7 @@
 """The running checkout's position, a small shared type the loop and the probes name.
 
 The board loop refuses to start when the checkout it runs from is behind the
-remote's main branch, and the staleness probes (``dev_org.checkout_staleness``)
+remote's main branch, and the staleness probes (``dev_org.service.loop.checkout_staleness``)
 report that position. Both agree on this one frozen value, so the shared type
 sits here in the core's common part and depends on nothing (ADR-DEV-012: the
 core defines the contract, never how it is read). It used to live inside the

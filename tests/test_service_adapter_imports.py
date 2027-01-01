@@ -2,8 +2,8 @@
 
 Epic #3322 wants the core, the service included, to know no adapter. Issue
 #4035 and issue #3692 removed the service's last imports from
-``dev_org.agents``, so the bar is zero: any import of a module under
-``dev_org.agents``, ``dev_org.gateway`` or ``dev_org.machines`` fails,
+``dev_org.adapters.agents``, so the bar is zero: any import of a module under
+``dev_org.adapters.agents``, ``dev_org.adapters.gateway`` or the machines layer fails,
 whatever main holds. This fixed refusal replaces the ratchet of issue #3825,
 which only compared the service with the merge-base and so let a later branch
 add an import back while no newer main had lowered the bar.
@@ -19,9 +19,16 @@ import pytest
 #: The repository root: the folder above this test file.
 ROOT = pathlib.Path(__file__).parent.parent
 #: The guarded file, relative to the root.
-SERVICE = "src/dev_org/service.py"
+SERVICE = "src/dev_org/service/loop/service.py"
 #: The packages whose modules are adapters the service should not know.
-ADAPTER_PACKAGES = ("dev_org.agents", "dev_org.gateway", "dev_org.machines")
+ADAPTER_PACKAGES = (
+    "dev_org.adapters.agents",
+    "dev_org.adapters.gateway",
+    "dev_org.adapters.machines",
+    "dev_org.machines",
+)
+#: The package the guarded file sits in, which a relative import starts from.
+SERVICE_PACKAGE = "dev_org.service.loop"
 
 
 def _is_adapter(module: str) -> bool:
@@ -29,12 +36,13 @@ def _is_adapter(module: str) -> bool:
 
 
 def _from_targets(node: ast.ImportFrom) -> list[str]:
-    """The modules a ``from ... import`` names, ``from dev_org import gateway`` included."""
+    """The modules a ``from ... import`` names, ``from dev_org.adapters import gateway`` included."""
     base = node.module or ""
-    if node.level:  # the service sits in ``dev_org``, so one dot means ``dev_org``
-        base = ".".join(filter(None, ["dev_org", base]))
-    if base == "dev_org":
-        return [f"dev_org.{alias.name}" for alias in node.names]
+    if node.level:  # one dot means the service's own package, each further dot one folder up
+        package = SERVICE_PACKAGE.split(".")[: len(SERVICE_PACKAGE.split(".")) - node.level + 1]
+        base = ".".join(filter(None, [*package, base]))
+    if base in ("dev_org", "dev_org.adapters"):
+        return [f"{base}.{alias.name}" for alias in node.names]
     return [base]
 
 
@@ -63,28 +71,32 @@ def check(text: str, path: str = SERVICE) -> None:
 
 
 def test_a_session_store_import_is_refused() -> None:
-    text = "from dev_org.core import board\nfrom dev_org.agents.session_store import opencode_session_store\n"
+    text = "from dev_org.model.board import board\nfrom dev_org.adapters.agents.session_store import opencode_session_store\n"
     with pytest.raises(AssertionError) as refused:
         check(text)
-    assert f"{SERVICE}:2: imports the adapter module dev_org.agents.session_store" in str(refused.value)
+    assert f"{SERVICE}:2: imports the adapter module dev_org.adapters.agents.session_store" in str(
+        refused.value
+    )
 
 
 def test_contract_imports_are_allowed() -> None:
-    check("from dev_org.core.adapter_contracts import SessionStore\nimport dev_org.core.adapter_contracts\n")
+    check(
+        "from dev_org.model.contracts.adapter_contracts import SessionStore\nimport dev_org.model.contracts.adapter_contracts\n"
+    )
 
 
 def test_each_adapter_package_and_import_form_is_counted() -> None:
     head = (
-        "import dev_org.machines.runtime\n"
-        "from dev_org import gateway\n"
-        "from .agents import acp\n"
-        "from dev_org import settings\n"
-        "from dev_org.core import board\n"
+        "import dev_org.adapters.machines.runtime\n"
+        "from dev_org.adapters import gateway\n"
+        "from ...adapters.agents import acp\n"
+        "from dev_org.service import settings\n"
+        "from dev_org.model.board import board\n"
     )
     assert adapter_imports(head) == [
-        (1, "dev_org.machines.runtime"),
-        (2, "dev_org.gateway"),
-        (3, "dev_org.agents"),
+        (1, "dev_org.adapters.machines.runtime"),
+        (2, "dev_org.adapters.gateway"),
+        (3, "dev_org.adapters.agents"),
     ]
 
 
@@ -92,9 +104,11 @@ def test_type_checking_imports_are_refused() -> None:
     typed = (
         "from typing import TYPE_CHECKING\n\n"
         "if TYPE_CHECKING:\n"
-        "    from dev_org.gateway.github import GitHubAdapter\n"
+        "    from dev_org.adapters.gateway.github import GitHubAdapter\n"
     )
-    with pytest.raises(AssertionError, match=r"py:4: imports the adapter module dev_org\.gateway\.github"):
+    with pytest.raises(
+        AssertionError, match=r"py:4: imports the adapter module dev_org\.adapters\.gateway\.github"
+    ):
         check(typed)
 
 

@@ -9,8 +9,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import ready_on_ci_round, ready_pr_guard, same_failure
-from dev_org.core.ci_handback import (
+from dev_org.adapters.gateway.github_ci_handback import (
+    give_up_on,
+    holding_on,
+    main_logs_on,
+    open_prs_on,
+    red_run_source,
+    rerun_on,
+)
+from dev_org.adapters.gateway.github_sent_back import asking_on, sent_back_source, stopping_on, unasking_on
+from dev_org.core.delivery.failures import same_failure
+from dev_org.core.merge.ci.ci_handback import (
     RERUN_HEADS,
     CiHandback,
     dropping_closed_drafts,
@@ -19,30 +28,22 @@ from dev_org.core.ci_handback import (
     releasing,
     review_or_ci,
 )
-from dev_org.core.ci_rerun_skip import local_failures_on
-from dev_org.core.ci_unreachable import UnreachableReruns
-from dev_org.core.main_green_queue import MainGreenQueue
-from dev_org.core.quality.deliveries import read_trace
-from dev_org.core.red_pr_sweep import noting
-from dev_org.core.repeated_red import CiOnlyFailures, RepeatedRed
-from dev_org.core.review_retry import CONFLICTS_RETURNED, ReviewRetry
-from dev_org.gateway.github_ci_handback import (
-    give_up_on,
-    holding_on,
-    main_logs_on,
-    open_prs_on,
-    red_run_source,
-    rerun_on,
-)
-from dev_org.gateway.github_sent_back import asking_on, sent_back_source, stopping_on, unasking_on
+from dev_org.core.merge.ci.ci_rerun_skip import local_failures_on
+from dev_org.core.merge.ci.ci_unreachable import UnreachableReruns
+from dev_org.core.merge.ci.red_pr_sweep import noting
+from dev_org.core.merge.drafts import ready_on_ci_round, ready_pr_guard
+from dev_org.core.merge.gate.review_retry import CONFLICTS_RETURNED, ReviewRetry
+from dev_org.core.merge.main_watch.main_green_queue import MainGreenQueue
+from dev_org.core.observe.quality.quality.deliveries import read_trace
+from dev_org.model.results.repeated_red import CiOnlyFailures, RepeatedRed
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.red_runs import RedRun
-    from dev_org.loop_wiring.merge_gateway import GitHubBoard
+    from dev_org.model.board.board import BoardIssue
+    from dev_org.model.results.red_runs import RedRun
+    from dev_org.service.loop.loop_wiring.merge_gateway import GitHubBoard
 
     type Board = Callable[[], GitHubBoard]
     type Fetch = Callable[[], list[BoardIssue]]

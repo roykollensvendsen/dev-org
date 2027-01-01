@@ -12,10 +12,10 @@ from __future__ import annotations
 import dataclasses
 from typing import TYPE_CHECKING, cast
 
-from dev_org.redaction import redact
+from dev_org.foundation.support.redaction import redact
 
 if TYPE_CHECKING:
-    from dev_org.core.log.schema import LogRecord
+    from dev_org.core.observe.log.log.schema import LogRecord
 
 
 def masked(record: LogRecord) -> LogRecord:

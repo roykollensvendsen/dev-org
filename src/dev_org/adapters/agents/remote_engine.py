@@ -27,12 +27,12 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from dev_org.core.adapter_contracts.engine import EngineError, SessionUsage
+from dev_org.model.contracts.adapter_contracts.engine import EngineError, SessionUsage
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
 #: The shortest unambiguous commit sha a remote node may report back.
 MIN_COMMIT_SHA_LEN = 7

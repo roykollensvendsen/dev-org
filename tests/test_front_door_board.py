@@ -1,6 +1,6 @@
 """Issue #4007: the commands reach the board only through the core's board door.
 
-Main already holds the door (``dev_org.core.board_front``) and has no shortcut
+Main already holds the door (``dev_org.core.board.issues.board_front``) and has no shortcut
 left; these tests pin that state so it cannot slip back.
 """
 
@@ -10,19 +10,19 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING, cast
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands.status import show_object
-from dev_org.core import board_front
-from dev_org.core.quality import measure as quality
-from dev_org.gateway.local import LocalBoard
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.core.board.issues import board_front
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.commands.status import show_object
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.adapter_contracts.board import BoardAdapter
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-ADAPTERS = ("dev_org.gateway", "dev_org.agents", "dev_org.machines")
+ADAPTERS = ("dev_org.adapters.gateway", "dev_org.adapters.agents", "dev_org.machines")
 
 
 def _imports(path: pathlib.Path) -> list[str]:
@@ -48,7 +48,9 @@ class _Board:
 
 
 def test_the_core_board_door_imports_no_adapter_and_reads_a_handed_in_board() -> None:
-    reached = [n for n in _imports(SRC / "core" / "board_front.py") if n.startswith(ADAPTERS)]
+    reached = [
+        n for n in _imports(SRC / "core" / "board" / "issues" / "board_front.py") if n.startswith(ADAPTERS)
+    ]
     assert reached == []
     double = _Board()
     board = cast("BoardAdapter", double)
@@ -60,9 +62,9 @@ def test_the_core_board_door_imports_no_adapter_and_reads_a_handed_in_board() ->
 def test_no_command_imports_the_gateway() -> None:
     found = [
         f"{path.relative_to(SRC)}: {name}"
-        for path in sorted((SRC / "commands").rglob("*.py"))
+        for path in sorted((SRC / "entries" / "commands").rglob("*.py"))
         for name in _imports(path)
-        if name.startswith("dev_org.gateway")
+        if name.startswith("dev_org.adapters.gateway")
     ]
     assert found == []
 

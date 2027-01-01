@@ -1,7 +1,7 @@
 """Outside the agents package, nothing reads the engine contract's old address.
 
-The core defines the engine contract in ``dev_org.core.adapter_contracts``
-(ADR-DEV-043). ``dev_org.agents.protocol`` only re-exports it for the adapters
+The core defines the engine contract in ``dev_org.model.contracts.adapter_contracts``
+(ADR-DEV-043). ``dev_org.adapters.agents.protocol`` only re-exports it for the adapters
 and their tests, so a composition root that still reads it would keep the old
 address alive (issue #3489).
 """
@@ -12,11 +12,11 @@ import pathlib
 import re
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-AGENTS = SRC / "agents"
+AGENTS = SRC / "adapters" / "agents"
 OLD_ADDRESS = re.compile(
-    r"^\s*(?:from dev_org\.agents\.protocol import"
-    r"|from dev_org\.agents import protocol\b"
-    r"|import dev_org\.agents\.protocol\b)",
+    r"^\s*(?:from dev_org\.adapters\.agents\.protocol import"
+    r"|from dev_org\.adapters\.agents import protocol\b"
+    r"|import dev_org\.adapters\.agents\.protocol\b)",
     re.MULTILINE,
 )
 
@@ -75,7 +75,9 @@ def test_the_engine_tests_read_the_contract_from_the_core() -> None:
     assert readers == []
 
 
-CORE_ADDRESS = re.compile(r"^from dev_org\.core\.adapter_contracts\.(?:engine|language) import", re.MULTILINE)
+CORE_ADDRESS = re.compile(
+    r"^from dev_org\.model\.contracts\.adapter_contracts\.(?:engine|language) import", re.MULTILINE
+)
 
 
 def test_each_engine_test_takes_its_contract_names_from_the_core() -> None:
@@ -87,10 +89,10 @@ def test_each_engine_test_takes_its_contract_names_from_the_core() -> None:
 def test_the_guard_recognizes_each_form_of_the_old_import():
     """Pin the pattern so a loosening cannot silently let a reader through."""
     for line in (
-        "from dev_org.agents.protocol import EngineError",
-        "    from dev_org.agents.protocol import OWNER_ENV",
-        "from dev_org.agents import protocol",
-        "import dev_org.agents.protocol",
+        "from dev_org.adapters.agents.protocol import EngineError",
+        "    from dev_org.adapters.agents.protocol import OWNER_ENV",
+        "from dev_org.adapters.agents import protocol",
+        "import dev_org.adapters.agents.protocol",
     ):
         assert OLD_ADDRESS.search(line), line
-    assert not OLD_ADDRESS.search("from dev_org.core.adapter_contracts.engine import EngineError")
+    assert not OLD_ADDRESS.search("from dev_org.model.contracts.adapter_contracts.engine import EngineError")

@@ -12,13 +12,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.agents.protocol import Capabilities
-from dev_org.core.handover import HandoverService
-from dev_org.core.lifecycle import TaskLifecycle
-from dev_org.core.message_channel import MessageChannel
-from dev_org.state.messages import MessageInbox
-from dev_org.state.models import Attempt, Checkpoint, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.agents.protocol import Capabilities
+from dev_org.core.delivery.attempts.handover import HandoverService
+from dev_org.core.run.sessions.message_channel import MessageChannel
+from dev_org.foundation.state.messages import MessageInbox
+from dev_org.foundation.state.models import Attempt, Checkpoint, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import TaskLifecycle
 
 
 def _task(task_id: str = "t-1") -> Task:

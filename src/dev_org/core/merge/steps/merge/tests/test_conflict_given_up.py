@@ -8,13 +8,13 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.merge import MergeDecision, MergeState, MergeStatus, PullRequest
-from dev_org.core.merge.arm_every import ArmEvery
-from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT
-from dev_org.core.review_retry import ReviewRetry
-from dev_org.gateway.github_sent_back import sent_back_source
-from dev_org.gateway.tests.test_conflict_return_to_engine import FakeGitHub
+from dev_org.adapters.gateway.github_sent_back import sent_back_source
+from dev_org.adapters.gateway.tests.test_conflict_return_to_engine import FakeGitHub
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate.review_retry import ReviewRetry
+from dev_org.core.merge.steps.merge import MergeDecision, MergeState, MergeStatus, PullRequest
+from dev_org.core.merge.steps.merge.arm_every import ArmEvery
+from dev_org.core.merge.steps.merge.conflict_give_up import DELIVERY_LIMIT
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

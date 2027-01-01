@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_tmux import READ_AT, _committed, _edited, _picked, _started, _win_rec
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core.views import delivery_window
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.observe.views.views import delivery_window
 
 if TYPE_CHECKING:
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 
 def _working() -> list[LogRecord]:

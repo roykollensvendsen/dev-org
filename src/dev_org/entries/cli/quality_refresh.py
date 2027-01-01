@@ -27,13 +27,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org import gh_app_run
-from dev_org.core.merge import MergeStateStore
-from dev_org.core.quality import ci_coverage
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
-from dev_org.core.runner import _git as runner_git
-from dev_org.state import forms
+from dev_org.core.generation.build.runner import _git as runner_git
+from dev_org.core.merge.steps.merge import MergeStateStore
+from dev_org.core.observe.quality.quality import ci_coverage
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.foundation.state import forms
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     from collections.abc import Callable

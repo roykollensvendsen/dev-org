@@ -14,7 +14,7 @@ and that every test it names must exist on the branch and pass.
 
 from __future__ import annotations
 
-from dev_org.core.slice_merge import (
+from dev_org.core.generation.build.slice_merge import (
     LineChange,
     SliceMerge,
     SliceMergeKind,
@@ -195,7 +195,7 @@ def test_is_spec_path_covers_the_protected_specification_paths():
     assert is_spec_path("spec/surfaces/board-and-issues.md")
     assert is_spec_path("suite/test_x.py")
     assert is_spec_path("generations/1/record.txt")
-    assert not is_spec_path("src/dev_org/core/board.py")
+    assert not is_spec_path("src/dev_org/model/board/board.py")
     assert not is_spec_path("tests/test_build.py")
 
 

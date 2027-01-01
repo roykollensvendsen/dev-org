@@ -16,9 +16,9 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.gateway.service import ExternalOperation
-from dev_org.state import InMemoryStore, PostgresStore
-from dev_org.state.models import (
+from dev_org.adapters.gateway.service import ExternalOperation
+from dev_org.foundation.state import InMemoryStore, PostgresStore
+from dev_org.foundation.state.models import (
     Attempt,
     CiWaitCondition,
     Event,
@@ -27,8 +27,8 @@ from dev_org.state.models import (
     Task,
     TrackerRef,
 )
-from dev_org.state.operation_journal import StoreOperationJournal
-from dev_org.state.store import (
+from dev_org.foundation.state.operation_journal import StoreOperationJournal
+from dev_org.foundation.state.store import (
     AttemptStore,
     EventStore,
     JournalStore,

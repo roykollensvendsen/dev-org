@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from dev_org.cli import build_parser
-from dev_org.cli_errors import CliError
-from dev_org.commands import quality as quality_command
-from dev_org.core.quality import trial
+from dev_org.core.observe.quality.quality import trial
+from dev_org.entries.commands import quality as quality_command
+from dev_org.service.loop.cli_errors import CliError
 
 
 def _tree(tmp_path: Path) -> None:
@@ -94,8 +94,8 @@ def _groom_graph() -> trial.Graph:
     """The 31.12 graph in small: the groom command reaches the loop's wiring and what it imports."""
     return trial.graph_of(
         {
-            "cli": ["commands.work_groom", "core.groom"],
-            "commands.work_groom": ["loop_wiring"],
+            "cli": ["entries.commands.work.work_groom", "core.groom"],
+            "entries.commands.work.work_groom": ["loop_wiring"],
             "loop_wiring": ["core.a"],
             "core.a": ["core.b"],
             "core.groom": ["core.b"],
@@ -105,10 +105,14 @@ def _groom_graph() -> trial.Graph:
 
 def test_the_31_12_plan_with_its_new_module_predicts_no_fall() -> None:
     graph = _groom_graph()
-    specs = ("groom_wiring:loop_wiring", "groom_wiring:core.groom", "commands.work_groom:groom_wiring")
+    specs = (
+        "groom_wiring:loop_wiring",
+        "groom_wiring:core.groom",
+        "entries.commands.work.work_groom:groom_wiring",
+    )
     adds = [trial.added_import(graph, spec) for spec in specs]
-    bare = trial.cut(graph, "commands.work_groom", "loop_wiring", {})
-    planned = trial.cut_and_add(graph, "commands.work_groom", "loop_wiring", adds, {})
+    bare = trial.cut(graph, "entries.commands.work.work_groom", "loop_wiring", {})
+    planned = trial.cut_and_add(graph, "entries.commands.work.work_groom", "loop_wiring", adds, {})
     assert bare.cost_before is not None
     assert bare.cost_after is not None
     assert bare.cost_after < bare.cost_before
@@ -118,7 +122,7 @@ def test_the_31_12_plan_with_its_new_module_predicts_no_fall() -> None:
 
 
 def test_the_slice_skill_files_a_decoupling_slice_only_with_a_lower_trial() -> None:
-    root = Path(__file__).resolve().parents[5]
+    root = Path(__file__).resolve().parents[7]
     backlog = (root / "skills" / "dev-org-backlog" / "SKILL.md").read_text(encoding="utf-8")
     assert "(../dev-org-decoupling-slice/SKILL.md)" in backlog
     section = (root / "skills" / "dev-org-decoupling-slice" / "SKILL.md").read_text(encoding="utf-8")

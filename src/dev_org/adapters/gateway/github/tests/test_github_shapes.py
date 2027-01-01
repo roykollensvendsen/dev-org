@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.gateway.github.shapes import (
+from dev_org.adapters.gateway.github.shapes import (
     base_ref,
     compared_files,
     failed_checks,

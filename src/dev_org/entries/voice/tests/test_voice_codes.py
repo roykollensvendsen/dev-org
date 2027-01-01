@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime, timedelta
 
-from dev_org.voice.codes import CODE_TTL_SECONDS, CodeStore
+from dev_org.entries.voice.codes import CODE_TTL_SECONDS, CodeStore
 
 NOW = datetime(2026, 12, 2, 8, 31, tzinfo=UTC)
 CODE_FORM = re.compile(r"^[a-z0-9]{24}$")

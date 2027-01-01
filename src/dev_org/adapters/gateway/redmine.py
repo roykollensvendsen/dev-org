@@ -19,7 +19,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Protocol, runtime_checkable
 
-from dev_org.gateway.migration import WORK_V1  # the shared export format
+from dev_org.adapters.gateway.migration import WORK_V1  # the shared export format
 
 
 @runtime_checkable

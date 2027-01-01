@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.quality_rust import RustAdapter
-from dev_org.core.adapter_contracts.language import ClassFacts, LanguageAdapter
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_rust import RustAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.model.contracts.adapter_contracts.language import ClassFacts, LanguageAdapter
 
 if TYPE_CHECKING:
     from pathlib import Path

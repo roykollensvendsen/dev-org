@@ -5,7 +5,7 @@ for a copy in another place, kept up as the log is written, from which the
 store can be rebuilt. The copy folder is any folder the machine can write,
 such as a mounted disk; reaching a place over the network is out of scope.
 
-Kept out of :mod:`dev_org.core.log`, which may not grow (MOD-R5): the store
+Kept out of :mod:`dev_org.core.observe.log.log`, which may not grow (MOD-R5): the store
 there writes one file, and :class:`CopiedLogStore` adds the copy around it.
 """
 
@@ -15,10 +15,10 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import STORE_FILENAME, FileLogStore
+from dev_org.core.observe.log.log import STORE_FILENAME, FileLogStore
 
 if TYPE_CHECKING:
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 
 class CopyDivergedError(Exception):

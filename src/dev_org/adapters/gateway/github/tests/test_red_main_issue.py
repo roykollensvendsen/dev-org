@@ -9,11 +9,11 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import main_watch, red_main_repeat
-from dev_org.core.board import BoardIssue, pick, slice_reasons
-from dev_org.core.main_watch_step import MainWatchStep
-from dev_org.core.red_main_repeat import ClosedIssue
-from dev_org.gateway.github.main_watch import GitHubMainWatchMixin
+from dev_org.adapters.gateway.github.main_watch import GitHubMainWatchMixin
+from dev_org.core.merge.main_watch import main_watch, red_main_repeat
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchStep
+from dev_org.core.merge.main_watch.red_main_repeat import ClosedIssue
+from dev_org.model.board.board import BoardIssue, pick, slice_reasons
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

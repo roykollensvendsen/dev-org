@@ -16,13 +16,16 @@ from datetime import UTC, datetime
 import pytest
 from tests.test_architecture_service_adapters import ALLOWED
 
-from dev_org import cli, issued_tokens, service, steer
-from dev_org.agents.protocol import ATTEMPT_ENV
-from dev_org.agents.session_steer import SessionSteer, SteerError
-from dev_org.state.models import Event
+from dev_org import cli
+from dev_org.adapters.agents.protocol import ATTEMPT_ENV
+from dev_org.adapters.agents.session_steer import SessionSteer, SteerError
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.delivery import steer
+from dev_org.service.loop import service
 
-SERVICE = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org" / "service.py"
-COMMAND = SERVICE.parent / "commands" / "steer.py"
+SERVICE = pathlib.Path(__file__).resolve().parents[6] / "src" / "dev_org" / "service" / "loop" / "service.py"
+COMMAND = SERVICE.parents[2] / "entries" / "commands" / "steer.py"
 TASK = "t-GH-3870"
 TEXT = "Please look at the failing test."
 
@@ -65,7 +68,7 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
     double = Engine()
     monkeypatch.delenv(ATTEMPT_ENV, raising=False)
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, issued_tokens.issue("session", "ses-roy", actor_id="roy"))
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _verb: None)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _verb: None)
     monkeypatch.setattr(steer, "SessionSteer", lambda: double)
     monkeypatch.setattr(steer, "durable_events", lambda: [_started()])
     monkeypatch.setattr(steer, "_append_steer_event", lambda _event: None)
@@ -88,7 +91,7 @@ def _imported_modules(tree: ast.Module) -> set[str]:
 
 def test_the_service_imports_no_session_steer() -> None:
     tree = ast.parse(SERVICE.read_text(encoding="utf-8"))
-    assert "dev_org.agents.session_steer" not in _imported_modules(tree)
+    assert "dev_org.adapters.agents.session_steer" not in _imported_modules(tree)
     assert "SessionSteer" not in service.__all__
     assert "SteerError" not in service.__all__
     assert steer.SessionSteer is SessionSteer
@@ -96,7 +99,7 @@ def test_the_service_imports_no_session_steer() -> None:
 
 
 def test_the_adapter_guard_no_longer_allows_the_session_steer() -> None:
-    assert "dev_org.agents.session_steer" not in ALLOWED
+    assert "dev_org.adapters.agents.session_steer" not in ALLOWED
 
 
 def _service_attributes(tree: ast.Module) -> set[str]:

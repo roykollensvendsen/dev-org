@@ -7,7 +7,7 @@ none for some days. This module makes the list: one difference per field that
 is not the same, and one for a task found in only one of the two copies.
 
 It reads no tracker and no disk: the caller hands in the issues and the
-store, as :mod:`dev_org.backlog.fill` does. Issues that could not be read are
+store, as :mod:`dev_org.foundation.archive.backlog.fill` does. Issues that could not be read are
 handed in as None, and the answer is then :data:`UNKNOWN`, never an empty
 list, so a failed read never looks like two copies that agree (BOX-R6).
 """
@@ -17,13 +17,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from dev_org.backlog.fill import TRACKER, StoredIssue, task_for
+from dev_org.foundation.archive.backlog.fill import TRACKER, StoredIssue, task_for
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.state.models import BacklogTask
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.models import BacklogTask
+    from dev_org.foundation.state.store import BacklogStore
 
 #: The answer when the open issues could not be read.
 UNKNOWN: Literal["unknown"] = "unknown"

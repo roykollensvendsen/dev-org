@@ -1,13 +1,13 @@
 # The rented machines
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
 This folder holds the contract for a rented machine (a "room"), runs a job in
 one, checks proof of what runs there, and guards the spending. A mistake can
 cost money or leave a machine running. The adapter that rents a real machine
-is `src/dev_org/agents/sandbox/trajrl_adapter.py`, not a file here.
+is `src/dev_org/adapters/agents/sandbox/trajrl_adapter.py`, not a file here.
 
 ## What is here
 
@@ -25,7 +25,7 @@ is `src/dev_org/agents/sandbox/trajrl_adapter.py`, not a file here.
 
 **Real rules and checks that contact no vendor themselves:**
 - `spend.py`: `SpendGuard`, the daily spending cap.
-- `job_request.py`: only passes on `JobRequest` from `core/machines_door.py`.
+- `job_request.py`: only passes on `JobRequest` from `model/machines/machines_door.py`.
 - `contracts.py`: the profiles, reports and protocols the backends share.
 - `trajrl/pinned.py`: `admit` refuses a changed vendor program, an expired
   sign-in or a machine with no measured launch policy.
@@ -56,5 +56,5 @@ Only `uses` in `module.toml`: the journal and the core's job values. Never `agen
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-delivery-verification](../../../skills/dev-org-delivery-verification/SKILL.md)
+- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-delivery-verification](../../../../../skills/dev-org-delivery-verification/SKILL.md)

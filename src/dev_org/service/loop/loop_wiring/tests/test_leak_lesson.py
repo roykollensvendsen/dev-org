@@ -6,9 +6,9 @@ import subprocess
 from datetime import date
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run
-from dev_org.core import leak_lesson
-from dev_org.loop_wiring import leak_watch
+from dev_org.core.merge.main_watch import leak_lesson
+from dev_org.service.hosts import gh_app_run
+from dev_org.service.loop.loop_wiring import leak_watch
 
 if TYPE_CHECKING:
     from collections.abc import Callable

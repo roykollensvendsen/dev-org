@@ -7,10 +7,10 @@ import re
 import subprocess
 from pathlib import Path
 
-from dev_org.gateway import pr_shots
-from dev_org.gateway.pr_shots import demos
-from dev_org.gateway.pr_shots.text import Comparison, pictures_body
-from dev_org.tui import shots, shots_tabs
+from dev_org.adapters.gateway import pr_shots
+from dev_org.adapters.gateway.pr_shots import demos
+from dev_org.adapters.gateway.pr_shots.text import Comparison, pictures_body
+from dev_org.entries.tui import shots, shots_tabs
 
 
 @functools.cache
@@ -85,7 +85,7 @@ def test_the_pictures_are_taken_from_main_and_from_the_head(tmp_path: Path) -> N
     runner = _runner({delivery.main_checkout: before, delivery.head_checkout: after}, ran)
     assert pr_shots.post(FakeGitHub(), delivery, lambda _e: None, runner)
     assert [cwd for _, cwd in ran] == [delivery.main_checkout, delivery.head_checkout]
-    shots_cmd = ["uv", "run", "--all-extras", "python", "-m", "dev_org.tui.shots"]
+    shots_cmd = ["uv", "run", "--all-extras", "python", "-m", "dev_org.entries.tui.shots"]
     assert all(cmd[:6] == shots_cmd for cmd, _ in ran)
 
 
@@ -176,7 +176,7 @@ def test_a_refused_push_is_traced_and_never_raises(tmp_path: Path) -> None:
 
 
 def test_only_a_pr_that_changes_the_view_wants_pictures() -> None:
-    assert pr_shots.wants_shots(["src/dev_org/tui/top.py", "README.md"])
+    assert pr_shots.wants_shots(["src/dev_org/entries/tui/top.py", "README.md"])
     assert not pr_shots.wants_shots(["src/dev_org/core/loop.py"])
 
 

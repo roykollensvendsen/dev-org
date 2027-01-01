@@ -9,7 +9,7 @@ A command may not import an adapter (epic #3322). This door takes the board
 and the pull-request reader the caller chose (ADR-DEV-012) and returns the
 facts ``dev-org show`` needs: one issue's row, every row for an epic's
 children, and the issue's ``dev-org.pull-request.v1`` member of GIT-R26.
-It knows only the contract of :class:`dev_org.core.adapter_contracts.board.BoardAdapter`.
+It knows only the contract of :class:`dev_org.model.contracts.adapter_contracts.board.BoardAdapter`.
 """
 
 from __future__ import annotations
@@ -20,13 +20,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.comments import CommentBoard
-from dev_org.core.pull_request import PullRequestGitHub, PullRequestRecord, merge_object, pull_request_object
-from dev_org.core.slice_faults import parse_body
-from dev_org.core.split import SplitBoard
+from dev_org.core.board.issues.pull_request import (
+    PullRequestGitHub,
+    PullRequestRecord,
+    merge_object,
+    pull_request_object,
+)
+from dev_org.core.merge.gate.comments import CommentBoard
+from dev_org.core.plan.slices.split import SplitBoard
+from dev_org.model.slices.slice_faults import parse_body
 
 if TYPE_CHECKING:
-    from dev_org.core.adapter_contracts.board import BoardAdapter
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 
 
 class PullRequestReads(Protocol):

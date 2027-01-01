@@ -9,11 +9,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli_shell, settings
 from dev_org.cli import build_parser
-from dev_org.commands import flow as flow_command
-from dev_org.commands import flow_pace
-from dev_org.core.flow import pace
+from dev_org.core.observe.flow.flow import pace
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import flow as flow_command
+from dev_org.entries.commands.flow import flow_pace
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from pathlib import Path

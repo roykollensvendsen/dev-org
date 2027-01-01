@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.log import LogError
-from dev_org.sinks.record_builders import RECORD_BUILDERS
-from dev_org.sinks.records import log_record_for
+from dev_org.core.observe.log.log import LogError
+from dev_org.service.journal.sinks.record_builders import RECORD_BUILDERS
+from dev_org.service.journal.sinks.records import log_record_for
 
 AT = "2026-12-01T10:00:00+00:00"
 COMMIT = "a" * 40

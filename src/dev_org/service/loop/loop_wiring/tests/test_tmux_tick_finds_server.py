@@ -13,7 +13,7 @@ import os
 import socket
 from typing import TYPE_CHECKING
 
-from dev_org.loop_wiring import tmux as loop_tmux
+from dev_org.service.loop.loop_wiring import tmux as loop_tmux
 
 if TYPE_CHECKING:
     from pathlib import Path

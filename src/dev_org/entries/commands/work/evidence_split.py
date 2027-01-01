@@ -1,8 +1,8 @@
 """Wire the evidence split step into the work loop (t-GH-909).
 
 The core decides when an issue that ended unfinished twice is asked for a
-split (:mod:`dev_org.core.split_evidence`); this module reads the delivery
-trace and the board for it, as :mod:`dev_org.service` does for the
+split (:mod:`dev_org.core.plan.groom.split_evidence`); this module reads the delivery
+trace and the board for it, as :mod:`dev_org.service.loop.service` does for the
 count-based split step. It sits outside the service so that file does not
 grow, and the loop sees one anonymous split step that runs both.
 """
@@ -11,18 +11,20 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, settings
-from dev_org.core import board_front, split_evidence
-from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, issues_durations
-from dev_org.core.limits import split_for_time
-from dev_org.trace_records import trace as follow_trace
-from dev_org.trace_records.trace import read_trace
+from dev_org.core.board.issues import board_front
+from dev_org.core.board.loop.limits import split_for_time
+from dev_org.core.observe.flow.flow.diagnosis import DEFAULT_BUDGET_S, issues_durations
+from dev_org.core.plan.groom import split_evidence
+from dev_org.foundation.state.trace_records import trace as follow_trace
+from dev_org.foundation.state.trace_records.trace import read_trace
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.limits import Limits
+    from dev_org.core.board.loop.limits import Limits
 
 
 def loop_flag_unfinished(repo: str) -> Callable[[], str]:

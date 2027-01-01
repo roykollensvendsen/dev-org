@@ -11,9 +11,14 @@ from __future__ import annotations
 import xml.etree.ElementTree as ET
 from typing import TYPE_CHECKING
 
-from dev_org.core import ready_on_ci, ready_on_ci_round
-from dev_org.core.junit_results import case_result, junit_result_for
-from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome, criterion_evidence
+from dev_org.core.merge.drafts import ready_on_ci, ready_on_ci_round
+from dev_org.model.board.lifecycle import (
+    AttemptOutcome,
+    CriterionEvidence,
+    attempt_outcome,
+    criterion_evidence,
+)
+from dev_org.model.results.junit_results import case_result, junit_result_for
 
 if TYPE_CHECKING:
     import pathlib

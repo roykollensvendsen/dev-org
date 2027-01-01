@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.commands import tests_owners
-from dev_org.core import maintainers
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.commands import tests_owners
 
 HERE = Path(__file__).parent
 ROOT = maintainers.default_root()
@@ -23,5 +23,5 @@ def test_the_test_owners_list_no_moved_workspace_file_in_the_shared_folder() -> 
 def test_the_folder_guide_names_the_new_place_of_the_worktree_tests() -> None:
     guide = (HERE.parent / "AGENTS.md").read_text(encoding="utf-8")
 
-    assert "`src/dev_org/core/workspace/tests/test_workspace_worktrees.py`" in guide
+    assert "`src/dev_org/core/delivery/workspace/workspace/tests/test_workspace_worktrees.py`" in guide
     assert "`tests/test_workspace_worktrees.py`" not in guide

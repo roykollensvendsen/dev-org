@@ -18,10 +18,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.commands import issue_check
-from dev_org.core import board, demo_marks, slice_faults, slice_parser, view_demo
-from dev_org.core.board import BoardIssue, slice_reasons
-from dev_org.core.slice_parser import (
+from dev_org.entries.commands import issue_check
+from dev_org.model.board import board
+from dev_org.model.board.board import BoardIssue, slice_reasons
+from dev_org.model.slices import demo_marks, slice_faults, slice_parser, view_demo
+from dev_org.model.slices.slice_parser import (
     FAULT_ORDER,
     FAULT_WORDS,
     NOTE_CODES,
@@ -295,7 +296,9 @@ def test_the_grammar_and_the_view_demo_read_the_same_demo_marks():
 
 def test_the_parser_leaves_the_demo_rule_to_the_ready_check():
     """The parser reads no demo policy; the ready check adds ``no_demo`` (issue #5307)."""
-    body = ISSUE_2713.replace("src/dev_org/tui/tests/test_top_key_timing.py", "src/dev_org/tui/x.py")
+    body = ISSUE_2713.replace(
+        "src/dev_org/entries/tui/tests/test_top_key_timing.py", "src/dev_org/entries/tui/x.py"
+    )
     body = body.replace("## Why\n", "## Why\n\nAdd a new screen.\n", 1)
     ready = ("type:delivery", "prio:1", "ready")
     assert "no_demo" not in codes(slice_parser.parse_issue(body, labels=ready))[0]
@@ -313,9 +316,9 @@ def _imported(module: ModuleType) -> set[str]:
 
 def test_the_parsers_readers_reach_the_demo_rule_only_where_readiness_needs_it() -> None:
     """The parser never imports the demo rule; the board takes it directly (issue #5307)."""
-    assert "dev_org.core.demo_marks" not in _imported(slice_parser)
-    assert "dev_org.core.demo_marks" in _imported(board)
-    assert "dev_org.core.slice_faults" not in _imported(board)
+    assert "dev_org.model.slices.demo_marks" not in _imported(slice_parser)
+    assert "dev_org.model.slices.demo_marks" in _imported(board)
+    assert "dev_org.model.slices.slice_faults" not in _imported(board)
 
 
 @pytest.mark.parametrize(
@@ -345,7 +348,7 @@ Two tests of the terminal view take 141 s.
 
 ## Expected files
 
-- src/dev_org/tui/tests/test_top_key_timing.py
+- src/dev_org/entries/tui/tests/test_top_key_timing.py
 
 ## Depends on
 

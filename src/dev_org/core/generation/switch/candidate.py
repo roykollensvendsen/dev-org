@@ -21,12 +21,12 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.lifecycle import TaskLifecycle
+from dev_org.model.board.lifecycle import TaskLifecycle
 
 if TYPE_CHECKING:
-    from dev_org.core.lifecycle import LifecycleRecords
-    from dev_org.state.models import Reservation, Task
-    from dev_org.state.store import TaskStore
+    from dev_org.foundation.state.models import Reservation, Task
+    from dev_org.foundation.state.store import TaskStore
+    from dev_org.model.board.lifecycle import LifecycleRecords
 
 
 class NextReady(Protocol):

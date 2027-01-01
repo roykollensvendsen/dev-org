@@ -24,12 +24,12 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.policy.owner_only import engine_may_run
-from dev_org.profile import hide_store_password
-from dev_org.text_fit import colour_allowed, duration
-from dev_org.wait_line import WaitLine
+from dev_org.foundation.policy.owner_only import engine_may_run
+from dev_org.foundation.support.profile import hide_store_password
+from dev_org.foundation.support.text_fit import colour_allowed, duration
+from dev_org.foundation.support.wait_line import WaitLine
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

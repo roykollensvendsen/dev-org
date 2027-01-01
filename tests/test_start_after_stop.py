@@ -12,9 +12,11 @@ import json
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org import cli, hub_facts, loop_control
-from dev_org.core import hub_checks
-from dev_org.state import forms
+from dev_org import cli
+from dev_org.foundation.state import forms
+from dev_org.model.machines import hub_checks
+from dev_org.service.hosts import hub_facts
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import pathlib

@@ -16,8 +16,8 @@ The document's shape is fixed by the page: ``schema`` is
 ``null`` when it said ``unknown``.
 
 This module owns the shape and its JSON form, and nothing else of the
-report folder: :mod:`dev_org.core.report.totals` folds the log into the
-delivery numbers, :mod:`dev_org.core.report.text` prints the page, and the
+report folder: :mod:`dev_org.core.observe.report.report.totals` folds the log into the
+delivery numbers, :mod:`dev_org.core.observe.report.report.text` prints the page, and the
 package itself reads and writes the files. It imports only siblings that
 import none of their own, so the folder has no import cycle.
 """
@@ -29,12 +29,12 @@ from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Final
 
-from dev_org.core.report.engine_errors import EngineErrors, engine_errors_in, engine_errors_out
-from dev_org.core.report.proposals import Proposal
-from dev_org.core.report.step_in_rows import StepInRow, step_ins_in, step_ins_out
+from dev_org.core.observe.report.report.engine_errors import EngineErrors, engine_errors_in, engine_errors_out
+from dev_org.core.observe.report.report.proposals import Proposal
+from dev_org.core.observe.report.report.step_in_rows import StepInRow, step_ins_in, step_ins_out
 
 if TYPE_CHECKING:
-    from dev_org.core.report.defects import Defect
+    from dev_org.core.observe.report.report.defects import Defect
 
 #: The report document's schema, fixed by the generations page (GEN-R6).
 REPORT_SCHEMA: Final = "dev-org.iteration-report.v1"
@@ -623,7 +623,7 @@ def _blind_in(data: object) -> BlindTest:
 def _defects_in(data: object) -> Defects:
     if not isinstance(data, Mapping):
         return Defects()
-    from dev_org.core.report.defects import Defect  # noqa: PLC0415 - only needed when reading items
+    from dev_org.core.observe.report.report.defects import Defect  # noqa: PLC0415 - only needed when reading items
 
     raw = data.get("items")
     items: list[Defect] = []

@@ -7,8 +7,8 @@ import json
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.commands import epics_file
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.entries.commands import epics_file
 
 if TYPE_CHECKING:
     import pytest
@@ -74,6 +74,6 @@ def test_json_names_the_filed_and_the_skipped_epics(
 
 
 def test_the_command_is_listed_in_the_documented_commands() -> None:
-    root = pathlib.Path(__file__).resolve().parents[4]
+    root = pathlib.Path(__file__).resolve().parents[5]
     assert "`dev-org epics-file FILE`" in (root / "docs/reference/commands.md").read_text(encoding="utf-8")
     assert "epics-file" in (root / "src/dev_org/cli.py").read_text(encoding="utf-8")

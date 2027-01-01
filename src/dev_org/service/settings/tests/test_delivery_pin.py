@@ -8,7 +8,7 @@ operator's settings, a new main is adopted only after one trial delivery opens
 a pull request whose checks pass, and a failed trial keeps the old pin and is
 retried only at the next change to main — never looping on the same one.
 
-The pure decision core lives in ``dev_org.service`` so the tests and the night
+The pure decision core lives in ``dev_org.service.loop.service`` so the tests and the night
 watch run the same function and cannot drift; these tests drive it with a fake
 operator home so nothing on the machine is touched.
 """
@@ -20,7 +20,8 @@ import pathlib
 
 import pytest
 
-from dev_org import checkout_staleness, settings
+from dev_org.service import settings
+from dev_org.service.loop import checkout_staleness
 
 
 @pytest.fixture

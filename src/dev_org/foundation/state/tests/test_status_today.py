@@ -13,10 +13,10 @@ from typing import Any, Literal
 
 import pytest
 
-from dev_org.commands import status as status_module
-from dev_org.core.board import BoardIssue
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
 
 #: The moment the overview is read: 2026-12-15, 14:00 UTC.
 NOW = datetime(2026, 12, 15, 14, 0, tzinfo=UTC).astimezone()

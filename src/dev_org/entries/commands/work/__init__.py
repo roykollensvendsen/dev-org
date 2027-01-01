@@ -11,49 +11,8 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import (
-    board_wiring,
-    checkout_staleness,
-    cli_shell,
-    delivery_wiring,
-    delivery_work_wiring,
-    engine_choice,
-    engine_facts,
-    hub_store,
-    loop_control,
-    loop_events,
-    service,
-    settings,
-    stored_board_wiring,
-    stuck_pr_wiring,
-)
-from dev_org.commands import (
-    backlog,
-    coupling_wiring,
-    diagnosis_wiring,
-    dry_run,
-    durable_store,
-    engine_label,
-    engine_lanes_wiring,
-    evidence_split,
-    flow_lessons,
-    loop_drain,
-    loop_stop_reason,
-    merge_step_wiring,
-    node_work_wiring,
-    quiet_wiring,
-    ready_check,
-    refill_wiring,
-    repeat_wiring,
-    retry_wiring,
-    shared_failure_wiring,
-    upgrade,
-    wiring,
-)
-from dev_org.commands.already_on_main import already_on_main
-from dev_org.commands.work_groom import idle_groom_step
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, HubPause, holding_label_writes
-from dev_org.core.delivery_door import (
+from dev_org.core.board.loop.board_loop import BoardLoop, CheckoutStaleError, HubPause, holding_label_writes
+from dev_org.core.delivery.attempts.delivery_door import (
     DEFAULT_OPEN_PR_LIMIT,
     CopyRecorder,
     DeliveryError,
@@ -75,22 +34,54 @@ from dev_org.core.delivery_door import (
     sweep_old_trace_copies,
     waiting_for_main,
 )
-from dev_org.core.flow import rate as flow_rate
-from dev_org.loop_control import install_copy
-from dev_org.loop_control.checks_pause import ChecksPauseFile
-from dev_org.loop_control.machine_room import InFlight, low_disk_check, machine_full_check, with_draining
-from dev_org.loop_control.machine_room import places as machine_places
-from dev_org.loop_control.refusal_pause import RefusalPauseFile
-from dev_org.loop_wiring import escalation as loop_escalation
-from dev_org.loop_wiring import handback as loop_handback
-from dev_org.loop_wiring import main_mend as loop_main_mend
-from dev_org.loop_wiring import merge_gateway
-from dev_org.loop_wiring import merge_pass as loop_merge_pass
-from dev_org.loop_wiring import refill_step as loop_refill
-from dev_org.loop_wiring import stall_facts as loop_stall_facts
-from dev_org.loop_wiring import task_mirror as loop_task_mirror
-from dev_org.loop_wiring import tmux as loop_tmux
-from dev_org.loop_wiring.flow_watch import (
+from dev_org.core.observe.flow.flow import rate as flow_rate
+from dev_org.entries.cli import backlog, cli_shell, dry_run, durable_store, engine_label
+from dev_org.entries.commands import ready_check, upgrade, wiring
+from dev_org.entries.commands.diagnose import diagnosis_wiring
+from dev_org.entries.commands.flow import flow_lessons
+from dev_org.entries.commands.merge import merge_step_wiring
+from dev_org.entries.commands.quality import coupling_wiring
+from dev_org.entries.commands.work import (
+    engine_lanes_wiring,
+    evidence_split,
+    loop_drain,
+    loop_stop_reason,
+    node_work_wiring,
+    quiet_wiring,
+    refill_wiring,
+    repeat_wiring,
+    retry_wiring,
+    shared_failure_wiring,
+)
+from dev_org.entries.commands.work.already_on_main import already_on_main
+from dev_org.entries.commands.work.work_groom import idle_groom_step
+from dev_org.foundation.state import forms
+from dev_org.service import settings
+from dev_org.service.board import stored_board_wiring, stuck_pr_wiring
+from dev_org.service.delivery import delivery_wiring, delivery_work_wiring, engine_choice, engine_facts
+from dev_org.service.hosts import board_wiring, hub_store
+from dev_org.service.journal.sinks import loop_journal
+from dev_org.service.loop import checkout_staleness, loop_control, loop_events, service
+from dev_org.service.loop.loop_control import install_copy
+from dev_org.service.loop.loop_control.checks_pause import ChecksPauseFile
+from dev_org.service.loop.loop_control.machine_room import (
+    InFlight,
+    low_disk_check,
+    machine_full_check,
+    with_draining,
+)
+from dev_org.service.loop.loop_control.machine_room import places as machine_places
+from dev_org.service.loop.loop_control.refusal_pause import RefusalPauseFile
+from dev_org.service.loop.loop_wiring import escalation as loop_escalation
+from dev_org.service.loop.loop_wiring import handback as loop_handback
+from dev_org.service.loop.loop_wiring import main_mend as loop_main_mend
+from dev_org.service.loop.loop_wiring import merge_gateway
+from dev_org.service.loop.loop_wiring import merge_pass as loop_merge_pass
+from dev_org.service.loop.loop_wiring import refill_step as loop_refill
+from dev_org.service.loop.loop_wiring import stall_facts as loop_stall_facts
+from dev_org.service.loop.loop_wiring import task_mirror as loop_task_mirror
+from dev_org.service.loop.loop_wiring import tmux as loop_tmux
+from dev_org.service.loop.loop_wiring.flow_watch import (
     daily_losses_watch,
     daily_set_aside_watch,
     fix_effect_watch,
@@ -103,17 +94,15 @@ from dev_org.loop_wiring.flow_watch import (
     stopped_count_watch,
     timed_split_hold_watch,
 )
-from dev_org.loop_wiring.groom_split import split_hold_watch
-from dev_org.loop_wiring.self_questions import self_questions_watch
-from dev_org.loop_wiring.stopped_step import attempt_forgiver
-from dev_org.sinks import loop_journal
-from dev_org.state import forms
+from dev_org.service.loop.loop_wiring.groom_split import split_hold_watch
+from dev_org.service.loop.loop_wiring.self_questions import self_questions_watch
+from dev_org.service.loop.loop_wiring.stopped_step import attempt_forgiver
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.delivery_door import Limits, MergeTimer, Places
-    from dev_org.state.pg.pg_store import PostgresStore
+    from dev_org.core.delivery.attempts.delivery_door import Limits, MergeTimer, Places
+    from dev_org.foundation.state.pg.pg_store import PostgresStore
 
     type Sink = Callable[[str, dict[str, object]], None]
     type Fetch = Callable[[], list[service.BoardIssue]]

@@ -15,12 +15,13 @@ from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, session_history_wiring
-from dev_org.commands.log import parse_time
-from dev_org.core.flow import merge_side
-from dev_org.core.flow.diagnosis import DEFAULT_BUDGET_S, Diagnosis, Transcripts, diagnose
-from dev_org.state import forms
-from dev_org.trace_records.trace import read_trace
+from dev_org.core.observe.flow.flow import merge_side
+from dev_org.core.observe.flow.flow.diagnosis import DEFAULT_BUDGET_S, Diagnosis, Transcripts, diagnose
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands.log import parse_time
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.trace_records.trace import read_trace
+from dev_org.service.delivery import session_history_wiring
 
 if TYPE_CHECKING:
     import argparse

@@ -21,8 +21,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.deliveries import event_time, read_trace, source_module
-from dev_org.state import forms
+from dev_org.core.observe.quality.quality.deliveries import event_time, read_trace, source_module
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

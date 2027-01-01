@@ -1,7 +1,7 @@
 """The service's imports of the adapter layers only go down (issue #3745, epic #3322).
 
-Epic #3322 asks that the core, meaning ``src/dev_org/service.py`` and ``core/``,
-import no adapter layer (``dev_org.agents`` or ``dev_org.gateway``). ``core/``
+Epic #3322 asks that the core, meaning ``src/dev_org/service/loop/service.py`` and ``core/``,
+import no adapter layer (``dev_org.adapters.agents`` or ``dev_org.adapters.gateway``). ``core/``
 already imports none; the service still imports the modules on ``ALLOWED``.
 This guard reads the service's imports with :mod:`ast`: an adapter module that
 is not on ``ALLOWED`` is refused with its file, line and module, and an entry
@@ -20,9 +20,9 @@ ROOT = pathlib.Path(__file__).parent.parent
 #: The folder that holds the ``dev_org`` package.
 SRC = ROOT / "src"
 #: The service file this guard reads, relative to ``SRC``.
-SERVICE = pathlib.Path("dev_org") / "service.py"
+SERVICE = pathlib.Path("dev_org") / "service" / "loop" / "service.py"
 #: The adapter layers the core may not import.
-ADAPTER_LAYERS = ("dev_org.agents", "dev_org.gateway")
+ADAPTER_LAYERS = ("dev_org.adapters.agents", "dev_org.adapters.gateway")
 
 #: The adapter modules the service still imports, as main imported them at f710d9fd.
 #: Each slice that takes one out removes its row in the same pull request.
@@ -91,37 +91,43 @@ def _write(src: pathlib.Path, name: str, source: str) -> None:
 
 
 def _made_up_tree(src: pathlib.Path) -> None:
-    for name in ("dev_org/__init__.py", "dev_org/gateway/__init__.py", "dev_org/agents/__init__.py"):
+    for name in (
+        "dev_org/__init__.py",
+        "dev_org/adapters/__init__.py",
+        "dev_org/adapters/gateway/__init__.py",
+        "dev_org/adapters/agents/__init__.py",
+    ):
         _write(src, name, "")
-    _write(src, "dev_org/gateway/clock.py", "")
-    _write(src, "dev_org/agents/registry.py", "")
+    _write(src, "dev_org/adapters/gateway/clock.py", "")
+    _write(src, "dev_org/adapters/agents/registry.py", "")
 
 
 def test_a_new_adapter_import_in_a_made_up_service_is_refused(tmp_path: pathlib.Path) -> None:
     _made_up_tree(tmp_path)
     source = (
         '"""Made up."""\n\n'
-        "from dev_org.gateway import clock\n"
-        "from dev_org.agents.registry import find\n"
-        "from dev_org.core.board import Board\n"
+        "from dev_org.adapters.gateway import clock\n"
+        "from dev_org.adapters.agents.registry import find\n"
+        "from dev_org.model.board.board import Board\n"
         "def later():\n"
-        "    import dev_org.gateway.github\n"
+        "    import dev_org.adapters.gateway.github\n"
     )
-    _write(tmp_path, "dev_org/service.py", source)
+    _write(tmp_path, SERVICE.as_posix(), source)
 
-    refused = new_imports(tmp_path, allowed=("dev_org.gateway.clock",))
+    refused = new_imports(tmp_path, allowed=("dev_org.adapters.gateway.clock",))
     assert len(refused) == 2
-    assert refused[0].startswith("dev_org/service.py:4 imports the adapter module dev_org.agents.registry,")
-    assert refused[1].startswith("dev_org/service.py:7 imports the adapter module dev_org.gateway.github,")
+    service = SERVICE.as_posix()
+    assert refused[0].startswith(f"{service}:4 imports the adapter module dev_org.adapters.agents.registry,")
+    assert refused[1].startswith(f"{service}:7 imports the adapter module dev_org.adapters.gateway.github,")
 
 
 def test_an_allowed_entry_the_made_up_service_no_longer_imports_is_refused(tmp_path: pathlib.Path) -> None:
     _made_up_tree(tmp_path)
-    _write(tmp_path, "dev_org/service.py", "from dev_org.gateway import clock\n")
+    _write(tmp_path, SERVICE.as_posix(), "from dev_org.adapters.gateway import clock\n")
 
-    allowed = ("dev_org.agents.registry", "dev_org.gateway.clock")
+    allowed = ("dev_org.adapters.agents.registry", "dev_org.adapters.gateway.clock")
     assert new_imports(tmp_path, allowed) == []
-    assert stale_entries(tmp_path, allowed) == ["dev_org.agents.registry"]
+    assert stale_entries(tmp_path, allowed) == ["dev_org.adapters.agents.registry"]
 
 
 def test_the_real_service_imports_only_the_allowed_adapter_modules() -> None:
@@ -138,4 +144,4 @@ def test_every_allowed_adapter_module_is_still_imported_by_the_real_service() ->
 def test_the_service_imports_no_board_read_adapter() -> None:
     """The board wiring, not the service, builds the board reads (issue #3850)."""
     found = sorted(adapter_imports(SRC))
-    assert [module for module in found if module.startswith("dev_org.gateway.board_read")] == []
+    assert [module for module in found if module.startswith("dev_org.adapters.gateway.board_read")] == []

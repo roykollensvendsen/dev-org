@@ -19,12 +19,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.agents.acp import OWNER_ENV, AcpAdapter
-from dev_org.agents.acp import adapter as acp_adapter
-from dev_org.core import workspace
-from dev_org.core.workspace import housekeeping
-from dev_org.loop_wiring import merge_pass
-from dev_org.reconcilers import EngineWithoutOwnerReconciler
+from dev_org.adapters.agents.acp import OWNER_ENV, AcpAdapter
+from dev_org.adapters.agents.acp import adapter as acp_adapter
+from dev_org.core.delivery.workspace import workspace
+from dev_org.core.delivery.workspace.workspace import housekeeping
+from dev_org.service.loop.loop_wiring import merge_pass
+from dev_org.service.loop.reconcilers import EngineWithoutOwnerReconciler
 
 OPERATORS_OWN = "101"
 OURS_AND_IN_USE = "102"

@@ -15,16 +15,16 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.identity import voice_token_valid
-from dev_org.voice import plugin as plugin_module
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.voice import plugin as plugin_module
+from dev_org.foundation.support.identity import voice_token_valid
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.voice.plugin import VoicePlugin
+    from dev_org.entries.voice.plugin import VoicePlugin
 
-FIXTURE = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
+FIXTURE = pathlib.Path(__file__).resolve().parents[5] / "example" / "shop"
 
 
 class _SilentServer:

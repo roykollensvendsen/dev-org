@@ -10,9 +10,9 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from dev_org.core.log import FileLogStore
-from dev_org.core.log_copy import CopiedLogStore
-from dev_org.state.forms import config_dir
+from dev_org.core.observe.log.log import FileLogStore
+from dev_org.core.observe.log.log_copy import CopiedLogStore
+from dev_org.foundation.state.forms import config_dir
 
 
 def copy_place() -> Path | None:

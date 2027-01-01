@@ -17,8 +17,8 @@ from pathlib import Path
 
 from _nested_run import plain_env
 
-from dev_org.core.log import STORE_FILENAME
-from dev_org.state import forms
+from dev_org.core.observe.log.log import STORE_FILENAME
+from dev_org.foundation.state import forms
 
 #: The repository root (``conftest.py``) and the shared tests folder (its helpers),
 #: put on the child's import path so it loads ``conftest``.

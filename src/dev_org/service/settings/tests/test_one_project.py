@@ -9,10 +9,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli, loop_control, settings
-from dev_org.commands import start as start_command
-from dev_org.commands.doctor import checks as doctor_checks
-from dev_org.commands.status.tests import test_cli_show as story
+from dev_org import cli
+from dev_org.entries.commands import start as start_command
+from dev_org.entries.commands.doctor import checks as doctor_checks
+from dev_org.entries.commands.status.tests import test_cli_show as story
+from dev_org.service import settings
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from pathlib import Path

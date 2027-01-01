@@ -17,9 +17,9 @@ from typing import Any
 
 import pytest
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 PARTS = ("pg_store", "pg_graph", "pg_migrations", "pg_operations", "pg_sessions")
-PG_FILES = {f"state/pg/{part}.py" for part in PARTS}
+PG_FILES = {f"foundation/state/pg/{part}.py" for part in PARTS}
 #: ``state``'s extra jobs on the commit before the move (b8cb460d0~1).
 EXTRA_JOBS_BEFORE_THE_MOVE = 11
 
@@ -64,11 +64,12 @@ def _grouped_files(module: dict[str, Any]) -> set[str]:
 def test_the_store_folder_is_measured_inside_state_not_as_a_module_of_its_own(
     modules: dict[str, dict[str, Any]],
 ) -> None:
-    assert [name for name in modules if name.startswith("state.")] == []
-    assert PG_FILES - _grouped_files(modules["state"]) == set()
+    # trace_records moved inside state as a module of its own (ADR-DEV-047); the store's folder is not one.
+    assert [name for name in modules if name.startswith("foundation.state.pg")] == []
+    assert PG_FILES - _grouped_files(modules["foundation.state"]) == set()
 
 
 def test_state_has_no_more_extra_jobs_than_before_the_move(modules: dict[str, dict[str, Any]]) -> None:
-    state = modules["state"]
+    state = modules["foundation.state"]
     assert state["jobs"]["extra_jobs"] <= EXTRA_JOBS_BEFORE_THE_MOVE
     assert (state["over_10"], state["upward_imports"], state["in_cycle"]) == (0, 0, False)

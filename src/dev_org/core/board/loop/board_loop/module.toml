@@ -2,41 +2,41 @@
 # issue, runs the lanes and counts failures. tests/test_architecture.py
 # refuses an import from this folder's code into any dev_org module not
 # listed under uses; the module's own parts are always allowed. It takes
-# the idle watch from dev_org.core.idle_watch (issue #3613, issue #4724), and hands it the
-# picker of the most waited-on item from dev_org.core.flow.top_blocker (issue #3695). It takes the file rules from
-# dev_org.core.board_files, not through the selector (issue #4863). It marks a holder
-# parked out of attempts with the stopped label of dev_org.core.labels (issue #6103).
+# the idle watch from dev_org.core.observe.watch.idle_watch (issue #3613, issue #4724), and hands it the
+# picker of the most waited-on item from dev_org.core.observe.flow.flow.top_blocker (issue #3695). It takes the file rules from
+# dev_org.model.board.board_files, not through the selector (issue #4863). It marks a holder
+# parked out of attempts with the stopped label of dev_org.model.names.labels (issue #6103).
 
 [module]
-name = "dev_org.core.board_loop"
+name = "dev_org.core.board.loop.board_loop"
 uses = [
-    "dev_org.core.already_on_main",
-    "dev_org.core.attempt_count",
-    "dev_org.core.board",
-    "dev_org.core.board_files",
-    "dev_org.core.board_states",
-    "dev_org.core.branches",
-    "dev_org.core.checkout_status",
-    "dev_org.core.decision_hold",
-    "dev_org.core.delivery_error",
-    "dev_org.core.flow.owner_blocker",
-    "dev_org.core.flow.ready_top_blocker",
-    "dev_org.core.flow.top_blocker",
-    "dev_org.core.hub_checks",
-    "dev_org.core.idle_groom_round",
-    "dev_org.core.idle_watch",
-    "dev_org.core.labels",
-    "dev_org.core.limits",
-    "dev_org.core.log",
-    "dev_org.core.loop_cycle",
-    "dev_org.core.loop_handover",
-    "dev_org.core.maintainers",
-    "dev_org.core.review_retry",
-    "dev_org.core.same_check_failure",
-    "dev_org.core.stuck_pr",
-    "dev_org.core.stuck_work",
-    "dev_org.core.unpicked_reason",
-    "dev_org.core.waiting_blockers",
+    "dev_org.core.board.loop.already_on_main",
+    "dev_org.model.results.attempt_count",
+    "dev_org.model.board.board",
+    "dev_org.model.board.board_files",
+    "dev_org.model.board.board_states",
+    "dev_org.model.names.branches",
+    "dev_org.model.board.checkout_status",
+    "dev_org.model.backlog.decision_hold",
+    "dev_org.model.contracts.delivery_error",
+    "dev_org.core.observe.flow.flow.owner_blocker",
+    "dev_org.core.observe.flow.flow.ready_top_blocker",
+    "dev_org.core.observe.flow.flow.top_blocker",
+    "dev_org.model.machines.hub_checks",
+    "dev_org.core.plan.groom.idle_groom_round",
+    "dev_org.core.observe.watch.idle_watch",
+    "dev_org.model.names.labels",
+    "dev_org.core.board.loop.limits",
+    "dev_org.core.observe.log.log",
+    "dev_org.core.board.loop.loop_cycle",
+    "dev_org.core.board.loop.loop_handover",
+    "dev_org.core.plan.modules.maintainers",
+    "dev_org.core.merge.gate.review_retry",
+    "dev_org.model.results.same_check_failure",
+    "dev_org.core.merge.gate.stuck_pr",
+    "dev_org.model.board.stuck_work",
+    "dev_org.core.board.loop.unpicked_reason",
+    "dev_org.model.board.waiting_blockers",
 ]
 
 # Who looks after the board loop: read by dev-org who and the delivery brief.

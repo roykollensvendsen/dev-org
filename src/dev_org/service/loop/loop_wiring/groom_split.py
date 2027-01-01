@@ -19,21 +19,21 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.backlog_groom import groom_needs
-from dev_org.core.flow.hold_and_move_on import HOLD_RECORDS, Hold, holds, issue_number
-from dev_org.core.flow.hold_failing_split import HOLD_EVENTS, HOLD_LABEL, HoldFailingSplit
-from dev_org.core.flow.rate import read_flow_records
-from dev_org.core.released_split import with_saved_tag
-from dev_org.core.split.fit import fit_engine_split
-from dev_org.core.split.proposal import SplitError, newest_proposal
-from dev_org.core.split.render import render_proposal_comment
+from dev_org.core.observe.flow.flow.hold_and_move_on import HOLD_RECORDS, Hold, holds, issue_number
+from dev_org.core.observe.flow.flow.hold_failing_split import HOLD_EVENTS, HOLD_LABEL, HoldFailingSplit
+from dev_org.core.observe.flow.flow.rate import read_flow_records
+from dev_org.core.plan.slices.split.fit import fit_engine_split
+from dev_org.core.plan.slices.split.proposal import SplitError, newest_proposal
+from dev_org.core.plan.slices.split.render import render_proposal_comment
+from dev_org.model.backlog.backlog_groom import groom_needs
+from dev_org.model.slices.released_split import with_saved_tag
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.split.proposal import SplitProposal
+    from dev_org.core.plan.slices.split.proposal import SplitProposal
+    from dev_org.model.board.board import BoardIssue
 
 FIRST_PARAGRAPH = "An idle lane proposes this split. Run `dev-org approve` on this issue to carry it out."
 

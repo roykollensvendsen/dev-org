@@ -26,8 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.quality import profile as quality_profile
-from dev_org.git_run import run_git
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.foundation.support.git_run import run_git
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

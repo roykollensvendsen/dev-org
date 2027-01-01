@@ -15,15 +15,18 @@ import re
 
 import pytest
 
-from dev_org import checkout_staleness, cli, hub_facts, settings
-from dev_org.commands import doctor, lessons
-from dev_org.commands.doctor import checks
-from dev_org.core import hub_checks
-from dev_org.core.board_loop import CheckoutStatus
-from dev_org.state import generations
-from dev_org.state.generation_record import text as record
+from dev_org import cli
+from dev_org.core.board.loop.board_loop import CheckoutStatus
+from dev_org.entries.commands import doctor, lessons
+from dev_org.entries.commands.doctor import checks
+from dev_org.foundation.state import generations
+from dev_org.foundation.state.generation_record import text as record
+from dev_org.model.machines import hub_checks
+from dev_org.service import settings
+from dev_org.service.hosts import hub_facts
+from dev_org.service.loop import checkout_staleness
 
-SPEC = pathlib.Path(__file__).resolve().parents[4] / "spec" / "generations.md"
+SPEC = pathlib.Path(__file__).resolve().parents[5] / "spec" / "generations.md"
 
 
 def _settings_in_place(
@@ -419,4 +422,4 @@ def test_the_record_writes_the_switch_text_unchanged(candidate_twin, value, expe
 def test_the_record_does_not_import_the_generation_lock():
     tree = ast.parse(pathlib.Path(record.__file__).read_text(encoding="utf-8"))
     imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert "dev_org.core.generation_lock" not in imported
+    assert "dev_org.model.results.generation_lock" not in imported

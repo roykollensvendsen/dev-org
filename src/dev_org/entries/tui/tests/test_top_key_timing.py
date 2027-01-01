@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING
 import pytest
 from textual.widgets import DataTable, Static, TabbedContent
 
-from dev_org.tui import screens, widgets
-from dev_org.tui.tests.test_top_key_speed import LIMIT, ROUNDS, _app
+from dev_org.entries.tui import screens, widgets
+from dev_org.entries.tui.tests.test_top_key_speed import LIMIT, ROUNDS, _app
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.tui.top import DevOrgTop
+    from dev_org.entries.tui.top import DevOrgTop
 
 TABS = ("board", "flow", "history", "stats", "quality", "upkeep", "where", "settings", "now")
 

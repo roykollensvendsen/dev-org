@@ -16,15 +16,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_files import declared_files, files_overlap
-from dev_org.core.branches import issue_number_from_branch
-from dev_org.core.labels import READY_LABEL
+from dev_org.model.board.board_files import declared_files, files_overlap
+from dev_org.model.names.branches import issue_number_from_branch
+from dev_org.model.names.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.merge import PullRequest
+    from dev_org.core.merge.steps.merge import PullRequest
+    from dev_org.model.board.board import BoardIssue
 
     #: Given a PR's issue and its files, the ready issues that need those files.
     Wanting = Callable[[str, frozenset[str]], list[str]]

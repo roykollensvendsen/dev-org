@@ -15,14 +15,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.brief import MECHANICAL_FAULTS_RULE
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.credential_guard import RefusalCounter
-from dev_org.agents.python_env import engine_path
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.core.delivery import self_review_step
-from dev_org.core.processes import CHECK_ENV
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.brief import MECHANICAL_FAULTS_RULE
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.credential_guard import RefusalCounter
+from dev_org.adapters.agents.python_env import engine_path
+from dev_org.core.delivery.steps.delivery import self_review_step
+from dev_org.core.delivery.workspace.processes import CHECK_ENV
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -2,7 +2,7 @@
 
 Step 2 of the own-backlog plan (epic #4283) says a report lists every
 difference between the open issues and the stored tasks. These tests hand
-``dev_org.backlog.differences`` the issues and a stub store, as the caller
+``dev_org.foundation.archive.backlog.differences`` the issues and a stub store, as the caller
 would, and check each case of the issue's acceptance criteria.
 """
 
@@ -12,14 +12,20 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.backlog import differences as differences_module
-from dev_org.backlog.differences import FIELDS, UNKNOWN, WHOLE_TASK, Difference, differences
-from dev_org.backlog.fill import StoredIssue, task_for
+from dev_org.foundation.archive.backlog import differences as differences_module
+from dev_org.foundation.archive.backlog.differences import (
+    FIELDS,
+    UNKNOWN,
+    WHOLE_TASK,
+    Difference,
+    differences,
+)
+from dev_org.foundation.archive.backlog.fill import StoredIssue, task_for
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from dev_org.state.models import BacklogChange, BacklogTask
+    from dev_org.foundation.state.models import BacklogChange, BacklogTask
 
 
 class _StubStore:
@@ -133,9 +139,9 @@ def test_the_comparison_imports_no_tracker_and_no_disk() -> None:
         "collections.abc",
         "dataclasses",
         "typing",
-        "dev_org.backlog.fill",
-        "dev_org.state.models",
-        "dev_org.state.store",
+        "dev_org.foundation.archive.backlog.fill",
+        "dev_org.foundation.state.models",
+        "dev_org.foundation.state.store",
     }
     assert _imported_modules() <= allowed
 

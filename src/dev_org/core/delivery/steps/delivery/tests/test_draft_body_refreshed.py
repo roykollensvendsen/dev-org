@@ -11,9 +11,9 @@ import pathlib
 import subprocess
 from typing import Any, cast
 
-from dev_org.core import draft_body
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.lifecycle import CriterionEvidence, attempt_outcome
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.merge.drafts import draft_body
+from dev_org.model.board.lifecycle import CriterionEvidence, attempt_outcome
 
 
 def _git(where: pathlib.Path, *args: str) -> str:

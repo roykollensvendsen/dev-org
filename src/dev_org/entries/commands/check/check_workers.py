@@ -11,9 +11,9 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.core.limits import LimitsError, lanes_for, test_workers_for
-from dev_org.loop_control import machine_room
+from dev_org.core.board.loop.limits import LimitsError, lanes_for, test_workers_for
+from dev_org.service import settings
+from dev_org.service.loop.loop_control import machine_room
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

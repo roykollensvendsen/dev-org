@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.labels import LABELS, STOPPED_LABEL
+from dev_org.model.names.labels import LABELS, STOPPED_LABEL
 
 SPEC = Path(__file__).parent.parent / "spec"
 BOARD = "surfaces/board-and-issues.md"

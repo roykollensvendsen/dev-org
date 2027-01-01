@@ -4,7 +4,7 @@ The places command names each place work runs on, and for a rented place the
 machines behind it. It may not import the machines adapters directly (epic
 #3322); it asks for what it needs through the ``RentedMachines`` contract
 here, and the composition root hands in the adapter that fulfils it
-(ADR-DEV-012). ``dev_org.machines_choice`` picks that adapter, which reads the
+(ADR-DEV-012). ``dev_org.service.hosts.machines_choice`` picks that adapter, which reads the
 rented place's name and its machines from the trace. The core knows only the
 contract, never how the rented machines are read.
 """

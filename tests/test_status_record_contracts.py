@@ -15,12 +15,13 @@ from typing import TYPE_CHECKING
 
 from tests.narrow_records import IssueRecordsOnly
 
-from dev_org import service, settings
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import health
-from dev_org.commands.status import gather, health_gather, show_gather
-from dev_org.core.quality import history
-from dev_org.state.store import Store
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import history
+from dev_org.entries.commands import health
+from dev_org.entries.commands.status import gather, health_gather, show_gather
+from dev_org.foundation.state.store import Store
+from dev_org.service import settings
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pytest
@@ -30,7 +31,7 @@ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
 def test_the_quality_measure_lists_no_file_of_the_status_commands() -> None:
     adapter = PythonAdapter()
-    folder = SRC / "commands" / "status"
+    folder = SRC / "entries" / "commands" / "status"
     facts = [adapter.read(SRC, path) for path in adapter.files(SRC) if folder in path.parents]
     assert len(facts) >= 3
     assert history.whole_store(facts) == []

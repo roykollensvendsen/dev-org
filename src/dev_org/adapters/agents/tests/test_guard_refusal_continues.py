@@ -21,15 +21,15 @@ import pytest
 from claude_agent_sdk import ResultMessage
 from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-from dev_org.agents.brief import EDITING_RULE, MECHANICAL_FAULTS_RULE
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.credential_guard import REFUSAL_REASON, RefusalCounter
-from dev_org.agents.protocol import EngineError
-from dev_org.agents.sandbox.trajrl_adapter import TrajrlAdapter, TrajrlRun
-from dev_org.core.flow.diagnosis import diagnose
-from dev_org.providers.sandbox_io import SandboxSpec
-from dev_org.providers.trajrl import PinnedProgram
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.brief import EDITING_RULE, MECHANICAL_FAULTS_RULE
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.credential_guard import REFUSAL_REASON, RefusalCounter
+from dev_org.adapters.agents.protocol import EngineError
+from dev_org.adapters.agents.sandbox.trajrl_adapter import TrajrlAdapter, TrajrlRun
+from dev_org.adapters.machines.providers.sandbox_io import SandboxSpec
+from dev_org.adapters.machines.providers.trajrl import PinnedProgram
+from dev_org.core.observe.flow.flow.diagnosis import diagnose
+from dev_org.foundation.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     import pathlib

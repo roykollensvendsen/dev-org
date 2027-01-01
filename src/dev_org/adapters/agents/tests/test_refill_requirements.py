@@ -10,15 +10,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring
-from dev_org.agents.groom import proposer
-from dev_org.agents.groom.refill import REFILL_BRIEF, TRIAGE_LIMITS
-from dev_org.agents.groom.refill_requirements import named_requirements_section
-from dev_org.commands import refill_wiring, work
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.labels import TYPE_EPIC_LABEL
-from dev_org.core.refill_hotspots import hotspot_lines
+from dev_org.adapters.agents.groom import proposer
+from dev_org.adapters.agents.groom.refill import REFILL_BRIEF, TRIAGE_LIMITS
+from dev_org.adapters.agents.groom.refill_requirements import named_requirements_section
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.entries.commands import work
+from dev_org.entries.commands.work import refill_wiring
+from dev_org.model.backlog.refill_hotspots import hotspot_lines
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import TYPE_EPIC_LABEL
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path

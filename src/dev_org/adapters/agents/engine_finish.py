@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import REPORT_PATH, DeliveryPartialError, EngineError
+from dev_org.model.contracts.adapter_contracts.engine import REPORT_PATH, DeliveryPartialError, EngineError
 
 #: The engine's report, read and removed by dev-org and never committed (GIT-R27, issue #6245).
 _REPORT = str(REPORT_PATH)
@@ -21,7 +21,7 @@ _REPORT = str(REPORT_PATH)
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
 
 @dataclass(frozen=True)

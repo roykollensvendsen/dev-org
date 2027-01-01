@@ -29,13 +29,9 @@ from decimal import Decimal
 import pytest
 
 from dev_org import cli
-from dev_org.commands import log as log_cmd
-from dev_org.commands import log_follow
-from dev_org.commands.log_follow import FollowSettings, Window
-from dev_org.core import log as log_core
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.log import (
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.log import log as log_core
+from dev_org.core.observe.log.log import (
     LOG_DIR_ENV,
     FileLogStore,
     InvalidRecordError,
@@ -55,11 +51,15 @@ from dev_org.core.log import (
     validate_record,
     word_for,
 )
-from dev_org.core.log_catalogue import EVENT_CATALOGUE
-from dev_org.core.views import log_view
-from dev_org.sinks.records import log_store
+from dev_org.core.observe.log.log_catalogue import EVENT_CATALOGUE
+from dev_org.core.observe.views.views import log_view
+from dev_org.entries.commands import log as log_cmd
+from dev_org.entries.commands.log import log_follow
+from dev_org.entries.commands.log.log_follow import FollowSettings, Window
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.journal.sinks.records import log_store
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 
 #: The command's seams a test drives: the time reader and the follow loops.
 parse_time = log_cmd._parse_time  # noqa: SLF001

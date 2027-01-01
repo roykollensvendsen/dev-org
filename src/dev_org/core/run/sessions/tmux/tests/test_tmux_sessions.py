@@ -15,7 +15,7 @@ import subprocess
 
 import pytest
 
-from dev_org.core.tmux import (
+from dev_org.core.run.sessions.tmux import (
     DEVORG,
     DEVORG_TMUX_SERVER,
     OWNED_MARK,
@@ -24,7 +24,7 @@ from dev_org.core.tmux import (
     tmux_meets_requirements,
     tmux_version,
 )
-from dev_org.core.tmux.tests.fake_command import plain_command
+from dev_org.core.run.sessions.tmux.tests.fake_command import plain_command
 
 
 @pytest.fixture

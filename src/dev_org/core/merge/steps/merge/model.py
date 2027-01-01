@@ -19,17 +19,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
-from dev_org.core import green_draft
-from dev_org.core.branches import is_own_branch
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL
-from dev_org.core.merge import model_fields as fields
-from dev_org.policy.engine import MERGE, PolicyEngine, Rule
-from dev_org.state import forms
+from dev_org.core.merge.drafts import green_draft
+from dev_org.core.merge.steps.merge import model_fields as fields
+from dev_org.foundation.policy.engine import MERGE, PolicyEngine, Rule
+from dev_org.foundation.state import forms
+from dev_org.model.names.branches import is_own_branch
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-_LOG = logging.getLogger("dev_org.core.merge")
+_LOG = logging.getLogger("dev_org.core.merge.steps.merge")
 
 #: The service identity that arms auto-merge. It is deliberately not any
 #: implementer identity (the delivery uses ``worker-1``).

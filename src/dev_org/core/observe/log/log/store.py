@@ -17,8 +17,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.log.field_checks import LogReadRefusedError
-from dev_org.core.log.schema import (
+from dev_org.core.observe.log.log.field_checks import LogReadRefusedError
+from dev_org.core.observe.log.log.schema import (
     KEPT_FILENAME,
     LOG_DIR_ENV,
     OPERATOR_LOG_MESSAGE,
@@ -31,8 +31,8 @@ from dev_org.core.log.schema import (
     _log_fail,
     _validate_envelope,
 )
-from dev_org.core.log.secret_mask import masked
-from dev_org.state import forms
+from dev_org.core.observe.log.log.secret_mask import masked
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

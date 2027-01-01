@@ -6,15 +6,15 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import Recorded, issue, run_with
 
-from dev_org.commands import diagnosis_wiring
-from dev_org.core import board, board_files
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.entries.commands.diagnose import diagnosis_wiring
+from dev_org.model.board import board, board_files
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-BODY = "## Expected files\n\n- src/dev_org/core/board.py\n- tests/\n\n## Depends on\n\n- nothing\n"
+BODY = "## Expected files\n\n- src/dev_org/model/board/board.py\n- tests/\n\n## Depends on\n\n- nothing\n"
 
 
 def _issue(number: str, body: str, *, has_branch: bool = False) -> BoardIssue:
@@ -45,7 +45,7 @@ def test_an_issue_with_no_expected_files_overlaps_nothing() -> None:
 
 def test_expected_files_reads_the_list_up_to_the_next_heading() -> None:
     """The bullets under ``## Expected files`` are the names, and stop at ``##``."""
-    assert board_files.expected_files(BODY) == {"src/dev_org/core/board.py", "tests/"}
+    assert board_files.expected_files(BODY) == {"src/dev_org/model/board/board.py", "tests/"}
 
 
 def test_only_a_peer_holding_a_claim_is_an_overlap_partner() -> None:

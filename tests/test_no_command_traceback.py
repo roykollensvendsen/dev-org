@@ -25,8 +25,9 @@ from typing import TYPE_CHECKING
 import pytest
 from tests import clean_room as room
 
-from dev_org import cli, cli_shell
-from dev_org.cli_shell import Exit
+from dev_org import cli
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli.cli_shell import Exit
 
 if TYPE_CHECKING:
     from pathlib import Path

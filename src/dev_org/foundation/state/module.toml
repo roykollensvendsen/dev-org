@@ -5,35 +5,35 @@
 # into any dev_org module not listed; the module's own parts are always allowed.
 
 [module]
-name = "dev_org.state"
+name = "dev_org.foundation.state"
 uses = []
 # The tests of this folder's own code (issue #2951). CI runs them for a pull
 # request inside this folder, with those of every module that uses it; while
 # one of those modules names no tests, scripts/ci_changes.py runs everything.
 tests = [
-    "src/dev_org/state/tests/test_architecture_store_contracts.py",
-    "src/dev_org/state/tests/test_backup.py",
-    "src/dev_org/state/tests/test_backup_check.py",
-    "src/dev_org/state/tests/test_check_trace_concurrent.py",
-    "src/dev_org/state/tests/test_generations.py",
-    "src/dev_org/state/tests/test_log_exporter.py",
-    "src/dev_org/state/tests/test_pg_folder_measure.py",
-    "src/dev_org/state/tests/test_pg_operations_split.py",
-    "src/dev_org/state/tests/test_pg_schema_setup.py",
-    "src/dev_org/state/tests/test_pg_sessions_split.py",
-    "src/dev_org/state/tests/test_pg_store.py",
-    "src/dev_org/state/tests/test_pg_store_concurrent_setup.py",
-    "src/dev_org/state/tests/test_record.py",
-    "src/dev_org/state/tests/test_record_check.py",
-    "src/dev_org/state/tests/test_record_form_rules.py",
-    "src/dev_org/state/tests/test_record_scorecard.py",
-    "src/dev_org/state/tests/test_state_contracts.py",
-    "src/dev_org/state/tests/test_state_coverage.py",
-    "src/dev_org/state/tests/test_state_guide.py",
-    "src/dev_org/state/tests/test_state_module_uses.py",
-    "src/dev_org/state/tests/test_state_store_paths.py",
-    "src/dev_org/state/tests/test_store_contract.py",
-    "src/dev_org/state/tests/test_store_paths.py",
+    "src/dev_org/foundation/state/tests/test_architecture_store_contracts.py",
+    "src/dev_org/foundation/state/tests/test_backup.py",
+    "src/dev_org/foundation/state/tests/test_backup_check.py",
+    "src/dev_org/foundation/state/tests/test_check_trace_concurrent.py",
+    "src/dev_org/foundation/state/tests/test_generations.py",
+    "src/dev_org/foundation/state/tests/test_log_exporter.py",
+    "src/dev_org/foundation/state/tests/test_pg_folder_measure.py",
+    "src/dev_org/foundation/state/tests/test_pg_operations_split.py",
+    "src/dev_org/foundation/state/tests/test_pg_schema_setup.py",
+    "src/dev_org/foundation/state/tests/test_pg_sessions_split.py",
+    "src/dev_org/foundation/state/tests/test_pg_store.py",
+    "src/dev_org/foundation/state/tests/test_pg_store_concurrent_setup.py",
+    "src/dev_org/foundation/state/tests/test_record.py",
+    "src/dev_org/foundation/state/tests/test_record_check.py",
+    "src/dev_org/foundation/state/tests/test_record_form_rules.py",
+    "src/dev_org/foundation/state/tests/test_record_scorecard.py",
+    "src/dev_org/foundation/state/tests/test_state_contracts.py",
+    "src/dev_org/foundation/state/tests/test_state_coverage.py",
+    "src/dev_org/foundation/state/tests/test_state_guide.py",
+    "src/dev_org/foundation/state/tests/test_state_module_uses.py",
+    "src/dev_org/foundation/state/tests/test_state_store_paths.py",
+    "src/dev_org/foundation/state/tests/test_store_contract.py",
+    "src/dev_org/foundation/state/tests/test_store_paths.py",
 ]
 
 # Who looks after the stored records: read by dev-org who and the delivery brief.

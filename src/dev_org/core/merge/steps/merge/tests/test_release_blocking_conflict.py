@@ -5,15 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.merge import MergeDecision, MergeState, PullRequest
-from dev_org.core.merge.arm_every import ArmEvery
-from dev_org.core.merge.conflict_release import ready_wanting
+from dev_org.core.merge.steps.merge import MergeDecision, MergeState, PullRequest
+from dev_org.core.merge.steps.merge.arm_every import ArmEvery
+from dev_org.core.merge.steps.merge.conflict_release import ready_wanting
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-SHARED = "src/dev_org/tui/view.py"
+SHARED = "src/dev_org/entries/tui/view.py"
 
 
 def _body(*files: str) -> str:

@@ -17,11 +17,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import cli_view, service
-from dev_org.commands import health
-from dev_org.commands.status.health_fit import fit_screen
-from dev_org.core.board import BoardIssue
-from dev_org.state import forms
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import health
+from dev_org.entries.commands.status.health_fit import fit_screen
+from dev_org.foundation.state import forms
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pytest

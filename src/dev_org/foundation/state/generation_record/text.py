@@ -4,10 +4,10 @@ Each generation keeps one record: ``record.json``, the twin, and ``record.txt``,
 printed from the twin so the two cannot differ. The parent writes the record
 whole when the scorecard is complete, a loss ended it, or the budget is used
 up; nobody edits it. This module owns the printed form. The record's shape is
-checked by :mod:`dev_org.state.generation_record.check`, whose names are offered
+checked by :mod:`dev_org.foundation.state.generation_record.check`, whose names are offered
 here too. The scorecard's table is laid out by
-:mod:`dev_org.state.generation_record.scorecard`.
-It does no file IO — :mod:`dev_org.state.generations` writes and reads the pair.
+:mod:`dev_org.foundation.state.generation_record.scorecard`.
+It does no file IO — :mod:`dev_org.foundation.state.generations` writes and reads the pair.
 
 The shape is the one GEN-E15 of the generations page gives, under the schema
 ``dev-org.generation.v1``. The printed form is the one GEN-E5 gives. Both are
@@ -26,7 +26,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from dev_org.state.generation_record.check import (
+from dev_org.foundation.state.generation_record.check import (
     SCHEMA,
     VERDICTS,
     RecordError,
@@ -35,7 +35,11 @@ from dev_org.state.generation_record.check import (
     as_list,
     validate,
 )
-from dev_org.state.generation_record.scorecard import DECIDING_TIERS, row_verdict_text, scorecard_lines
+from dev_org.foundation.state.generation_record.scorecard import (
+    DECIDING_TIERS,
+    row_verdict_text,
+    scorecard_lines,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable

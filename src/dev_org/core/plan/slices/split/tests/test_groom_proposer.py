@@ -15,16 +15,18 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.groom_proposer import GroomProposer
-from dev_org.core.backlog_groom import GroomNeed, IssueKeptWholeError, groom_idle_lane
-from dev_org.core.board import BoardIssue
-from dev_org.core.split import carry_out_split
-from dev_org.core.split.fit import join_thin_parts
-from dev_org.core.split.proposal import SplitPart, SplitProposal, newest_proposal
-from dev_org.core.split.tests.split_board import FakeBoard
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS
+from dev_org.adapters.agents.groom_proposer import GroomProposer
+from dev_org.core.plan.slices.split import carry_out_split
+from dev_org.core.plan.slices.split.fit import join_thin_parts
+from dev_org.core.plan.slices.split.proposal import SplitPart, SplitProposal, newest_proposal
+from dev_org.core.plan.slices.split.tests.split_board import FakeBoard
+from dev_org.model.backlog.backlog_groom import GroomNeed, IssueKeptWholeError, groom_idle_lane
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.groom_split import SPLIT_STEPS
 
-PROPOSER = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "agents" / "groom_proposer.py"
+PROPOSER = (
+    Path(__file__).resolve().parents[7] / "src" / "dev_org" / "adapters" / "agents" / "groom_proposer.py"
+)
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 
@@ -48,7 +50,7 @@ ANSWER_1824 = [
         "criteria": [2],
         "title": "Now tab lists started issues and opens their flow",
         "depends_on_parts": [1],
-        "expected_files": ["src/dev_org/tui/now_flow.py"],
+        "expected_files": ["src/dev_org/entries/tui/now_flow.py"],
     },
     {
         "part": 3,
@@ -161,4 +163,4 @@ def test_the_proposer_does_not_import_the_split_core() -> None:
     imported += [
         alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
     ]
-    assert [name for name in imported if name.startswith("dev_org.core.split")] == []
+    assert [name for name in imported if name.startswith("dev_org.core.plan.slices.split")] == []

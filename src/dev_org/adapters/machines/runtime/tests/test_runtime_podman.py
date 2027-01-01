@@ -21,8 +21,8 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.podman_needed import needs_podman
 
-from dev_org.runtime import ExecutionBackend, PodmanBackend, RuntimeProfile
-from dev_org.runtime.podman import PodmanError
+from dev_org.adapters.machines.runtime import ExecutionBackend, PodmanBackend, RuntimeProfile
+from dev_org.adapters.machines.runtime.podman import PodmanError
 
 if TYPE_CHECKING:
     from pathlib import Path

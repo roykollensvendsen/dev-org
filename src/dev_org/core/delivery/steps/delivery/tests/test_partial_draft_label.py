@@ -14,8 +14,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core.delivery import LABEL_NEEDS_SPLIT, LABEL_PARTIAL, DeliveryRunner
-from dev_org.core.delivery.tests.test_partial_delivery_is_a_labelled_draft import (
+from dev_org.core.delivery.steps.delivery import LABEL_NEEDS_SPLIT, LABEL_PARTIAL, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_partial_delivery_is_a_labelled_draft import (
     _CompleteEngine,
     _Gateway,
     _OutOfTimeEngine,

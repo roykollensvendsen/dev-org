@@ -5,16 +5,17 @@ from __future__ import annotations
 import argparse
 from typing import TYPE_CHECKING
 
-from dev_org.commands import coupling_wiring, issue_check, work
-from dev_org.core import coupling_drafts
-from dev_org.core.adapter_contracts.language import FileFacts
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.coupling_drafts import CouplingDrafter, Ranking, draft, draft_coupling_issue
-from dev_org.core.idle_groom_round import groom_after_empty_look
-from dev_org.core.quality import edges
-from dev_org.core.quality.edges import Edge
-from dev_org.core.slice_check_door import parse_body
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.observe.quality.quality import edges
+from dev_org.core.observe.quality.quality.edges import Edge
+from dev_org.core.plan.groom import coupling_drafts
+from dev_org.core.plan.groom.coupling_drafts import CouplingDrafter, Ranking, draft, draft_coupling_issue
+from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
+from dev_org.core.plan.slices.slice_check_door import parse_body
+from dev_org.entries.commands import issue_check, work
+from dev_org.entries.commands.quality import coupling_wiring
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -24,15 +25,17 @@ if TYPE_CHECKING:
 
 Events = list[tuple[str, dict[str, object]]]
 
-LABEL_EDGE = Edge(0.97, "core.groom_door", "core.backlog_groom", ("HUMAN_LABEL",))
-SPLIT_EDGE = Edge(0.59, "service", "loop_wiring", ("merge_pass", "tmux.apply_tmux_view"))
+LABEL_EDGE = Edge(0.97, "core.plan.groom.groom_door", "model.backlog.backlog_groom", ("HUMAN_LABEL",))
+SPLIT_EDGE = Edge(
+    0.59, "service.loop.service", "service.loop.loop_wiring", ("merge_pass", "tmux.apply_tmux_view")
+)
 SMALL_EDGE = Edge(0.19, "core.a", "core.b", ("thing",))
 FILES = {
-    "core.groom_door": "src/dev_org/core/groom_door.py",
-    "core.backlog_groom": "src/dev_org/core/backlog_groom.py",
-    "core.labels": "src/dev_org/core/labels.py",
-    "service": "src/dev_org/service/__init__.py",
-    "loop_wiring": "src/dev_org/loop_wiring/__init__.py",
+    "core.plan.groom.groom_door": "src/dev_org/core/plan/groom/groom_door.py",
+    "model.backlog.backlog_groom": "src/dev_org/model/backlog/backlog_groom.py",
+    "model.names.labels": "src/dev_org/model/names/labels.py",
+    "service.loop.service": "src/dev_org/service/loop/service.py",
+    "service.loop.loop_wiring": "src/dev_org/service/loop/loop_wiring/__init__.py",
 }
 
 
@@ -85,22 +88,27 @@ def test_the_top_import_becomes_a_move_to_the_module_its_name_points_to() -> Non
     )
     assert number == "501"
     [(title, body, labels)] = board.filed
-    assert title == "Move HUMAN_LABEL from core.backlog_groom to core.labels"
+    assert title == "Move HUMAN_LABEL from model.backlog.backlog_groom to model.names.labels"
     assert "0.97 points" in body
-    assert "src/dev_org/core/labels.py" in body
+    assert "src/dev_org/model/names/labels.py" in body
     assert parse_body(body).faults == ()
     assert labels == coupling_drafts.LABELS
     assert events == [
         (
             coupling_drafts.DRAFTED,
-            {"issue": "501", "importer": "core.groom_door", "imported": "core.backlog_groom", "gain": 0.97},
+            {
+                "issue": "501",
+                "importer": "core.plan.groom.groom_door",
+                "imported": "model.backlog.backlog_groom",
+                "gain": 0.97,
+            },
         )
     ]
 
 
 def test_names_with_no_one_home_become_a_note_that_a_split_is_needed() -> None:
     title, body = draft(SPLIT_EDGE, Ranking(edges=[SPLIT_EDGE], files=FILES))
-    assert title == "Split what service needs out of loop_wiring"
+    assert title == "Split what service.loop.service needs out of service.loop.loop_wiring"
     assert "a split" in body
     assert "0.59 points" in body
     assert parse_body(body).faults == ()
@@ -109,8 +117,8 @@ def test_names_with_no_one_home_become_a_note_that_a_split_is_needed() -> None:
 
 
 def test_board_loop_edge_with_no_cut_becomes_an_analysis_for_the_strongest_engine() -> None:
-    edge = Edge(0.3, "attempts", "core.board_loop", ("BoardLoop",))
-    ranking = Ranking(edges=[edge], files={"core.board": "b.py", "core.board_loop": "l.py"})
+    edge = Edge(0.3, "service.delivery.attempts", "core.board.loop.board_loop", ("BoardLoop",))
+    ranking = Ranking(edges=[edge], files={"model.board.board": "b.py", "core.board.loop.board_loop": "l.py"})
     title, body = draft(edge, ranking)
     assert title.startswith("Find the cut ")
     assert "`stopped`" in body
@@ -124,13 +132,17 @@ def test_board_loop_edge_with_no_cut_becomes_an_analysis_for_the_strongest_engin
 def test_an_import_an_open_issue_names_is_passed_over() -> None:
     board = Board()
     named = BoardIssue(
-        "4203", "Cut a coupling", body="Move it out of `core/backlog_groom.py` in core.groom_door."
+        "4203",
+        "Cut a coupling",
+        body="Move it out of `model/backlog/backlog_groom.py` in core.plan.groom.groom_door.",
     )
     draft_coupling_issue([named], drafter(board, [LABEL_EDGE, SPLIT_EDGE]), lambda *_: None)
-    assert [title for title, _body, _labels in board.filed] == ["Split what service needs out of loop_wiring"]
+    assert [title for title, _body, _labels in board.filed] == [
+        "Split what service.loop.service needs out of service.loop.loop_wiring"
+    ]
 
 
-WIRING_EDGE = Edge(1.2, "board_wiring", "gateway", ("GitHubBoard",))
+WIRING_EDGE = Edge(1.2, "service.hosts.board_wiring", "adapters.gateway", ("GitHubBoard",))
 
 
 def test_an_import_made_by_a_wiring_module_is_passed_over_for_the_next() -> None:
@@ -138,19 +150,20 @@ def test_an_import_made_by_a_wiring_module_is_passed_over_for_the_next() -> None
     board = Board()
     draft_coupling_issue([], drafter(board, [WIRING_EDGE, LABEL_EDGE]), lambda *_: None)
     assert [title for title, _body, _labels in board.filed] == [
-        "Move HUMAN_LABEL from core.backlog_groom to core.labels"
+        "Move HUMAN_LABEL from model.backlog.backlog_groom to model.names.labels"
     ]
 
 
 def test_a_ranking_of_only_wiring_imports_drafts_nothing() -> None:
     board, events = Board(), []
-    nested = Edge(0.8, "commands.coupling_wiring", "gateway", ("x",))
+    nested = Edge(0.8, "entries.commands.quality.coupling_wiring", "adapters.gateway", ("x",))
     step = drafter(board, [WIRING_EDGE, nested])
     assert draft_coupling_issue([], step, lambda k, p: events.append((k, p))) is None
     assert board.filed == []
     [(kind, payload)] = events
     assert kind == coupling_drafts.SKIPPED
-    assert "board_wiring -> gateway, commands.coupling_wiring -> gateway" in str(payload["reason"])
+    wiring = "service.hosts.board_wiring -> adapters.gateway, entries.commands.quality.coupling_wiring -> adapters.gateway"
+    assert wiring in str(payload["reason"])
 
 
 def test_enough_ready_issues_for_the_lanes_drafts_nothing() -> None:
@@ -165,7 +178,9 @@ def test_enough_ready_issues_for_the_lanes_drafts_nothing() -> None:
 def test_at_most_two_drafts_a_day() -> None:
     board, days = Board(), Days()
     step = drafter(
-        board, [LABEL_EDGE, SPLIT_EDGE, Edge(0.5, "rest", "service", ("EntryService",))], days=days
+        board,
+        [LABEL_EDGE, SPLIT_EDGE, Edge(0.5, "entries.api.rest", "service.loop.service", ("EntryService",))],
+        days=days,
     )
     open_issues: list[BoardIssue] = []
     for _round in range(3):
@@ -199,7 +214,7 @@ def test_the_loops_own_groom_round_drafts_on_its_board(
         groom_after_empty_look([], loop.idle_groom, lambda k, p: events.append((k, p)), lane_free=False)
     # The same import is not drafted twice, even before the board shows the first issue.
     assert [title for title, _body, _labels in board.filed] == [
-        "Move HUMAN_LABEL from core.backlog_groom to core.labels"
+        "Move HUMAN_LABEL from model.backlog.backlog_groom to model.names.labels"
     ]
     [(_title, body, _labels)] = board.filed
     assert parse_body(body).faults == ()  # what dev-org issue-check --file judges
@@ -244,7 +259,12 @@ def test_the_loop_drafts_two_a_day_and_never_one_worth_less_than_a_fifth_of_a_po
     monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path))
     board = Board()
     monkeypatch.setattr(work, "_groom_board", lambda _repo: board)
-    ranked = [LABEL_EDGE, SPLIT_EDGE, Edge(0.5, "rest", "service", ("EntryService",)), SMALL_EDGE]
+    ranked = [
+        LABEL_EDGE,
+        SPLIT_EDGE,
+        Edge(0.5, "entries.api.rest", "service.loop.service", ("EntryService",)),
+        SMALL_EDGE,
+    ]
     monkeypatch.setattr(coupling_wiring, "kept_ranking", lambda: Ranking(ranked, FILES))
     loop = BoardLoop(fetch=list, deliver=lambda _issue: None)
     work.wire_steps(loop, "owner/repo")

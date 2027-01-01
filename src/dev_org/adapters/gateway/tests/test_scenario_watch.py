@@ -6,7 +6,7 @@ import json
 import subprocess
 from typing import Any
 
-from dev_org.gateway.scenario.watch import GhCaseWatch
+from dev_org.adapters.gateway.scenario.watch import GhCaseWatch
 
 ISSUE = {
     "state": "CLOSED",

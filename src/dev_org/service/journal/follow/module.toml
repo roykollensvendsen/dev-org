@@ -7,25 +7,25 @@
 # allowed.
 
 [module]
-name = "dev_org.follow"
+name = "dev_org.service.journal.follow"
 uses = [
-    "dev_org.core.attempt_claim",
-    "dev_org.core.labels",
-    "dev_org.core.log",
-    "dev_org.core.quality.measure",
-    "dev_org.core.slice_parser",
-    "dev_org.core.stall_memory",
-    "dev_org.core.views:views@1",
-    "dev_org.core.work_view",
-    "dev_org.gh_app_run",
-    "dev_org.hub_repo",
-    "dev_org.profile",
-    "dev_org.settings",
-    "dev_org.state.forms",
-    "dev_org.state.models",
-    "dev_org.state.store",
-    "dev_org.text_fit",
-    "dev_org.trace_records",
+    "dev_org.core.delivery.attempts.attempt_claim",
+    "dev_org.model.names.labels",
+    "dev_org.core.observe.log.log",
+    "dev_org.core.observe.quality.quality.measure",
+    "dev_org.model.slices.slice_parser",
+    "dev_org.core.observe.watch.stall_memory",
+    "dev_org.core.observe.views.views:views@1",
+    "dev_org.core.board.issues.work_view",
+    "dev_org.service.hosts.gh_app_run",
+    "dev_org.foundation.support.hub_repo",
+    "dev_org.foundation.support.profile",
+    "dev_org.service.settings",
+    "dev_org.foundation.state.forms",
+    "dev_org.foundation.state.models",
+    "dev_org.foundation.state.store",
+    "dev_org.foundation.support.text_fit",
+    "dev_org.foundation.state.trace_records",
 ]
 # The tests of what the follow view prints lie in this folder (issue #5984).
 # The rest still lie in the shared tests folder: this module's own, which later
@@ -33,17 +33,20 @@ uses = [
 # pull request inside this folder. test_follow_owns_its_tests.py, in this
 # folder's tests, fails when a test that imports the module is missing here.
 tests = [
-    "src/dev_org/follow/tests",
+    "src/dev_org/service/journal/follow/tests",
     "tests/test_ci_hold_release.py",
-    "src/dev_org/commands/status/tests/test_cli_show.py",
-    "src/dev_org/state/tests/test_log_exporter.py",
-    "src/dev_org/tui/tests/test_needs_lists_held_prs.py",
-    "src/dev_org/tui/tests/test_needs_release_hold.py",
-    "src/dev_org/state/tests/test_observer_queries.py",
-    "src/dev_org/steer/tests/test_session_three_answers.py",
-    "src/dev_org/core/views/tests/test_tmux_views.py",
+    "src/dev_org/entries/commands/status/tests/test_cli_show.py",
+    "src/dev_org/foundation/state/tests/test_log_exporter.py",
+    "src/dev_org/entries/tui/tests/test_needs_lists_held_prs.py",
+    "src/dev_org/entries/tui/tests/test_needs_release_hold.py",
+    "src/dev_org/foundation/state/tests/test_observer_queries.py",
+    "src/dev_org/service/delivery/steer/tests/test_session_three_answers.py",
+    "src/dev_org/core/observe/views/views/tests/test_tmux_views.py",
     # Names this folder by its path, so a change here chooses it (issue #6144).
     "tests/test_module_map.py",
+    # Read this folder by its new path after the layer-folder move (ADR-DEV-047).
+    "src/dev_org/core/observe/quality/quality/tests/test_stall_memory.py",
+    "src/dev_org/foundation/state/trace_records/tests/test_trace_records_outside_follow.py",
 ]
 
 # Who looks after the follow module: read by dev-org who and the delivery brief.

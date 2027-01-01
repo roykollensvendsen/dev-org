@@ -13,11 +13,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import comm
-from dev_org.core.comm import SessionComms
-from dev_org.state.models import Event
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.run.sessions import comm
+from dev_org.core.run.sessions.comm import SessionComms
+from dev_org.foundation.state.models import Event
+from dev_org.foundation.state.store import InMemoryStore
 
 _NOON = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 

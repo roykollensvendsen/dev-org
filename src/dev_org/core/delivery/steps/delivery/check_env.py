@@ -9,7 +9,7 @@ of the hub's settings (security-review S3, DEL-R26, DEL-R31).
 
 This is isolation by name. A process that names the hub's folder by its
 absolute path is stopped by the sealed box a real delivery's checks run in,
-where that folder does not exist (issue #2597, ``dev_org.runtime.check_box``).
+where that folder does not exist (issue #2597, ``dev_org.adapters.machines.runtime.check_box``).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

@@ -31,15 +31,15 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.evidence import changed_line_ranges, read_junit_results
-from dev_org.core.delivery.late_checks import time_left
-from dev_org.core.delivery_upkeep.scratch import SCRATCH_OWNER_FILE
-from dev_org.core.junit_results import failed_cases
+from dev_org.core.delivery.attempts.delivery_upkeep.scratch import SCRATCH_OWNER_FILE
+from dev_org.core.delivery.steps.delivery.evidence import changed_line_ranges, read_junit_results
+from dev_org.core.delivery.steps.delivery.late_checks import time_left
+from dev_org.model.results.junit_results import failed_cases
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
 
-    from dev_org.core.delivery.checks import CheckRunner
+    from dev_org.core.delivery.steps.delivery.checks import CheckRunner
 
 #: The three answers, as the trace names them.
 FAILED = "failed_as_it_should"

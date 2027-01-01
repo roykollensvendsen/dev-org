@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import EngineError
+from dev_org.model.contracts.adapter_contracts.engine import EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -146,7 +146,7 @@ def subject_filter_script() -> str:
     with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as fetch:
         fetch.write(
             "import sys\n"
-            "from dev_org.agents.acp.subjects import rewrite_message\n"
+            "from dev_org.adapters.agents.acp.subjects import rewrite_message\n"
             "sys.stdout.write(rewrite_message(sys.stdin.read()))\n"
         )
     return fetch.name

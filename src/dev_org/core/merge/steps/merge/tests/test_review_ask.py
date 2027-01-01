@@ -12,9 +12,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.merge import PullRequest
-from dev_org.core.merge.review_ask import REREVIEW_DUE, ask_after_fix, lift_if_reviewed, review_comment
+from dev_org.core.merge.steps.merge import PullRequest
+from dev_org.core.merge.steps.merge.review_ask import (
+    REREVIEW_DUE,
+    ask_after_fix,
+    lift_if_reviewed,
+    review_comment,
+)
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
 
 
 class _Gateway:

@@ -13,12 +13,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.lanes import SUPPLY_KIND
+from dev_org.core.observe.flow.flow.lanes import SUPPLY_KIND
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.flow.diagnosis import Diagnosis, Finding
+    from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding
 
 #: The kind prefix every merge-side finding carries.
 MERGE_SIDE = "merge-"

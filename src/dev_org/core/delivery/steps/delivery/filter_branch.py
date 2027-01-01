@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import shlex
 
-from dev_org.core.delivery_identity import identity_env
+from dev_org.model.results.delivery_identity import identity_env
 
 
 def quiet_filter_branch_env() -> dict[str, str]:

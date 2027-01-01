@@ -76,15 +76,15 @@ The strongest couplings, counted as imported names per pair:
 
 | From | To | Names | What it is | How the map cuts it |
 |---|---|---|---|---|
-| core/__init__ | core.merge | 17 | re-exports of the merge types | merge becomes a folder with its own `__init__`; callers import from `dev_org.core.merge`, the core package stops re-exporting |
+| core | core.merge | 17 | re-exports of the merge types | merge becomes a folder with its own `__init__`; callers import from `dev_org.core.merge.steps.merge`, the core package stops re-exporting |
 | service | core.delivery | 16 | the attempt steps build and drive the runner | the attempt path moves to `attempts/`; service keeps only the entry facade |
-| core.iteration_close | core.report | 14 | the iteration report | both land in `core/report/`, so the coupling becomes internal |
+| core.iteration_close | core.report | 14 | the iteration report | both land in `core/observe/report/report/`, so the coupling becomes internal |
 | commands.merge | core.merge | 9 | merge command | unchanged; a command may use a core module |
 | service | core.escalation | 8 | escalation glue around the loop | moves to `loop_wiring/` |
 | core.board_loop | core.board | 8 | board snapshot types | unchanged; the dependency is the right way round |
 | service | core.log | 7 | journal records from service events | moves to `sinks/` |
-| core.tmux_views | core.log_view | 7 | views read the log | both land in `core/views/` |
-| core.report_text | core.report | 7 | text of the report | both land in `core/report/` |
+| core.tmux_views | core.log_view | 7 | views read the log | both land in `core/observe/views/views/` |
+| core.report_text | core.report | 7 | text of the report | both land in `core/observe/report/report/` |
 | service | core.board | 7 | board reads in the loop and attempts | split between `board-read` and `attempts` |
 | gateway.github | core.delivery, core.merge | 2 | `is_delivery_branch`, `GENERATED_FILES` | both constants move to core-common, so the GitHub adapter stops depending on the two largest core files |
 
@@ -92,9 +92,9 @@ Two more couplings are not imports but shared state. The worktree and
 branch housekeeping is written twice: once in `service.py` (listing,
 discarding and removing worktrees, about 220 lines) and once inside
 `DeliveryRunner` (creating, preserving and rebasing them, about 700 lines).
-The map gives both one owner, `core/workspace/`. And the engine choice is
+The map gives both one owner, `core/delivery/workspace/workspace/`. And the engine choice is
 spread over `service.py` (the daily cap, the keys) and
-`src/dev_org/engine_choice.py`, which holds `choose_engine` and
+`src/dev_org/service/delivery/engine_choice.py`, which holds `choose_engine` and
 `loop_engine_choice` since issue #1713 moved them out; issue #1020 already
 plans its one owner, the engine registry.
 
@@ -104,7 +104,7 @@ Each row is one module. "May use" names the modules it may import; the
 existing small modules it already uses are grouped as `core-common`
 (`labels`, `verdicts`, `slice_parser`, `lifecycle`, `keep`, `processes`,
 `board_states`, `actual_files`, `dependency_graph`, `junit_results`,
-`generation_lock`) and `state` (`dev_org.state`). Layers keep their order:
+`generation_lock`) and `state` (`dev_org.foundation.state`). Layers keep their order:
 state and policy at the bottom, then the core modules, then agents and
 gateway adapters, then the composition (attempts, loop wiring, service) and
 the commands at the top. No core module may use an adapter, settings, or
@@ -118,37 +118,37 @@ below shows where they sit now.
 
 | Module | Folder | Responsibility | May use | Tests |
 |---|---|---|---|---|
-| state | src/dev_org/state/ | Keeps dev-org's stored records and folders. | none | test_two_folders.py, test_store*.py |
-| policy | src/dev_org/policy/ | Decides mandates without model calls. | state | test_policy*.py |
+| state | src/dev_org/foundation/state/ | Keeps dev-org's stored records and folders. | none | test_two_folders.py, test_store*.py |
+| policy | src/dev_org/foundation/policy/ | Decides mandates without model calls. | state | test_policy*.py |
 | core-common | src/dev_org/core/ (small files) | Holds the shared labels, verdicts, slice grammar, lifecycle and branch names, and the small helpers `actual_files`, `dependency_graph`, `junit_results` and `generation_lock`. | state, policy | test_labels*.py, test_slice_parser*.py |
-| log | src/dev_org/core/log/ | Defines, validates and stores the journal's records. | state, core-common | test_log.py, test_log_exporter.py, test_seams.py |
-| board | src/dev_org/core/board.py | Models the board and its columns. | state, core-common | test_board*.py |
-| workspace | src/dev_org/core/workspace/ | Creates, lists, preserves and removes delivery worktrees and branches. | state, core-common | test_delivery_entry.py, test_dead_attempts.py |
-| comments | src/dev_org/core/comments/ | Writes the comments dev-org leaves on issues. | core-common | test_issue_comments.py, test_not_a_slice.py |
-| delivery | src/dev_org/core/delivery/ | Runs one attempt from a clean workspace to a pull request. | state, policy, core-common, log, workspace, comments, agents-contract | test_delivery*.py, test_mend_mechanical_faults.py, test_engine_stops_for_checks.py |
-| merge | src/dev_org/core/merge/ | Decides when a pull request may merge and resolves its conflicts. | state, policy, core-common | test_merge_gates.py, test_merge_conflicts.py |
-| split | src/dev_org/core/split/ | Proposes and carries out the split of a too-large issue. | core-common, board, comments | test_split.py, test_split_proposal.py, test_approve.py |
-| report | src/dev_org/core/report/ | Builds the iteration report and its text. | log, core-common | test_report.py, test_iteration_report.py, test_defects.py |
-| views | src/dev_org/core/views/ | Renders the log and the tmux windows as text. | log, board, core-common | test_tmux_views.py, test_tmux.py |
-| board-loop | src/dev_org/core/board_loop/ | Picks the next issue, runs lanes and accounts failures. | board, delivery, log, core-common | test_board_loop.py, test_loop_restart_adopts.py |
-| agents-contract | src/dev_org/agents/protocol.py | States what an engine adapter must offer. | state | test_agent_adapter_contract.py |
-| agents-common | src/dev_org/agents/ (small files) | Holds the engine helpers the adapters share: `brief`, `python_env`, `report_shape`, `retry_count`, `session_steer` and `test_scope`. | none | test_brief_growth_rule.py, test_engine_python_env.py, test_retry_count.py, test_session_steer.py |
-| acp | src/dev_org/agents/acp/ | Drives an engine over the agent client protocol. | agents-contract, agents-common, state | test_acp_adapter.py, test_acp_report_reminder.py |
-| settings | src/dev_org/settings/ | Reads the operator's settings, keys, pin and limits. | state | test_delivery_pin.py, conftest.py fixtures |
-| engine-registry | src/dev_org/agents/registry.py | Lists the engines and how each is built, capped and named. | agents-contract, acp, settings | test_engine_registry.py |
-| github-gateway | src/dev_org/gateway/github/ | Performs board, pull request and branch actions on GitHub. | board, core-common, state | test_board_portability.py, test_board_repair.py, test_nothing_lost.py |
-| board-read | src/dev_org/gateway/board_read/ | Reads open issues, pull requests and dependency states for the loop. | board, core-common, state | test_board_loop.py (patches of `_fetch_open_issues`) |
-| sinks | src/dev_org/sinks/ | Turns loop, delivery and merge events into journal records. | log, state, core-common | test_loop_sink.py, test_log.py |
-| follow | src/dev_org/follow/ | Follows a running delivery and prints its steps. | log, state, settings | test_follow.py, test_follow_until.py |
-| steer | src/dev_org/steer/ | Checks who may steer a session and records the evidence. | log, state, policy | test_steer*.py |
-| loop-control | src/dev_org/loop_control/ | Starts, stops, drains and restarts the loop. | state, log, settings | test_loop_restart_adopts.py, test_restart*.py |
-| attempts | src/dev_org/attempts/ | Starts, advances and finishes the attempts of the seamed path. | delivery, workspace, merge, board, log, sinks, settings, engine-registry, state | test_delivery.py (seam tests), test_attempt_identity.py, test_dead_attempts.py |
-| loop-wiring | src/dev_org/loop_wiring/ | Builds the board loop with its sinks, merge pass, escalation and tmux tick. | board-loop, merge, split, views, log, sinks, loop-control, attempts, workspace, board-read, github-gateway, settings | test_board_loop.py, test_generations.py |
-| checkout-staleness | src/dev_org/checkout_staleness.py | Tells whether the checkout dev-org runs from is behind the remote's main branch. | settings, board-loop | test_board_loop.py, test_generations.py, test_delivery_pin.py |
-| voice | src/dev_org/voice/ | Answers the voice plugin's questions in short spoken text. | none | test_voice_say.py, test_voice_look.py, test_voice_steer.py, test_voice_news.py |
-| service | src/dev_org/service.py | Offers the entry facade the commands, REST and MCP call. | attempts, loop-wiring, loop-control, follow, steer, settings, engine-registry, board-read, sinks, workspace, delivery, log, state | test_a77_rest_mcp_equivalence.py, test_cli_*.py |
-| status-commands | src/dev_org/commands/status/ | Gathers and renders status, health and show. | service, views, board, log, state | test_cli_status.py, test_health.py, test_cli_show.py |
-| doctor | src/dev_org/commands/doctor/ | Diagnoses the machine and prints what to fix. | service, workspace, settings, state | test_doctor*.py |
+| log | src/dev_org/core/observe/log/log/ | Defines, validates and stores the journal's records. | state, core-common | test_log.py, test_log_exporter.py, test_seams.py |
+| board | src/dev_org/model/board/board.py | Models the board and its columns. | state, core-common | test_board*.py |
+| workspace | src/dev_org/core/delivery/workspace/workspace/ | Creates, lists, preserves and removes delivery worktrees and branches. | state, core-common | test_delivery_entry.py, test_dead_attempts.py |
+| comments | src/dev_org/core/merge/gate/comments/ | Writes the comments dev-org leaves on issues. | core-common | test_issue_comments.py, test_not_a_slice.py |
+| delivery | src/dev_org/core/delivery/steps/delivery/ | Runs one attempt from a clean workspace to a pull request. | state, policy, core-common, log, workspace, comments, agents-contract | test_delivery*.py, test_mend_mechanical_faults.py, test_engine_stops_for_checks.py |
+| merge | src/dev_org/core/merge/steps/merge/ | Decides when a pull request may merge and resolves its conflicts. | state, policy, core-common | test_merge_gates.py, test_merge_conflicts.py |
+| split | src/dev_org/core/plan/slices/split/ | Proposes and carries out the split of a too-large issue. | core-common, board, comments | test_split.py, test_split_proposal.py, test_approve.py |
+| report | src/dev_org/core/observe/report/report/ | Builds the iteration report and its text. | log, core-common | test_report.py, test_iteration_report.py, test_defects.py |
+| views | src/dev_org/core/observe/views/views/ | Renders the log and the tmux windows as text. | log, board, core-common | test_tmux_views.py, test_tmux.py |
+| board-loop | src/dev_org/core/board/loop/board_loop/ | Picks the next issue, runs lanes and accounts failures. | board, delivery, log, core-common | test_board_loop.py, test_loop_restart_adopts.py |
+| agents-contract | src/dev_org/adapters/agents/protocol.py | States what an engine adapter must offer. | state | test_agent_adapter_contract.py |
+| agents-common | src/dev_org/adapters/agents/ (small files) | Holds the engine helpers the adapters share: `brief`, `python_env`, `report_shape`, `retry_count`, `session_steer` and `test_scope`. | none | test_brief_growth_rule.py, test_engine_python_env.py, test_retry_count.py, test_session_steer.py |
+| acp | src/dev_org/adapters/agents/acp/ | Drives an engine over the agent client protocol. | agents-contract, agents-common, state | test_acp_adapter.py, test_acp_report_reminder.py |
+| settings | src/dev_org/service/settings/ | Reads the operator's settings, keys, pin and limits. | state | test_delivery_pin.py, conftest.py fixtures |
+| engine-registry | src/dev_org/adapters/agents/registry.py | Lists the engines and how each is built, capped and named. | agents-contract, acp, settings | test_engine_registry.py |
+| github-gateway | src/dev_org/adapters/gateway/github/ | Performs board, pull request and branch actions on GitHub. | board, core-common, state | test_board_portability.py, test_board_repair.py, test_nothing_lost.py |
+| board-read | src/dev_org/adapters/gateway/board_read/ | Reads open issues, pull requests and dependency states for the loop. | board, core-common, state | test_board_loop.py (patches of `_fetch_open_issues`) |
+| sinks | src/dev_org/service/journal/sinks/ | Turns loop, delivery and merge events into journal records. | log, state, core-common | test_loop_sink.py, test_log.py |
+| follow | src/dev_org/service/journal/follow/ | Follows a running delivery and prints its steps. | log, state, settings | test_follow.py, test_follow_until.py |
+| steer | src/dev_org/service/delivery/steer/ | Checks who may steer a session and records the evidence. | log, state, policy | test_steer*.py |
+| loop-control | src/dev_org/service/loop/loop_control/ | Starts, stops, drains and restarts the loop. | state, log, settings | test_loop_restart_adopts.py, test_restart*.py |
+| attempts | src/dev_org/service/delivery/attempts/ | Starts, advances and finishes the attempts of the seamed path. | delivery, workspace, merge, board, log, sinks, settings, engine-registry, state | test_delivery.py (seam tests), test_attempt_identity.py, test_dead_attempts.py |
+| loop-wiring | src/dev_org/service/loop/loop_wiring/ | Builds the board loop with its sinks, merge pass, escalation and tmux tick. | board-loop, merge, split, views, log, sinks, loop-control, attempts, workspace, board-read, github-gateway, settings | test_board_loop.py, test_generations.py |
+| checkout-staleness | src/dev_org/service/loop/checkout_staleness.py | Tells whether the checkout dev-org runs from is behind the remote's main branch. | settings, board-loop | test_board_loop.py, test_generations.py, test_delivery_pin.py |
+| voice | src/dev_org/entries/voice/ | Answers the voice plugin's questions in short spoken text. | none | test_voice_say.py, test_voice_look.py, test_voice_steer.py, test_voice_news.py |
+| service | src/dev_org/service/loop/service.py | Offers the entry facade the commands, REST and MCP call. | attempts, loop-wiring, loop-control, follow, steer, settings, engine-registry, board-read, sinks, workspace, delivery, log, state | test_a77_rest_mcp_equivalence.py, test_cli_*.py |
+| status-commands | src/dev_org/entries/commands/status/ | Gathers and renders status, health and show. | service, views, board, log, state | test_cli_status.py, test_health.py, test_cli_show.py |
+| doctor | src/dev_org/entries/commands/doctor/ | Diagnoses the machine and prints what to fix. | service, workspace, settings, state | test_doctor*.py |
 
 ### Where the modules sit inside the large files
 
@@ -158,69 +158,69 @@ The list names folders and files, never line ranges, so it stays true
 while the code inside a file moves. `tests/test_module_map.py` fails when
 it names a `src/dev_org` path that is missing.
 
-- **settings** sits in `src/dev_org/settings/__init__.py`: keys, project
+- **settings** sits in `src/dev_org/service/settings/__init__.py`: keys, project
   settings, the pin, limits, the engine key and the budget readers.
-- **engine-registry** sits in `src/dev_org/agents/registry.py`, with the
-  engine choice and the attempts ledger in `src/dev_org/engine_choice.py`.
-- **follow** sits in `src/dev_org/follow/`: `watch.py` (watch state and
+- **engine-registry** sits in `src/dev_org/adapters/agents/registry.py`, with the
+  engine choice and the attempts ledger in `src/dev_org/service/delivery/engine_choice.py`.
+- **follow** sits in `src/dev_org/service/journal/follow/`: `watch.py` (watch state and
   cursor), `steps.py`, `trace.py` and `trace_tail.py` (trace ingest),
   and `needs.py`. The line-fitting helpers it shares with the command
-  line sit apart, in `src/dev_org/text_fit.py`.
-- **steer** sits in `src/dev_org/steer/__init__.py`.
-- **board-read** sits in `src/dev_org/gateway/board_read/`: `reads.py`
+  line sit apart, in `src/dev_org/foundation/support/text_fit.py`.
+- **steer** sits in `src/dev_org/service/delivery/steer/__init__.py`.
+- **board-read** sits in `src/dev_org/adapters/gateway/board_read/`: `reads.py`
   reads the open issues, pull requests and dependency states.
-- **workspace** sits in `src/dev_org/core/workspace/`: `worktrees.py`,
+- **workspace** sits in `src/dev_org/core/delivery/workspace/workspace/`: `worktrees.py`,
   `housekeeping.py`, `preserve.py` and `rebase.py`. The runner's own
-  worktree steps are in `src/dev_org/core/delivery/workspace.py`, and
+  worktree steps are in `src/dev_org/core/delivery/steps/delivery/workspace.py`, and
   the sweeps and scratch checks it shares with the loop's door are in
-  `src/dev_org/core/delivery_upkeep/`.
-- **sinks** sits in `src/dev_org/sinks/`: `records.py`,
+  `src/dev_org/core/delivery/attempts/delivery_upkeep/`.
+- **sinks** sits in `src/dev_org/service/journal/sinks/`: `records.py`,
   `record_builders.py` and `loop_journal.py`.
-- **loop-control** sits in `src/dev_org/loop_control/`: `start.py` and
+- **loop-control** sits in `src/dev_org/service/loop/loop_control/`: `start.py` and
   `restart.py`.
-- **attempts** sits in `src/dev_org/attempts/`: `dispatch.py`, `run.py`,
+- **attempts** sits in `src/dev_org/service/delivery/attempts/`: `dispatch.py`, `run.py`,
   `steps.py`, `settle.py`, `finish.py` and `records.py`.
-- **loop-wiring** sits in `src/dev_org/loop_wiring/`: `escalation.py`,
+- **loop-wiring** sits in `src/dev_org/service/loop/loop_wiring/`: `escalation.py`,
   `merge_pass.py`, `stall_facts.py`, `groom_split.py` and `tmux.py`.
-- **checkout-staleness** sits in `src/dev_org/checkout_staleness.py`
+- **checkout-staleness** sits in `src/dev_org/service/loop/checkout_staleness.py`
   (issue #1712).
-- **service** sits in `src/dev_org/service.py`, which keeps only
+- **service** sits in `src/dev_org/service/loop/service.py`, which keeps only
   `EntryService` and its small helpers.
-- **delivery** sits in `src/dev_org/core/delivery/`. Its `__init__.py`
+- **delivery** sits in `src/dev_org/core/delivery/steps/delivery/`. Its `__init__.py`
   keeps `DeliveryRunner` and the workspace entry; `attempt.py` and
   `attempt_steps.py` run the attempt; `pr_body.py`, `messages.py`,
   `evidence.py`, `engine_report.py` and `endings.py` hold the pull request
   body, the commit messages, the evidence, the engine report and the
   endings.
-- **log** sits in `src/dev_org/core/log/`: `schema.py`, `usage.py`,
+- **log** sits in `src/dev_org/core/observe/log/log/`: `schema.py`, `usage.py`,
   `store.py`, `loop_log.py`, `payload_fields.py` and `field_checks.py`.
-- **merge** sits in `src/dev_org/core/merge/`: `model.py`, `gates.py`,
+- **merge** sits in `src/dev_org/core/merge/steps/merge/`: `model.py`, `gates.py`,
   `service.py`, `conflicts.py` and the `conflict_*.py` files of the
   conflict pass.
-- **board-loop** sits in `src/dev_org/core/board_loop/`: `selection.py`,
+- **board-loop** sits in `src/dev_org/core/board/loop/board_loop/`: `selection.py`,
   `accounting.py`, `lanes.py`, `engine_lanes.py`, `loop.py`, `policy.py`,
   `run_state.py` and `transit.py`.
-- **split** sits in `src/dev_org/core/split/`: `proposal.py`, `render.py`,
+- **split** sits in `src/dev_org/core/plan/slices/split/`: `proposal.py`, `render.py`,
   `fit.py`, `carry_out.py` and `carry_steps.py`.
-- **github-gateway** sits in `src/dev_org/gateway/github/`: `client.py`,
+- **github-gateway** sits in `src/dev_org/adapters/gateway/github/`: `client.py`,
   `pulls.py`, `conflicts.py`, `ci.py`, `ci_checks.py` and the smaller
   files beside them.
-- **acp** sits in `src/dev_org/agents/acp/`: `client.py`, `adapter.py`,
+- **acp** sits in `src/dev_org/adapters/agents/acp/`: `client.py`, `adapter.py`,
   `variants.py` and the helpers beside them (issue #1835).
-- **views** sits in `src/dev_org/core/views/`: `log_view.py`, `needs.py`,
+- **views** sits in `src/dev_org/core/observe/views/views/`: `log_view.py`, `needs.py`,
   `windows.py`, `delivery_window.py` and `overview.py` (issues #1595 and
   #2248).
-- **report** sits in `src/dev_org/core/report/`: `model.py`, `text.py`,
+- **report** sits in `src/dev_org/core/observe/report/report/`: `model.py`, `text.py`,
   `totals.py`, `defects.py`, `proposals.py` and `iteration_close.py`.
-- **comments** sits in `src/dev_org/core/comments/`: `done.py`,
+- **comments** sits in `src/dev_org/core/merge/gate/comments/`: `done.py`,
   `guidance.py` and the shared sentence helpers in `sentences.py`.
-- **voice** sits in `src/dev_org/voice/`, with the spoken phrasing in
-  `src/dev_org/voice/say/` and the snapshot builders and `LookService` in
-  `src/dev_org/voice/look/`.
-- **status-commands** sits in `src/dev_org/commands/status/`:
+- **voice** sits in `src/dev_org/entries/voice/`, with the spoken phrasing in
+  `src/dev_org/entries/voice/say/` and the snapshot builders and `LookService` in
+  `src/dev_org/entries/voice/look/`.
+- **status-commands** sits in `src/dev_org/entries/commands/status/`:
   `gather.py`, `render.py`, `health_gather.py`, `health_render.py`,
   `show_gather.py`, `show_object.py` and `show_render.py`.
-- **doctor** sits in `src/dev_org/commands/doctor/`: `checks.py` and
+- **doctor** sits in `src/dev_org/entries/commands/doctor/`: `checks.py` and
   `report.py`.
 
 ## Slices in delivery order
@@ -233,68 +233,68 @@ with the issue that delivered it, and `open` for one still to come.
 
 | Slice | Moves | Files | Waits for | Issue |
 |---|---|---|---|---|
-| S0 | Branch names and generated-file names into core-common | core/branches.py (new), core/delivery.py, core/merge.py, gateway/github.py | none | done: issue #1053 |
-| S1 | Settings, keys, pin and limits out of the service | settings/, service.py, conftest.py | none | done: issue #1038 |
-| S2 | Engine choice into the registry | agents/registry.py, service.py | S1 | done: issue #1020 |
-| S3 | Loop run state, stop marker and restart | loop_control/, service.py, conftest.py | S1 | done: issue #1040 |
-| S4 | The follow command | follow/, service.py | S3 | done: issue #1039 |
-| S5 | Steer checks and session scope | steer/, service.py | S4 | done: issue #1586 |
-| S6 | Board reads of the loop | gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | done: issue #1867 |
-| S7 | Worktree and branch housekeeping of the service | core/workspace/, service.py | S6 | done: issue #1924 |
-| S8 | Event sinks into journal records | sinks/, service.py | S7 | done: issue #1935 |
-| S9 | The attempts of the seamed path | attempts/, service.py | S2, S7, S8 | done: issues #2011, #1974, #2049, #2195 |
-| S10 | The engine run of a delivery | attempts/run.py, service.py | S9 | done: issue #2224 (landed in commit `18506990`) |
-| S11 | Loop wiring, escalation glue and tmux tick | loop_wiring/, service.py | S3, S6, S8, S10 | done: issues #1998, #2035, #2095 |
-| S12 | The loop's journal helpers into sinks | sinks/loop_journal.py, service.py, commands/work.py | S8 | done: issue #2267 (landed in commit `95857414`) |
-| S13 | The service's last helpers: engine dispatch, start and restart | attempts/, loop_control/, service.py | S12 | done: issue #2303 (start, restart and drain lines; the engine dispatch helpers stay in the service, now under 800 lines) |
-| D1 | The delivery runner becomes a folder; pull request body leaves it | core/delivery/, core/delivery/pr_body.py | S0 | done: issue #1041 |
-| D2 | Commit messages, trailers and changelog expunge | core/delivery/messages.py | D1 | done: issue #1512 |
-| D3 | Evidence: engine report, JUnit, criteria | core/delivery/evidence.py | D2 | done: issue #1743 |
-| D4 | The runner's worktree setup into workspace | core/workspace/, core/delivery/ | D3, S7 | done: issue #1986 |
-| D5 | Attempt endings | core/delivery/endings.py | D4 | done: issue #1812 |
-| D6 | The runner's remaining worktree, branch and push steps | core/delivery/workspace.py, core/delivery/ | D5 | done: issue #2227 (landed in commit `8287f09a`) |
-| D7 | The runner's git helpers into a mixin | core/delivery/git_steps.py, core/delivery/ | D6 | done: issue #2247 (landed in commit `c8985721`) |
-| D8 | The runner core measured again and split until under 800 lines | core/delivery/, core/delivery/attempt_steps.py, core/delivery/attempt.py | D7 | done: issues #2296, #2326 |
-| L1 | The journal's schema and usage lines | core/log/, core/__init__.py | none | done: issues #1054, #1513 |
-| L2 | The file store and loop log | core/log/store.py, core/log/loop_log.py | L1 | done: issue #1516 |
-| M1 | Merge model and conflicts into a folder | core/merge/, core/__init__.py | S0, L1 | done: issue #1550 |
-| M2 | Merge service split into gates and conflict pass | core/merge/service.py, core/merge/gates.py, core/merge/conflict_pass.py | M1 | done: issue #2185 |
-| B1 | Board loop selection | core/board_loop/ | D5 | done: issue #1915 |
-| B2 | Board loop accounting, lanes and restart | core/board_loop/ | B1 | done: issues #1886, #1936 |
-| P1 | Split proposal and rendering | core/split/ | none | done: issues #1514, #1055 |
-| P2 | Carrying out a split | core/split/carry_out.py | P1 | done: issue #1517 |
-| C1 | Issue comments into a folder | core/comments/ | P2 | done: issue #1588 |
+| S0 | Branch names and generated-file names into core-common | model/names/branches.py (new), core/delivery.py, core/merge.py, gateway/github.py | none | done: issue #1053 |
+| S1 | Settings, keys, pin and limits out of the service | service/settings/, service.py, conftest.py | none | done: issue #1038 |
+| S2 | Engine choice into the registry | adapters/agents/registry.py, service.py | S1 | done: issue #1020 |
+| S3 | Loop run state, stop marker and restart | service/loop/loop_control/, service.py, conftest.py | S1 | done: issue #1040 |
+| S4 | The follow command | service/journal/follow/, service.py | S3 | done: issue #1039 |
+| S5 | Steer checks and session scope | service/delivery/steer/, service.py | S4 | done: issue #1586 |
+| S6 | Board reads of the loop | adapters/gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | done: issue #1867 |
+| S7 | Worktree and branch housekeeping of the service | core/delivery/workspace/workspace/, service.py | S6 | done: issue #1924 |
+| S8 | Event sinks into journal records | service/journal/sinks/, service.py | S7 | done: issue #1935 |
+| S9 | The attempts of the seamed path | service/delivery/attempts/, service.py | S2, S7, S8 | done: issues #2011, #1974, #2049, #2195 |
+| S10 | The engine run of a delivery | service/delivery/attempts/run.py, service.py | S9 | done: issue #2224 (landed in commit `18506990`) |
+| S11 | Loop wiring, escalation glue and tmux tick | service/loop/loop_wiring/, service.py | S3, S6, S8, S10 | done: issues #1998, #2035, #2095 |
+| S12 | The loop's journal helpers into sinks | service/journal/sinks/loop_journal.py, service.py, entries/commands/work/__init__.py | S8 | done: issue #2267 (landed in commit `95857414`) |
+| S13 | The service's last helpers: engine dispatch, start and restart | service/delivery/attempts/, service/loop/loop_control/, service.py | S12 | done: issue #2303 (start, restart and drain lines; the engine dispatch helpers stay in the service, now under 800 lines) |
+| D1 | The delivery runner becomes a folder; pull request body leaves it | core/delivery/steps/delivery/, core/delivery/steps/delivery/pr_body.py | S0 | done: issue #1041 |
+| D2 | Commit messages, trailers and changelog expunge | core/delivery/steps/delivery/messages.py | D1 | done: issue #1512 |
+| D3 | Evidence: engine report, JUnit, criteria | core/delivery/steps/delivery/evidence.py | D2 | done: issue #1743 |
+| D4 | The runner's worktree setup into workspace | core/delivery/workspace/workspace/, core/delivery/steps/delivery/ | D3, S7 | done: issue #1986 |
+| D5 | Attempt endings | core/delivery/steps/delivery/endings.py | D4 | done: issue #1812 |
+| D6 | The runner's remaining worktree, branch and push steps | core/delivery/steps/delivery/workspace.py, core/delivery/steps/delivery/ | D5 | done: issue #2227 (landed in commit `8287f09a`) |
+| D7 | The runner's git helpers into a mixin | core/delivery/steps/delivery/git_steps.py, core/delivery/steps/delivery/ | D6 | done: issue #2247 (landed in commit `c8985721`) |
+| D8 | The runner core measured again and split until under 800 lines | core/delivery/steps/delivery/, core/delivery/steps/delivery/attempt_steps.py, core/delivery/steps/delivery/attempt.py | D7 | done: issues #2296, #2326 |
+| L1 | The journal's schema and usage lines | core/observe/log/log/, core/__init__.py | none | done: issues #1054, #1513 |
+| L2 | The file store and loop log | core/observe/log/log/store.py, core/observe/log/log/loop_log.py | L1 | done: issue #1516 |
+| M1 | Merge model and conflicts into a folder | core/merge/steps/merge/, core/__init__.py | S0, L1 | done: issue #1550 |
+| M2 | Merge service split into gates and conflict pass | core/merge/steps/merge/service.py, core/merge/steps/merge/gates.py, core/merge/steps/merge/conflict_pass.py | M1 | done: issue #2185 |
+| B1 | Board loop selection | core/board/loop/board_loop/ | D5 | done: issue #1915 |
+| B2 | Board loop accounting, lanes and restart | core/board/loop/board_loop/ | B1 | done: issues #1886, #1936 |
+| P1 | Split proposal and rendering | core/plan/slices/split/ | none | done: issues #1514, #1055 |
+| P2 | Carrying out a split | core/plan/slices/split/carry_out.py | P1 | done: issue #1517 |
+| C1 | Issue comments into a folder | core/merge/gate/comments/ | P2 | done: issue #1588 |
 | G1 | GitHub client and board actions | gateway/github/ | S0 | done: issue #1542 |
-| G2 | GitHub pull requests and conflicts | gateway/github/pulls.py, gateway/github/conflicts.py | G1 | done: issues #1558, #1578 |
+| G2 | GitHub pull requests and conflicts | adapters/gateway/github/pulls.py, adapters/gateway/github/conflicts.py | G1 | done: issues #1558, #1578 |
 | A1 | ACP client and variants out of the adapter | agents/acp/ | S2 | done: issues #1587, #1596 |
-| A2 | The ACP adapter's own split | agents/acp/adapter.py | A1 | done: issues #1813, #1937, #1969 |
-| V1 | Log and tmux views into a folder | core/views/ | L2 | done: issues #1540, #1595, #1607 |
-| R1 | The iteration report into a folder | core/report/ | L2 | done: issue #1541 |
+| A2 | The ACP adapter's own split | adapters/agents/acp/adapter.py | A1 | done: issues #1813, #1937, #1969 |
+| V1 | Log and tmux views into a folder | core/observe/views/views/ | L2 | done: issues #1540, #1595, #1607 |
+| R1 | The iteration report into a folder | core/observe/report/report/ | L2 | done: issue #1541 |
 | VO1 | Voice phrasing | voice/say/ | none | done: issues #1515, #1056 |
 | VO2 | Voice look data and service | voice/look/ | VO1 | done: issue #1543 |
-| K1 | Status, health and show split into gather and render | commands/status/ | V1, S11 | done: issue #1938 |
-| K2 | Doctor checks apart from its report | commands/doctor/ | S11, D4 | done: issue #1793 |
+| K1 | Status, health and show split into gather and render | entries/commands/status/ | V1, S11 | done: issue #1938 |
+| K2 | Doctor checks apart from its report | entries/commands/doctor/ | S11, D4 | done: issue #1793 |
 
 What is left for the large file, and where the service stands:
 
-- **src/dev_org/core/delivery/__init__.py** (729 lines at `b99a70c6`, no longer over the limit): D6 (issue #2227)
+- **src/dev_org/core/delivery/steps/delivery/__init__.py** (729 lines at `b99a70c6`, no longer over the limit): D6 (issue #2227)
   moved the worktree, branch and push handling out of `DeliveryRunner`, and
   D7 (issue #2247) the git helpers. Measured after D7, the file had 1291
   lines; the largest methods were `_run_attempt` (212), `__init__` (130),
   `_deliver_claimed` (121) and `_record_session_usage` (58). The first half
   of D8 (issue #2296) moved the steps `_run_attempt` calls in order (session
   usage, engine error, engine report, criterion evidence and its two branch
-  probes, the split mark) into `core/delivery/attempt_steps.py`. The second
+  probes, the split mark) into `core/delivery/steps/delivery/attempt_steps.py`. The second
   half of D8 (issue #2326) moved `_run_attempt` itself, with the partial
-  release only it calls, into `core/delivery/attempt.py` (`AttemptMixin`),
+  release only it calls, into `core/delivery/steps/delivery/attempt.py` (`AttemptMixin`),
   which brought the file to 731 lines; `__init__` did not have to move.
-- **src/dev_org/service.py** (727 lines at `b99a70c6`, no longer over the limit): S12
+- **src/dev_org/service/loop/service.py** (727 lines at `b99a70c6`, no longer over the limit): S12
   (issue #2267) moved the journal helpers into `sinks`, and S13 (issue
   #2303) moved `start_once`, `restart`, `update_engine` and the live drain
-  lines into `loop_control/start.py`. The start command hands the service in
+  lines into `service/loop/loop_control/start.py`. The start command hands the service in
   as the seams of the one look, so `loop-control` never imports it. The
   engine dispatch belongs to `attempts`: issue #2306 moved `_remote_engine`
-  into `attempts/dispatch.py` and removed `build_trajrl_sandbox`, which
+  into `service/delivery/attempts/dispatch.py` and removed `build_trajrl_sandbox`, which
   nothing called any more, and issue #2468 moved `_delivery_lease` there
   and dropped the service's re-export, so the attempts call both directly.
 
@@ -314,7 +314,7 @@ What became of the issues that existed when the map was drawn:
   belong to the restart, and depend on issue #1038, because both edit
   `conftest.py`.
 - **Issue #1041** (pull request body): keep, but change its expected file
-  from `core/pr_body.py` to `core/delivery/pr_body.py`, so the runner
+  from `core/pr_body.py` to `core/delivery/steps/delivery/pr_body.py`, so the runner
   becomes the folder it will keep growing into; depend on the issue for S0.
 - **Issue #1020** (engine registry): keep as S2, depend on issue #1038.
   It is part of epic #481, not epic #1026; it stays there.
@@ -323,7 +323,7 @@ What became of the issues that existed when the map was drawn:
 
 ## Shared files that make slices collide
 
-- **src/dev_org/service.py**: S1 to S11 all edit it, including the import
+- **src/dev_org/service/loop/service.py**: S1 to S11 all edit it, including the import
   block at its top. They run one at a time, which is why they form one chain
   above. The loop already refuses two issues with overlapping expected files.
 - **conftest.py**: it patches `CONFIG_DIR`, `STOP_MARKER`,
@@ -337,7 +337,7 @@ What became of the issues that existed when the map was drawn:
   (ADR-DEV-035). A slice only has to keep every file it touches from growing.
 - **src/dev_org/core/__init__.py**: it re-exports 17 names from merge and 6
   from log. L1 and M1 both edit it, so M1 waits for L1.
-- **core/workspace/**: S7 creates it from the service, D4 adds the
+- **core/delivery/workspace/workspace/**: S7 creates it from the service, D4 adds the
   runner's half. D4 waits for S7.
 - **Command modules**: 45 modules import the service. A slice that moves a
   name a command uses edits that command too; the slice's expected files
@@ -391,428 +391,428 @@ it may lag main by one upkeep pull request (issue #4315):
 ```text
 $ dev-org modules
 MODULES 38
-dev_org.agents
-  provides engine@1 (protocol): dev_org.core.adapter_contracts.engine
-  provides refill-engine@1 (python): dev_org.agents.groom_proposer, dev_org.agents.refill_source
-  provides remote-engine@1 (python): dev_org.agents.remote_engine
-  provides session-steer@1 (python): dev_org.agents.session_steer
-  provides sandbox-engine@2 (python): dev_org.agents.sandbox.engine, dev_org.agents.sandbox.room, dev_org.agents.sandbox.trajrl_adapter
-  -> dev_org.core.adapter_contracts [module]
-  -> dev_org.core.backlog_groom [module]
-  -> dev_org.core.backlog_refill [module]
-  -> dev_org.core.board [module]
-  -> dev_org.core.cargo_results [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.refill_hotspots [module]
-  -> dev_org.core.released_split [module]
-  -> dev_org.core.slice_parser [module]
-  -> dev_org.providers.contracts [module]
-  -> dev_org.providers.sandbox_io [module]
-  -> dev_org.providers.trajrl [module]
-  -> dev_org.redaction [module]
-  -> dev_org.state.forms [module]
-  -> dev_org.state.models [module]
-dev_org.agents.acp
-  -> dev_org.agents.brief [module]
-  -> dev_org.agents.python_env [module]
-  -> dev_org.agents.report_shape [module]
-  -> dev_org.agents.retry_count [module]
-  -> dev_org.agents.session_steer [module]
-  -> dev_org.agents.stop_guard [module]
-  -> dev_org.agents.test_scope [module]
-  -> dev_org.core.adapter_contracts [module]
-  -> dev_org.state [module]
-dev_org.attempts
-  -> dev_org.agents [engine@1]
-  -> dev_org.agents [remote-engine@1]
-  -> dev_org.agents [sandbox-engine@2]
-  -> dev_org.providers.job_request [module]
-  -> dev_org.providers.jobs [module]
-  -> dev_org.providers.sandbox_io [module]
-  -> dev_org.providers.spend [module]
-  -> dev_org.providers.trajrl [module]
-  -> dev_org.attempt_time [module]
-  -> dev_org.cli_errors [module]
-  -> dev_org.profile [module]
-  -> dev_org.engine_facts [module]
-  -> dev_org.gh_auth [module]
-  -> dev_org.hub_facts [module]
-  -> dev_org.settings [module]
-  -> dev_org.sinks.loop_journal [module]
-  -> dev_org.sinks.records [module]
-  -> dev_org.core.adapter_contracts [module]
-  -> dev_org.core.delivery_hooks [module]
-  -> dev_org.core.limits [module]
-  -> dev_org.core.tmux_ending [module]
-  -> dev_org.core.board [module]
-  -> dev_org.core.branches [module]
-  -> dev_org.core.board_loop [module]
-  -> dev_org.core.delivery_error [module]
-  -> dev_org.core.log [module]
-  -> dev_org.core.slice_parser [module]
-  -> dev_org.runtime.check_box [module]
-  -> dev_org.state.forms [module]
-  -> dev_org.state.models [module]
-dev_org.backlog
-  -> dev_org.state.forms [module]
-dev_org.core.backlog_graph
-  -> dev_org.graph [module]
-  -> dev_org.state.models [module]
-  -> dev_org.state.store [module]
-dev_org.core.board_loop
-  -> dev_org.core.already_on_main [module]
-  -> dev_org.core.attempt_count [module]
-  -> dev_org.core.board [module]
-  -> dev_org.core.board_states [module]
-  -> dev_org.core.checkout_status [module]
-  -> dev_org.core.decision_hold [module]
-  -> dev_org.core.delivery_error [module]
-  -> dev_org.core.flow.owner_blocker [module]
-  -> dev_org.core.flow.ready_top_blocker [module]
-  -> dev_org.core.flow.top_blocker [module]
-  -> dev_org.core.idle_groom_round [module]
-  -> dev_org.core.limits [module]
-  -> dev_org.core.log [module]
-  -> dev_org.core.loop_cycle [module]
-  -> dev_org.core.maintainers [module]
-  -> dev_org.core.review_retry [module]
-  -> dev_org.core.stall [module]
-  -> dev_org.core.unpicked_reason [module]
-  -> dev_org.core.waiting_blockers [module]
-dev_org.core.comments
-  -> dev_org.core.labels [module]
-  -> dev_org.core.slice_parser [module]
-  -> dev_org.core.verdicts [module]
-dev_org.core.delivery
-  provides commit-message@1 (functions): dev_org.core.delivery.messages
-  provides live-session@1 (functions): dev_org.core.delivery.live_engine_session_from_trace
-  provides delivery-claim@1 (functions): dev_org.core.delivery.claim.delivery_running
-  -> dev_org.core.adapter_contracts [module]
-  -> dev_org.core.aborted_work [module]
-  -> dev_org.core.actual_files [module]
-  -> dev_org.core.already_on_main [module]
-  -> dev_org.core.attempt_claim [module]
-  -> dev_org.core.attempt_count [module]
-  -> dev_org.core.board [module]
-  -> dev_org.core.board_files [module]
-  -> dev_org.core.branches [module]
-  -> dev_org.core.cargo_results [module]
-  -> dev_org.core.checks_handback [module]
-  -> dev_org.core.ci_budget [module]
-  -> dev_org.core.ci_handback [module]
-  -> dev_org.core.comments [module]
-  -> dev_org.core.delivery_error [module]
-  -> dev_org.core.delivery_identity [module]
-  -> dev_org.core.doc_criteria [module]
-  -> dev_org.core.draft_body [module]
-  -> dev_org.core.draft_end [module]
-  -> dev_org.core.draft_promote [module]
-  -> dev_org.core.draft_retry [module]
-  -> dev_org.core.engine_error [module]
-  -> dev_org.core.fetch_retry [module]
-  -> dev_org.core.issue_line [module]
-  -> dev_org.core.junit_results [module]
-  -> dev_org.core.keep [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.lifecycle [module]
-  -> dev_org.core.live_sessions [module]
-  -> dev_org.core.module_scope [module]
-  -> dev_org.core.module_tests [module]
-  -> dev_org.core.processes [module]
-  -> dev_org.core.refactor_evidence [module]
-  -> dev_org.core.released_split [module]
-  -> dev_org.core.retry_failures [module]
-  -> dev_org.core.slice_parser [module]
-  -> dev_org.core.stranded_drafts [module]
-  -> dev_org.core.verdicts [module]
-  -> dev_org.core.workspace [module]
-  -> dev_org.policy.engine [module]
-  -> dev_org.state [module]
-dev_org.core.flow
-  -> dev_org.core.board [module]
-  -> dev_org.core.decision_hold [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.model_failures [module]
-  -> dev_org.core.ready_pr_guard [module]
-  -> dev_org.core.released_split [module]
-  -> dev_org.core.slice_parser [module]
-  -> dev_org.core.verdicts [module]
-  -> dev_org.core.waiting_blockers [module]
-  -> dev_org.state.models [module]
-dev_org.core.log
-  -> dev_org.core.log_catalogue [module]
-  -> dev_org.state.forms [module]
-dev_org.core.merge
-  -> dev_org.core.adapter_contracts [module]
-  -> dev_org.core.board [module]
-  -> dev_org.core.branches [module]
-  -> dev_org.core.ci_rerun [module]
-  -> dev_org.core.dead_draft [module]
-  -> dev_org.core.green_draft [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.merge_pass [module]
-  -> dev_org.core.rebase_wait [module]
-  -> dev_org.core.red_pr_sweep [module]
-  -> dev_org.core.review_facts [module]
-  -> dev_org.core.risk [module]
-  -> dev_org.core.sent_back [module]
-  -> dev_org.core.stale_review [module]
-  -> dev_org.policy.engine [module]
-  -> dev_org.state.forms [module]
-dev_org.core.quality
-  -> dev_org.core.adapter_contracts [module]
-  -> dev_org.core.runner [module]
-  -> dev_org.state.forms [module]
-dev_org.core.report
-  provides iteration-report@1 (module): dev_org.core.report
-  -> dev_org.core.log [module]
-dev_org.core.split
-  -> dev_org.core.backlog_groom [module]
-  -> dev_org.core.board [module]
-  -> dev_org.core.comments [module]
-  -> dev_org.core.decisions_carried [module]
-  -> dev_org.core.dependency_graph [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.main_watch [module]
-  -> dev_org.core.slice_parser [module]
-  -> dev_org.core.spec_surface [module]
-  -> dev_org.core.verdicts [module]
-dev_org.core.stall
-  -> dev_org.core.branches [module]
-  -> dev_org.core.ci_hold [module]
-  -> dev_org.core.green_draft [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.merge_pass [module]
-  -> dev_org.core.red_pr_sweep [module]
-  -> dev_org.core.sent_back [module]
-  -> dev_org.core.stall_memory [module]
-  -> dev_org.state.forms [module]
-dev_org.core.tmux
-  -> dev_org.core.log [module]
-  -> dev_org.core.views [module]
-dev_org.core.views
-  provides views@1 (python): dev_org.core.views.log_view, dev_org.core.views.idle_need, dev_org.core.views.issue_state, dev_org.core.views.needs, dev_org.core.views.text, dev_org.core.views.windows, dev_org.core.views.overview
-  -> dev_org.core.log [module]
-dev_org.core.workspace
-  -> dev_org.core.branches [module]
-  -> dev_org.core.delivery_error [module]
-  -> dev_org.core.delivery_identity [module]
-  -> dev_org.core.draft_retry [module]
-  -> dev_org.core.adapter_contracts [module]
-  -> dev_org.core.fetch_retry [module]
-  -> dev_org.core.conflict_end [module]
-  -> dev_org.core.ready_pr_guard [module]
-  -> dev_org.core.rebase_handback [module]
-  -> dev_org.core.keep [module]
-  -> dev_org.core.workspace_prepare [module]
-  -> dev_org.state [module]
-dev_org.follow
-  -> dev_org.core.attempt_claim [module]
-  -> dev_org.core.green_draft [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.log [module]
-  -> dev_org.core.quality.measure [module]
-  -> dev_org.core.slice_parser [module]
-  -> dev_org.core.stall_memory [module]
-  -> dev_org.core.views [views@1]
-  -> dev_org.core.work_view [module]
-  -> dev_org.gh_auth [module]
-  -> dev_org.hub_repo [module]
-  -> dev_org.profile [module]
-  -> dev_org.settings [module]
-  -> dev_org.state.forms [module]
-  -> dev_org.state.models [module]
-  -> dev_org.state.store [module]
-  -> dev_org.text_fit [module]
-dev_org.gateway
-  provides gateway@1 (protocol): dev_org.core.adapter_contracts.gateway, dev_org.gateway.local.LocalBoard, dev_org.gateway.local.LocalBoardAdapter, dev_org.gateway.dependency_reads.closed_dependency_states
-  provides folder-seams@1 (settings): dev_org.gateway.board_dir.BOARD_DIR_ENV, dev_org.gateway.engine_script.SCRIPT_ENV, dev_org.gateway.github_dir.GITHUB_DIR_ENV
-  provides merge-step@1 (functions): dev_org.gateway.github_ci_handback, dev_org.gateway.github_sent_back, dev_org.gateway.service.GatewayService
-  -> dev_org.core.adapter_contracts [module]
-  -> dev_org.core.board [module]
-  -> dev_org.core.board_holds [module]
-  -> dev_org.core.board_states [module]
-  -> dev_org.core.branches [module]
-  -> dev_org.core.delivery_error [module]
+dev_org.adapters.agents
+  provides engine@1 (protocol): dev_org.model.contracts.adapter_contracts.engine
+  provides refill-engine@1 (python): dev_org.adapters.agents.groom_proposer, dev_org.adapters.agents.refill_source
+  provides remote-engine@1 (python): dev_org.adapters.agents.remote_engine
+  provides session-steer@1 (python): dev_org.adapters.agents.session_steer
+  provides sandbox-engine@2 (python): dev_org.adapters.agents.sandbox.engine, dev_org.adapters.agents.sandbox.room, dev_org.adapters.agents.sandbox.trajrl_adapter
+  -> dev_org.model.contracts.adapter_contracts [module]
+  -> dev_org.model.backlog.backlog_groom [module]
+  -> dev_org.model.backlog.backlog_refill [module]
+  -> dev_org.model.board.board [module]
+  -> dev_org.model.results.cargo_results [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.model.backlog.refill_hotspots [module]
+  -> dev_org.model.slices.released_split [module]
+  -> dev_org.model.slices.slice_parser [module]
+  -> dev_org.adapters.machines.providers.contracts [module]
+  -> dev_org.adapters.machines.providers.sandbox_io [module]
+  -> dev_org.adapters.machines.providers.trajrl [module]
+  -> dev_org.foundation.support.redaction [module]
+  -> dev_org.foundation.state.forms [module]
+  -> dev_org.foundation.state.models [module]
+dev_org.adapters.agents.acp
+  -> dev_org.adapters.agents.brief [module]
+  -> dev_org.adapters.agents.python_env [module]
+  -> dev_org.adapters.agents.report_shape [module]
+  -> dev_org.adapters.agents.retry_count [module]
+  -> dev_org.adapters.agents.session_steer [module]
+  -> dev_org.adapters.agents.stop_guard [module]
+  -> dev_org.adapters.agents.test_scope [module]
+  -> dev_org.model.contracts.adapter_contracts [module]
+  -> dev_org.foundation.state [module]
+dev_org.service.delivery.attempts
+  -> dev_org.adapters.agents [engine@1]
+  -> dev_org.adapters.agents [remote-engine@1]
+  -> dev_org.adapters.agents [sandbox-engine@2]
+  -> dev_org.adapters.machines.providers.job_request [module]
+  -> dev_org.adapters.machines.providers.jobs [module]
+  -> dev_org.adapters.machines.providers.sandbox_io [module]
+  -> dev_org.adapters.machines.providers.spend [module]
+  -> dev_org.adapters.machines.providers.trajrl [module]
+  -> dev_org.service.delivery.attempt_time [module]
+  -> dev_org.service.loop.cli_errors [module]
+  -> dev_org.foundation.support.profile [module]
+  -> dev_org.service.delivery.engine_facts [module]
+  -> dev_org.service.hosts.gh_auth [module]
+  -> dev_org.service.hosts.hub_facts [module]
+  -> dev_org.service.settings [module]
+  -> dev_org.service.journal.sinks.loop_journal [module]
+  -> dev_org.service.journal.sinks.records [module]
+  -> dev_org.model.contracts.adapter_contracts [module]
+  -> dev_org.core.delivery.attempts.delivery_hooks [module]
+  -> dev_org.core.board.loop.limits [module]
+  -> dev_org.core.run.sessions.tmux_ending [module]
+  -> dev_org.model.board.board [module]
+  -> dev_org.model.names.branches [module]
+  -> dev_org.core.board.loop.board_loop [module]
+  -> dev_org.model.contracts.delivery_error [module]
+  -> dev_org.core.observe.log.log [module]
+  -> dev_org.model.slices.slice_parser [module]
+  -> dev_org.adapters.machines.runtime.check_box [module]
+  -> dev_org.foundation.state.forms [module]
+  -> dev_org.foundation.state.models [module]
+dev_org.foundation.archive.backlog
+  -> dev_org.foundation.state.forms [module]
+dev_org.core.board.issues.backlog_graph
+  -> dev_org.foundation.support.graph [module]
+  -> dev_org.foundation.state.models [module]
+  -> dev_org.foundation.state.store [module]
+dev_org.core.board.loop.board_loop
+  -> dev_org.core.board.loop.already_on_main [module]
+  -> dev_org.model.results.attempt_count [module]
+  -> dev_org.model.board.board [module]
+  -> dev_org.model.board.board_states [module]
+  -> dev_org.model.board.checkout_status [module]
+  -> dev_org.model.backlog.decision_hold [module]
+  -> dev_org.model.contracts.delivery_error [module]
+  -> dev_org.core.observe.flow.flow.owner_blocker [module]
+  -> dev_org.core.observe.flow.flow.ready_top_blocker [module]
+  -> dev_org.core.observe.flow.flow.top_blocker [module]
+  -> dev_org.core.plan.groom.idle_groom_round [module]
+  -> dev_org.core.board.loop.limits [module]
+  -> dev_org.core.observe.log.log [module]
+  -> dev_org.core.board.loop.loop_cycle [module]
+  -> dev_org.core.plan.modules.maintainers [module]
+  -> dev_org.core.merge.gate.review_retry [module]
+  -> dev_org.core.observe.watch.stall [module]
+  -> dev_org.core.board.loop.unpicked_reason [module]
+  -> dev_org.model.board.waiting_blockers [module]
+dev_org.core.merge.gate.comments
+  -> dev_org.model.names.labels [module]
+  -> dev_org.model.slices.slice_parser [module]
+  -> dev_org.model.results.verdicts [module]
+dev_org.core.delivery.steps.delivery
+  provides commit-message@1 (functions): dev_org.core.delivery.steps.delivery.messages
+  provides live-session@1 (functions): dev_org.core.delivery.steps.delivery.live_engine_session_from_trace
+  provides delivery-claim@1 (functions): dev_org.core.delivery.steps.delivery.claim.delivery_running
+  -> dev_org.model.contracts.adapter_contracts [module]
+  -> dev_org.core.delivery.attempts.aborted_work [module]
+  -> dev_org.model.results.actual_files [module]
+  -> dev_org.core.board.loop.already_on_main [module]
+  -> dev_org.core.delivery.attempts.attempt_claim [module]
+  -> dev_org.model.results.attempt_count [module]
+  -> dev_org.model.board.board [module]
+  -> dev_org.model.board.board_files [module]
+  -> dev_org.model.names.branches [module]
+  -> dev_org.model.results.cargo_results [module]
+  -> dev_org.core.delivery.checks.checks_handback [module]
+  -> dev_org.core.merge.ci.ci_budget [module]
+  -> dev_org.core.merge.ci.ci_handback [module]
+  -> dev_org.core.merge.gate.comments [module]
+  -> dev_org.model.contracts.delivery_error [module]
+  -> dev_org.model.results.delivery_identity [module]
+  -> dev_org.core.delivery.checks.doc_criteria [module]
+  -> dev_org.core.merge.drafts.draft_body [module]
+  -> dev_org.core.merge.drafts.draft_end [module]
+  -> dev_org.core.merge.drafts.draft_promote [module]
+  -> dev_org.core.merge.drafts.draft_retry [module]
+  -> dev_org.core.delivery.failures.engine_error [module]
+  -> dev_org.core.delivery.attempts.fetch_retry [module]
+  -> dev_org.model.board.issue_line [module]
+  -> dev_org.model.results.junit_results [module]
+  -> dev_org.core.board.loop.keep [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.model.board.lifecycle [module]
+  -> dev_org.core.run.sessions.live_sessions [module]
+  -> dev_org.core.plan.modules.module_scope [module]
+  -> dev_org.core.delivery.checks.module_tests [module]
+  -> dev_org.core.delivery.workspace.processes [module]
+  -> dev_org.core.delivery.checks.refactor_evidence [module]
+  -> dev_org.model.slices.released_split [module]
+  -> dev_org.core.delivery.attempts.retry_failures [module]
+  -> dev_org.model.slices.slice_parser [module]
+  -> dev_org.core.merge.drafts.stranded_drafts [module]
+  -> dev_org.model.results.verdicts [module]
+  -> dev_org.core.delivery.workspace.workspace [module]
+  -> dev_org.foundation.policy.engine [module]
+  -> dev_org.foundation.state [module]
+dev_org.core.observe.flow.flow
+  -> dev_org.model.board.board [module]
+  -> dev_org.model.backlog.decision_hold [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.model.results.model_failures [module]
+  -> dev_org.core.merge.drafts.ready_pr_guard [module]
+  -> dev_org.model.slices.released_split [module]
+  -> dev_org.model.slices.slice_parser [module]
+  -> dev_org.model.results.verdicts [module]
+  -> dev_org.model.board.waiting_blockers [module]
+  -> dev_org.foundation.state.models [module]
+dev_org.core.observe.log.log
+  -> dev_org.core.observe.log.log_catalogue [module]
+  -> dev_org.foundation.state.forms [module]
+dev_org.core.merge.steps.merge
+  -> dev_org.model.contracts.adapter_contracts [module]
+  -> dev_org.model.board.board [module]
+  -> dev_org.model.names.branches [module]
+  -> dev_org.core.merge.ci.ci_rerun [module]
+  -> dev_org.core.merge.drafts.dead_draft [module]
+  -> dev_org.core.merge.drafts.green_draft [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.core.merge.gate.merge_pass [module]
+  -> dev_org.core.merge.gate.rebase_wait [module]
+  -> dev_org.core.merge.ci.red_pr_sweep [module]
+  -> dev_org.core.merge.gate.review_facts [module]
+  -> dev_org.core.merge.gate.risk [module]
+  -> dev_org.model.results.sent_back [module]
+  -> dev_org.core.merge.gate.stale_review [module]
+  -> dev_org.foundation.policy.engine [module]
+  -> dev_org.foundation.state.forms [module]
+dev_org.core.observe.quality.quality
+  -> dev_org.model.contracts.adapter_contracts [module]
+  -> dev_org.core.generation.build.runner [module]
+  -> dev_org.foundation.state.forms [module]
+dev_org.core.observe.report.report
+  provides iteration-report@1 (module): dev_org.core.observe.report.report
+  -> dev_org.core.observe.log.log [module]
+dev_org.core.plan.slices.split
+  -> dev_org.model.backlog.backlog_groom [module]
+  -> dev_org.model.board.board [module]
+  -> dev_org.core.merge.gate.comments [module]
+  -> dev_org.core.plan.groom.decisions_carried [module]
+  -> dev_org.model.board.dependency_graph [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.core.merge.main_watch.main_watch [module]
+  -> dev_org.model.slices.slice_parser [module]
+  -> dev_org.core.plan.spec.spec_surface [module]
+  -> dev_org.model.results.verdicts [module]
+dev_org.core.observe.watch.stall
+  -> dev_org.model.names.branches [module]
+  -> dev_org.core.merge.gate.ci_hold [module]
+  -> dev_org.core.merge.drafts.green_draft [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.core.merge.gate.merge_pass [module]
+  -> dev_org.core.merge.ci.red_pr_sweep [module]
+  -> dev_org.model.results.sent_back [module]
+  -> dev_org.core.observe.watch.stall_memory [module]
+  -> dev_org.foundation.state.forms [module]
+dev_org.core.run.sessions.tmux
+  -> dev_org.core.observe.log.log [module]
+  -> dev_org.core.observe.views.views [module]
+dev_org.core.observe.views.views
+  provides views@1 (python): dev_org.core.observe.views.views.log_view, dev_org.core.observe.views.views.idle_need, dev_org.core.observe.views.views.issue_state, dev_org.core.observe.views.views.needs, dev_org.core.observe.views.views.text, dev_org.core.observe.views.views.windows, dev_org.core.observe.views.views.overview
+  -> dev_org.core.observe.log.log [module]
+dev_org.core.delivery.workspace.workspace
+  -> dev_org.model.names.branches [module]
+  -> dev_org.model.contracts.delivery_error [module]
+  -> dev_org.model.results.delivery_identity [module]
+  -> dev_org.core.merge.drafts.draft_retry [module]
+  -> dev_org.model.contracts.adapter_contracts [module]
+  -> dev_org.core.delivery.attempts.fetch_retry [module]
+  -> dev_org.model.results.conflict_end [module]
+  -> dev_org.core.merge.drafts.ready_pr_guard [module]
+  -> dev_org.core.merge.gate.rebase_handback [module]
+  -> dev_org.core.board.loop.keep [module]
+  -> dev_org.core.delivery.workspace.workspace_prepare [module]
+  -> dev_org.foundation.state [module]
+dev_org.service.journal.follow
+  -> dev_org.core.delivery.attempts.attempt_claim [module]
+  -> dev_org.core.merge.drafts.green_draft [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.core.observe.log.log [module]
+  -> dev_org.core.observe.quality.quality.measure [module]
+  -> dev_org.model.slices.slice_parser [module]
+  -> dev_org.core.observe.watch.stall_memory [module]
+  -> dev_org.core.observe.views.views [views@1]
+  -> dev_org.core.board.issues.work_view [module]
+  -> dev_org.service.hosts.gh_auth [module]
+  -> dev_org.foundation.support.hub_repo [module]
+  -> dev_org.foundation.support.profile [module]
+  -> dev_org.service.settings [module]
+  -> dev_org.foundation.state.forms [module]
+  -> dev_org.foundation.state.models [module]
+  -> dev_org.foundation.state.store [module]
+  -> dev_org.foundation.support.text_fit [module]
+dev_org.adapters.gateway
+  provides gateway@1 (protocol): dev_org.model.contracts.adapter_contracts.gateway, dev_org.adapters.gateway.local.LocalBoard, dev_org.adapters.gateway.local.LocalBoardAdapter, dev_org.adapters.gateway.dependency_reads.closed_dependency_states
+  provides folder-seams@1 (settings): dev_org.adapters.gateway.board_dir.BOARD_DIR_ENV, dev_org.adapters.gateway.engine_script.SCRIPT_ENV, dev_org.adapters.gateway.github_dir.GITHUB_DIR_ENV
+  provides merge-step@1 (functions): dev_org.adapters.gateway.github_ci_handback, dev_org.adapters.gateway.github_sent_back, dev_org.adapters.gateway.service.GatewayService
+  -> dev_org.model.contracts.adapter_contracts [module]
+  -> dev_org.model.board.board [module]
+  -> dev_org.model.board.board_holds [module]
+  -> dev_org.model.board.board_states [module]
+  -> dev_org.model.names.branches [module]
+  -> dev_org.model.contracts.delivery_error [module]
   -> dev_org.core.expert_room [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.main_runs [module]
-  -> dev_org.core.red_runs [module]
-  -> dev_org.core.rework_comments [module]
-  -> dev_org.core.sent_back [module]
-  -> dev_org.core.slice_parser [module]
-  -> dev_org.policy.engine [module]
-  -> dev_org.state.forms [module]
-  -> dev_org.state.models [module]
-  -> dev_org.state.operation_journal [module]
-  -> dev_org.state.store [module]
-  -> dev_org.state.trace_file [module]
-dev_org.gateway.board_read
-  -> dev_org.core.board [module]
-  -> dev_org.core.board_holds [module]
-  -> dev_org.core.delivery_error [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.model.results.main_runs [module]
+  -> dev_org.model.results.red_runs [module]
+  -> dev_org.model.results.rework_comments [module]
+  -> dev_org.model.results.sent_back [module]
+  -> dev_org.model.slices.slice_parser [module]
+  -> dev_org.foundation.policy.engine [module]
+  -> dev_org.foundation.state.forms [module]
+  -> dev_org.foundation.state.models [module]
+  -> dev_org.foundation.state.operation_journal [module]
+  -> dev_org.foundation.state.store [module]
+  -> dev_org.foundation.state.trace_file [module]
+dev_org.adapters.gateway.board_read
+  -> dev_org.model.board.board [module]
+  -> dev_org.model.board.board_holds [module]
+  -> dev_org.model.contracts.delivery_error [module]
   -> dev_org.core.expert_room [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.slice_parser [module]
-  -> dev_org.gateway [gateway@1]
-  -> dev_org.state.forms [module]
-  -> dev_org.state.trace_file [module]
-dev_org.gateway.github
-  provides github-adapter@1 (protocol): dev_org.gateway.github.GitHubAdapter, dev_org.gateway.github.export_work_v1, dev_org.gateway.github.rebase_taking_main
-  -> dev_org.core.board_states [module]
-  -> dev_org.core.branches [module]
-  -> dev_org.core.main_runs [module]
-  -> dev_org.core.rework_comments [module]
-  -> dev_org.gateway.github_sent_back [module]
-  -> dev_org.gateway.migration [module]
-  -> dev_org.gateway.pr_ready [module]
-  -> dev_org.gateway.pr_shots [module]
-dev_org.gateway.outside_agents
-  -> dev_org.state.models [module]
-dev_org.graph
-  provides graph@1 (python): dev_org.graph.Digraph, dev_org.graph.CycleError, dev_org.graph.UnknownNodeError
-dev_org.knowledge
-  -> dev_org.state.models [module]
-dev_org.loop_control
-  -> dev_org.board_wiring [module]
-  -> dev_org.cli_errors [module]
-  -> dev_org.core.board [module]
-  -> dev_org.core.board_loop [module]
-  -> dev_org.core.delivery [live-session@1]
-  -> dev_org.core.hub_checks [module]
-  -> dev_org.core.limits [module]
-  -> dev_org.core.loop_lock [module]
-  -> dev_org.delivery_work_wiring [module]
-  -> dev_org.gateway [folder-seams@1]
-  -> dev_org.hub_facts [module]
-  -> dev_org.runtime [module]
-  -> dev_org.settings [module]
-  -> dev_org.state.forms [module]
-  -> dev_org.state.generations [module]
-  -> dev_org.workspace_wiring [module]
-dev_org.loop_wiring
-  -> dev_org.agents [refill-engine@1]
-  -> dev_org.core.backlog_groom [module]
-  -> dev_org.core.backlog_refill [module]
-  -> dev_org.core.board_loop [module]
-  -> dev_org.core.board [module]
-  -> dev_org.core.board_holds [module]
-  -> dev_org.core.ci_handback [module]
-  -> dev_org.core.ci_hold [module]
-  -> dev_org.core.ci_rerun_skip [module]
-  -> dev_org.core.ci_unreachable [module]
-  -> dev_org.core.decision_hold [module]
-  -> dev_org.core.delivery [delivery-claim@1]
-  -> dev_org.core.escalation [module]
-  -> dev_org.core.flow [module]
-  -> dev_org.core.labels [module]
-  -> dev_org.core.main_mend [module]
-  -> dev_org.core.main_watch [module]
-  -> dev_org.core.merge [module]
-  -> dev_org.core.merge_timer [module]
-  -> dev_org.core.pr_risk [module]
-  -> dev_org.core.processes [module]
-  -> dev_org.core.protected_paths [module]
-  -> dev_org.core.quality [module]
-  -> dev_org.core.ready_on_ci_round [module]
-  -> dev_org.core.ready_pr_guard [module]
-  -> dev_org.core.reconcile [module]
-  -> dev_org.core.red_pr_sweep [module]
-  -> dev_org.core.red_runs [module]
-  -> dev_org.core.refill_hotspots [module]
-  -> dev_org.core.released_split [module]
-  -> dev_org.core.repeated_red [module]
-  -> dev_org.core.review_retry [module]
-  -> dev_org.core.runner [module]
-  -> dev_org.core.same_failure [module]
-  -> dev_org.core.review_facts [module]
-  -> dev_org.core.spec_label [module]
-  -> dev_org.core.split [module]
-  -> dev_org.core.stale_review [module]
-  -> dev_org.core.stall [module]
-  -> dev_org.core.stall_memory [module]
-  -> dev_org.core.stopped_groom [module]
-  -> dev_org.core.stranded_drafts [module]
-  -> dev_org.core.tmux [module]
-  -> dev_org.core.waiting_conflicts [module]
-  -> dev_org.core.workspace [module]
-  -> dev_org.follow.trace [module]
-  -> dev_org.gateway.github [module]
-  -> dev_org.git_run [module]
-  -> dev_org.gateway [merge-step@1]
-  -> dev_org.hub_repo [module]
-  -> dev_org.loop_control [module]
-  -> dev_org.reconcilers [module]
-  -> dev_org.settings [module]
-  -> dev_org.sinks [module]
-  -> dev_org.workspace_wiring [module]
-dev_org.mcp
-  -> dev_org.access_levels [module]
-  -> dev_org.core.session_registry [module]
-  -> dev_org.identity [module]
-  -> dev_org.policy.engine [module]
-  -> dev_org.policy.owner_only [module]
-  -> dev_org.service [module]
-dev_org.policy
-  -> dev_org.state.models [module]
-dev_org.providers
-  -> dev_org.core.machines_door [module]
-  -> dev_org.state.operation_journal [module]
-dev_org.rest
-  -> dev_org.core.comm [module]
-  -> dev_org.identity [module]
-  -> dev_org.issued_tokens [module]
-  -> dev_org.policy.engine [module]
-  -> dev_org.service [module]
-  -> dev_org.state.models [module]
-dev_org.runtime
-  -> dev_org.core.places [module]
-dev_org.settings
-  -> dev_org.core.limits [module]
-  -> dev_org.state.forms [module]
-dev_org.sinks
-  -> dev_org.core.log [module]
-  -> dev_org.follow.trace [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.model.slices.slice_parser [module]
+  -> dev_org.adapters.gateway [gateway@1]
+  -> dev_org.foundation.state.forms [module]
+  -> dev_org.foundation.state.trace_file [module]
+dev_org.adapters.gateway.github
+  provides github-adapter@1 (protocol): dev_org.adapters.gateway.github.GitHubAdapter, dev_org.adapters.gateway.github.export_work_v1, dev_org.adapters.gateway.github.rebase_taking_main
+  -> dev_org.model.board.board_states [module]
+  -> dev_org.model.names.branches [module]
+  -> dev_org.model.results.main_runs [module]
+  -> dev_org.model.results.rework_comments [module]
+  -> dev_org.adapters.gateway.github_sent_back [module]
+  -> dev_org.adapters.gateway.migration [module]
+  -> dev_org.adapters.gateway.pr_ready [module]
+  -> dev_org.adapters.gateway.pr_shots [module]
+dev_org.adapters.gateway.outside_agents
+  -> dev_org.foundation.state.models [module]
+dev_org.foundation.support.graph
+  provides graph@1 (python): dev_org.foundation.support.graph.Digraph, dev_org.foundation.support.graph.CycleError, dev_org.foundation.support.graph.UnknownNodeError
+dev_org.foundation.support.knowledge
+  -> dev_org.foundation.state.models [module]
+dev_org.service.loop.loop_control
+  -> dev_org.service.hosts.board_wiring [module]
+  -> dev_org.service.loop.cli_errors [module]
+  -> dev_org.model.board.board [module]
+  -> dev_org.core.board.loop.board_loop [module]
+  -> dev_org.core.delivery.steps.delivery [live-session@1]
+  -> dev_org.model.machines.hub_checks [module]
+  -> dev_org.core.board.loop.limits [module]
+  -> dev_org.core.board.loop.loop_lock [module]
+  -> dev_org.service.delivery.delivery_work_wiring [module]
+  -> dev_org.adapters.gateway [folder-seams@1]
+  -> dev_org.service.hosts.hub_facts [module]
+  -> dev_org.adapters.machines.runtime [module]
+  -> dev_org.service.settings [module]
+  -> dev_org.foundation.state.forms [module]
+  -> dev_org.foundation.state.generations [module]
+  -> dev_org.service.hosts.workspace_wiring [module]
+dev_org.service.loop.loop_wiring
+  -> dev_org.adapters.agents [refill-engine@1]
+  -> dev_org.model.backlog.backlog_groom [module]
+  -> dev_org.model.backlog.backlog_refill [module]
+  -> dev_org.core.board.loop.board_loop [module]
+  -> dev_org.model.board.board [module]
+  -> dev_org.model.board.board_holds [module]
+  -> dev_org.core.merge.ci.ci_handback [module]
+  -> dev_org.core.merge.gate.ci_hold [module]
+  -> dev_org.core.merge.ci.ci_rerun_skip [module]
+  -> dev_org.core.merge.ci.ci_unreachable [module]
+  -> dev_org.model.backlog.decision_hold [module]
+  -> dev_org.core.delivery.steps.delivery [delivery-claim@1]
+  -> dev_org.core.delivery.attempts.escalation [module]
+  -> dev_org.core.observe.flow.flow [module]
+  -> dev_org.model.names.labels [module]
+  -> dev_org.core.merge.main_watch.main_mend [module]
+  -> dev_org.core.merge.main_watch.main_watch [module]
+  -> dev_org.core.merge.steps.merge [module]
+  -> dev_org.core.merge.gate.merge_timer [module]
+  -> dev_org.core.merge.gate.pr_risk [module]
+  -> dev_org.core.delivery.workspace.processes [module]
+  -> dev_org.core.generation.switch.protected_paths [module]
+  -> dev_org.core.observe.quality.quality [module]
+  -> dev_org.core.merge.drafts.ready_on_ci_round [module]
+  -> dev_org.core.merge.drafts.ready_pr_guard [module]
+  -> dev_org.core.board.loop.reconcile [module]
+  -> dev_org.core.merge.ci.red_pr_sweep [module]
+  -> dev_org.model.results.red_runs [module]
+  -> dev_org.model.backlog.refill_hotspots [module]
+  -> dev_org.model.slices.released_split [module]
+  -> dev_org.model.results.repeated_red [module]
+  -> dev_org.core.merge.gate.review_retry [module]
+  -> dev_org.core.generation.build.runner [module]
+  -> dev_org.core.delivery.failures.same_failure [module]
+  -> dev_org.core.merge.gate.review_facts [module]
+  -> dev_org.core.plan.spec.spec_label [module]
+  -> dev_org.core.plan.slices.split [module]
+  -> dev_org.core.merge.gate.stale_review [module]
+  -> dev_org.core.observe.watch.stall [module]
+  -> dev_org.core.observe.watch.stall_memory [module]
+  -> dev_org.core.plan.groom.stopped_groom [module]
+  -> dev_org.core.merge.drafts.stranded_drafts [module]
+  -> dev_org.core.run.sessions.tmux [module]
+  -> dev_org.core.board.issues.waiting_conflicts [module]
+  -> dev_org.core.delivery.workspace.workspace [module]
+  -> dev_org.service.journal.follow.trace [module]
+  -> dev_org.adapters.gateway.github [module]
+  -> dev_org.foundation.support.git_run [module]
+  -> dev_org.adapters.gateway [merge-step@1]
+  -> dev_org.foundation.support.hub_repo [module]
+  -> dev_org.service.loop.loop_control [module]
+  -> dev_org.service.loop.reconcilers [module]
+  -> dev_org.service.settings [module]
+  -> dev_org.service.journal.sinks [module]
+  -> dev_org.service.hosts.workspace_wiring [module]
+dev_org.entries.api.mcp
+  -> dev_org.foundation.support.access_levels [module]
+  -> dev_org.core.run.sessions.session_registry [module]
+  -> dev_org.foundation.support.identity [module]
+  -> dev_org.foundation.policy.engine [module]
+  -> dev_org.foundation.policy.owner_only [module]
+  -> dev_org.service.loop.service [module]
+dev_org.foundation.policy
+  -> dev_org.foundation.state.models [module]
+dev_org.adapters.machines.providers
+  -> dev_org.model.machines.machines_door [module]
+  -> dev_org.foundation.state.operation_journal [module]
+dev_org.entries.api.rest
+  -> dev_org.core.run.sessions.comm [module]
+  -> dev_org.foundation.support.identity [module]
+  -> dev_org.foundation.support.issued_tokens [module]
+  -> dev_org.foundation.policy.engine [module]
+  -> dev_org.service.loop.service [module]
+  -> dev_org.foundation.state.models [module]
+dev_org.adapters.machines.runtime
+  -> dev_org.model.machines.places [module]
+dev_org.service.settings
+  -> dev_org.core.board.loop.limits [module]
+  -> dev_org.foundation.state.forms [module]
+dev_org.service.journal.sinks
+  -> dev_org.core.observe.log.log [module]
+  -> dev_org.service.journal.follow.trace [module]
   -> dev_org.hub_log [module]
-  -> dev_org.hub_store [module]
-  -> dev_org.settings [module]
-  -> dev_org.state [module]
-dev_org.state
-dev_org.steer
-  -> dev_org.access_levels [module]
-  -> dev_org.agents [session-steer@1]
-  -> dev_org.cli_errors [module]
-  -> dev_org.follow.watch [module]
-  -> dev_org.hub_store [module]
-  -> dev_org.identity [module]
-  -> dev_org.issued_tokens [module]
-  -> dev_org.state.models [module]
-dev_org.tui
-  provides view@1 (command): dev_org.tui.command, dev_org.tui.shots
-  -> dev_org.cli_shell [module]
-  -> dev_org.cli_view [module]
-  -> dev_org.commands.follow [module]
-  -> dev_org.commands.places [module]
-  -> dev_org.commands.stats [module]
-  -> dev_org.commands.status [module]
-  -> dev_org.commands.upkeep [module]
-  -> dev_org.core.cargo_results [module]
-  -> dev_org.core.flow.hourly [module]
-  -> dev_org.core.quality.deliveries [module]
-  -> dev_org.core.quality.groom [module]
-  -> dev_org.core.quality.history [module]
-  -> dev_org.core.quality.measure [module]
-  -> dev_org.core.quality.project_store [module]
-  -> dev_org.core.quality.stability [module]
-  -> dev_org.follow.module_work [module]
-  -> dev_org.follow.needs [module]
-  -> dev_org.follow.trace_tail [module]
-  -> dev_org.settings [module]
-  -> dev_org.state.forms [module]
-dev_org.voice
-  provides voice-plugin@1 (command): dev_org.voice.plugin
-  -> dev_org.identity [module]
-  -> dev_org.state.forms [module]
+  -> dev_org.service.hosts.hub_store [module]
+  -> dev_org.service.settings [module]
+  -> dev_org.foundation.state [module]
+dev_org.foundation.state
+dev_org.service.delivery.steer
+  -> dev_org.foundation.support.access_levels [module]
+  -> dev_org.adapters.agents [session-steer@1]
+  -> dev_org.service.loop.cli_errors [module]
+  -> dev_org.service.journal.follow.watch [module]
+  -> dev_org.service.hosts.hub_store [module]
+  -> dev_org.foundation.support.identity [module]
+  -> dev_org.foundation.support.issued_tokens [module]
+  -> dev_org.foundation.state.models [module]
+dev_org.entries.tui
+  provides view@1 (command): dev_org.entries.tui.command, dev_org.entries.tui.shots
+  -> dev_org.entries.cli.cli_shell [module]
+  -> dev_org.entries.cli.cli_view [module]
+  -> dev_org.entries.commands.follow [module]
+  -> dev_org.entries.commands.places [module]
+  -> dev_org.entries.commands.stats [module]
+  -> dev_org.entries.commands.status [module]
+  -> dev_org.entries.cli.upkeep [module]
+  -> dev_org.model.results.cargo_results [module]
+  -> dev_org.core.observe.flow.flow.hourly [module]
+  -> dev_org.core.observe.quality.quality.deliveries [module]
+  -> dev_org.core.observe.quality.quality.groom [module]
+  -> dev_org.core.observe.quality.quality.history [module]
+  -> dev_org.core.observe.quality.quality.measure [module]
+  -> dev_org.core.observe.quality.quality.project_store [module]
+  -> dev_org.core.observe.quality.quality.stability [module]
+  -> dev_org.service.journal.follow.module_work [module]
+  -> dev_org.service.journal.follow.needs [module]
+  -> dev_org.service.journal.follow.trace_tail [module]
+  -> dev_org.service.settings [module]
+  -> dev_org.foundation.state.forms [module]
+dev_org.entries.voice
+  provides voice-plugin@1 (command): dev_org.entries.voice.plugin
+  -> dev_org.foundation.support.identity [module]
+  -> dev_org.foundation.state.forms [module]
 ```
 
 The example above is the command's output on main of 18 Dec 2026, with the
@@ -826,7 +826,7 @@ main with `uv run python scripts/layer_diagram.py --upkeep` (issue #4315,
 which withdraws the rule of issue #2129).
 
 A folder inside a module that provides contracts counts as part of that
-module: `agents.acp` may use the small helpers of `dev_org.agents`, which
+module: `agents.acp` may use the small helpers of `dev_org.adapters.agents`, which
 any other module reaches only through the `engine` contract (issue #1834).
 
 ## Code quality per module, layer and system
@@ -837,8 +837,8 @@ top-level package or file of `src/dev_org` is one module, except in `core`
 and `commands`, where each file or sub-folder is its own module. Each module
 sits in a layer (`state`, `policy`, `core-common`, `core`, `service`,
 `commands` and the others, ranked from 0 to 5), and an import that points to
-a higher rank counts as upward. The module `dev_org.core.quality` does the
-measuring from source text alone; the command `dev_org.commands.quality`
+a higher rank counts as upward. The module `dev_org.core.observe.quality.quality` does the
+measuring from source text alone; the command `dev_org.entries.commands.quality`
 reads the checkout, its commit and coverage file, and keeps the history.
 The command also picks the language adapter, in one function for every way
 it measures (issue #3225): a checkout with a `Cargo.toml` at its root and no
@@ -950,7 +950,7 @@ Exit codes: 0 done, 1 refused or failed, 2 typed wrongly, 3 cannot reach,
 - `--record` also keeps the whole `dev-org.quality.v1` document as
   `quality-documents/<commit>.json` in the state folder, once per commit
   (issue #1736), so the Quality tab can draw a commit without measuring it.
-  `dev_org.core.quality.kept_document` reads the one for a given commit, or
+  `dev_org.core.observe.quality.quality.kept_document` reads the one for a given commit, or
   the newest, and gives `None` when none is kept. Only the newest
   `KEPT_DOCUMENTS` (50) are kept; the oldest are removed first, while the
   one-line history stays whole.
@@ -973,16 +973,16 @@ change, as when splitting a big module raised the stability breaks from 55 to
 60; if these three improve, the decoupling work paid off.
 
 The quality ratchet (issue #1651, acceptance A87) holds every module to its
-own numbers on the main a branch started from. `src/dev_org/core/quality/tests/test_quality_ratchet.py`
+own numbers on the main a branch started from. `src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py`
 measures `src/dev_org` on the checkout and at the merge-base with `main`
-with the same `dev_org.core.quality.measure`, and fails when a module's
+with the same `dev_org.core.observe.quality.quality.measure`, and fails when a module's
 `over_10`, `over_20`, `files_over_800`, `upward_imports`, `in_cycle` or
 `shortcuts` rose. `shortcuts` counts the module's `shortcut_lines`, its
 imports from an interface straight into an adapter past the core (issue #3420,
 issue #3545). The message names the module, the measure, and the old and new value,
 as in `module core.a: over_10 rose from 0 to 1`. A rise in complexity adds
 the functions to split; a rise in `upward_imports` or `shortcuts` adds each new
-import, as in `(fix: state/__init__.py:4 imports core.b)`. An improvement is
+import, as in `(fix: foundation/state/__init__.py:4 imports core.b)`. An improvement is
 the next branch's bar.
 
 A module's `coverage` may not fall by more than one percentage point either
@@ -1025,7 +1025,7 @@ points when every dependency breaks, none when none does. A count rose each
 time one module became five, although the code got easier to change; on
 commit `f0cf6d8ab` the system's coupling score falls from 60 to 41 this way.
 
-The responsibility grade (the "extra jobs" of `core/quality/jobs.py`) is
+The responsibility grade (the "extra jobs" of `core/observe/quality/quality/jobs.py`) is
 shown as information only and stays out of the overall grade. Of the ten
 modules it named most on 24 Dec 2026, only three (`agents`, `state` and
 `gateway`) really do more than one job; `tui`, `core.delivery`, `core.flow`,
@@ -1044,10 +1044,10 @@ modules they fall in, as Buildroot's `get-developers` does; add `--json` for
 one document. A delivery gives its engine the same experts and their skills.
 
 ```console
-$ dev-org who src/dev_org/tui/app.py
+$ dev-org who src/dev_org/entries/tui/app.py
 MODULES 1
-dev_org.tui (src/dev_org/tui/)
-  module expert: src/dev_org/tui/AGENTS.md
+dev_org.entries.tui (src/dev_org/entries/tui/)
+  module expert: src/dev_org/entries/tui/AGENTS.md
   domain experts: experts/terminal-usability.md, experts/testing.md
   engine: claude
   owner: roykollensvendsen

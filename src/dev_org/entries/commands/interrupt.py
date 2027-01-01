@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import loop_control
-from dev_org.cli_shell import failed
+from dev_org.entries.cli.cli_shell import failed
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import argparse

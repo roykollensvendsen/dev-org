@@ -17,12 +17,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.nodes import HEARTBEAT_STALE
+from dev_org.core.run.machines.nodes import HEARTBEAT_STALE
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from dev_org.core.nodes import NodeRegistry, TaskRequirements, WorkerNode
+    from dev_org.core.run.machines.nodes import NodeRegistry, TaskRequirements, WorkerNode
 
 
 @dataclass(frozen=True)

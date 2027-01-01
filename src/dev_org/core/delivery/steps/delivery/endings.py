@@ -17,12 +17,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core import attempt_count, ci_budget
-from dev_org.core.comments import render_done_comment
-from dev_org.core.delivery import evidence as evidence_reading
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.late_checks import is_skipped
-from dev_org.core.delivery.ports import (
+from dev_org.core.delivery.steps.delivery import evidence as evidence_reading
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.late_checks import is_skipped
+from dev_org.core.delivery.steps.delivery.ports import (
     DeliveryGateway,
     IssueLabelGateway,
     MergedGateway,
@@ -30,18 +28,21 @@ from dev_org.core.delivery.ports import (
     PrFinalizeGateway,
     SplitNoteGateway,
 )
-from dev_org.core.junit_results import HEAD_NOT_CHECKED
-from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
-from dev_org.core.labels import READY_LABEL as LABEL_READY
-from dev_org.core.split import TimeoutNoteFields, write_timeout_note
-from dev_org.core.verdicts import tick_criteria_in_body
+from dev_org.core.merge.ci import ci_budget
+from dev_org.core.merge.gate.comments import render_done_comment
+from dev_org.core.plan.slices.split import TimeoutNoteFields, write_timeout_note
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
+from dev_org.model.names.labels import READY_LABEL as LABEL_READY
+from dev_org.model.results import attempt_count
+from dev_org.model.results.junit_results import HEAD_NOT_CHECKED
+from dev_org.model.results.verdicts import tick_criteria_in_body
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Mapping
 
-    from dev_org.core.comments import CommentBoard
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.core.merge.gate.comments import CommentBoard
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 #: The state field value that closes an issue on the board (GIT-R24 step 1).
 #: Provider-neutral: the adapter maps it to the board's own "closed" word.

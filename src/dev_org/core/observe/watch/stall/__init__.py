@@ -5,7 +5,7 @@
 - ``relief``: moving a green pull request past the blocked one ahead of it.
 - ``lesson``: filing a lesson issue for a stall that stayed broken.
 
-The idle watch moved to ``dev_org.core.idle_watch`` (issue #4724).
+The idle watch moved to ``dev_org.core.observe.watch.idle_watch`` (issue #4724).
 
 Callers import the submodule they need; this file re-exports nothing, so
 importing one part never loads the others.

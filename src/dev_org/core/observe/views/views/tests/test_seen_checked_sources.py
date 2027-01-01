@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from dev_org.core.log import LogRecord, make_record
-from dev_org.core.views.windows import DeliveryInput, render_delivery_window
+from dev_org.core.observe.log.log import LogRecord, make_record
+from dev_org.core.observe.views.views.windows import DeliveryInput, render_delivery_window
 
 _ISSUE = 13
 _READ_AT = datetime(2026, 12, 2, 9, 40, tzinfo=timezone(timedelta(hours=1)))

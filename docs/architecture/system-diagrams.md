@@ -12,13 +12,13 @@ The drawings on this page are made by hand. [The layer and import diagram](layer
 
 One long-running process, `dev-org work --loop`, does the work. Inside it:
 
-- The **board loop** (`core/board_loop`) looks at the board each cycle, picks the next ready issue (`selection.py`) and starts a delivery on a free **lane** (`lanes.py`). Each engine has its own number of lanes (`engine_lanes.py`).
-- The **delivery runner** (`core/delivery`) carries one issue to one pull request: a worktree per issue, an engine session, the **delivery checks** (`core/delivery/checks.py`), the push and the PR (`open_pr.py`).
-- The engine is chosen by name in the **engine registry** (`agents/registry.py`): **Claude Code** (`agents/claude_code.py`) or **OpenCode** over the agent client protocol (`agents/acp`). The core knows only the engine contract (`core/adapter_contracts/engine.py`), never which engine runs (ADR-DEV-012).
-- Each delivery runs in its own window of dev-org's own tmux server (`core/tmux`), where the operator can watch it.
-- Between looks the loop runs its slow steps (`core/board_loop/transit.py`): the **merge pass** (`core/merge`, wired in `loop_wiring/merge_pass.py`), the **CI hand-back** of a red PR (`core/ci_handback.py`), the **backlog groomer** on an idle lane (`core/backlog_groom.py`) and the **flow watch** (`core/flow`).
-- Every GitHub read and write goes through the **GitHub gateway** (`gateway/github`): the board, the pull requests and the CI runs of GitHub Actions.
-- Every step writes an event to the **trace**, `follow.jsonl` in the state folder (`state/trace_file.py`). The terminal view (`tui`), the voice entry (`voice`) and the MCP tools (`mcp`) read it.
+- The **board loop** (`core/board/loop/board_loop`) looks at the board each cycle, picks the next ready issue (`selection.py`) and starts a delivery on a free **lane** (`lanes.py`). Each engine has its own number of lanes (`engine_lanes.py`).
+- The **delivery runner** (`core/delivery`) carries one issue to one pull request: a worktree per issue, an engine session, the **delivery checks** (`core/delivery/steps/delivery/checks.py`), the push and the PR (`open_pr.py`).
+- The engine is chosen by name in the **engine registry** (`adapters/agents/registry.py`): **Claude Code** (`adapters/agents/claude_code.py`) or **OpenCode** over the agent client protocol (`adapters/agents/acp`). The core knows only the engine contract (`model/contracts/adapter_contracts/engine.py`), never which engine runs (ADR-DEV-012).
+- Each delivery runs in its own window of dev-org's own tmux server (`core/run/sessions/tmux`), where the operator can watch it.
+- Between looks the loop runs its slow steps (`core/board/loop/board_loop/transit.py`): the **merge pass** (`core/merge`, wired in `service/loop/loop_wiring/merge_pass.py`), the **CI hand-back** of a red PR (`core/merge/ci/ci_handback.py`), the **backlog groomer** on an idle lane (`model/backlog/backlog_groom.py`) and the **flow watch** (`core/observe/flow/flow`).
+- Every GitHub read and write goes through the **GitHub gateway** (`adapters/gateway/github`): the board, the pull requests and the CI runs of GitHub Actions.
+- Every step writes an event to the **trace**, `follow.jsonl` in the state folder (`foundation/state/trace_file.py`). The terminal view (`tui`), the voice entry (`voice`) and the MCP tools (`mcp`) read it.
 
 Outside the loop, the **night watch** (`scripts/night-watch.sh`) starts the loop again when it is gone. It no longer merges: the merge pass moved into the loop.
 
@@ -64,10 +64,10 @@ sequenceDiagram
     Gateway->>GH: PR merged and issue closed
 ```
 
-- **Claim and worktree** (`core/delivery/claim.py`, `workspace.py`): the issue is marked as taken, and the engine works in a worktree of its own, never the main checkout.
-- **Delivery checks** (`core/delivery/checks.py`): the same fast checks CI runs, on the changed files. A failure goes back to the engine once through `core/checks_handback.py` before the PR opens.
-- **CI hand-back** (`core/ci_handback.py`): a red run on the PR's current head gives the engine a turn with the failed job's log tail, at most `MAX_TURNS` times per PR. After that the PR becomes a `partial` draft and the issue is free to be picked again.
-- **Merge pass** (`core/merge`): the gates (`gates.py`) decide whether a PR may be armed for GitHub's auto-merge; `arm_every.py` arms every PR that passes. A clean, green PR that GitHub leaves unmerged is merged directly after a bound (`core/merge_pass.py`). Protected PRs wait for the operator.
+- **Claim and worktree** (`core/delivery/steps/delivery/claim.py`, `workspace.py`): the issue is marked as taken, and the engine works in a worktree of its own, never the main checkout.
+- **Delivery checks** (`core/delivery/steps/delivery/checks.py`): the same fast checks CI runs, on the changed files. A failure goes back to the engine once through `core/delivery/checks/checks_handback.py` before the PR opens.
+- **CI hand-back** (`core/merge/ci/ci_handback.py`): a red run on the PR's current head gives the engine a turn with the failed job's log tail, at most `MAX_TURNS` times per PR. After that the PR becomes a `partial` draft and the issue is free to be picked again.
+- **Merge pass** (`core/merge`): the gates (`gates.py`) decide whether a PR may be armed for GitHub's auto-merge; `arm_every.py` arms every PR that passes. A clean, green PR that GitHub leaves unmerged is merged directly after a bound (`core/merge/gate/merge_pass.py`). Protected PRs wait for the operator.
 
 ## Sequence: the backlog groomer prepares a stuck issue
 
@@ -89,7 +89,7 @@ sequenceDiagram
     Groom->>Gateway: Carry out the proposal and label ready
 ```
 
-The groomer (`core/backlog_groom.py`) decides only which issue and what is missing: a split for an issue that must be split first, or a missing `## Why`, `## Expected files` or `## Depends on` section. Writing the comment and carrying it out are callables the caller hands in (`agents/groom/proposer.py`). It never touches an issue labelled `needs:human` or `needs:decision`, or an epic.
+The groomer (`model/backlog/backlog_groom.py`) decides only which issue and what is missing: a split for an issue that must be split first, or a missing `## Why`, `## Expected files` or `## Depends on` section. Writing the comment and carrying it out are callables the caller hands in (`adapters/agents/groom/proposer.py`). It never touches an issue labelled `needs:human` or `needs:decision`, or an epic.
 
 ## Sequence: the night watch starts the loop again
 
@@ -111,7 +111,7 @@ sequenceDiagram
     end
 ```
 
-The night watch (`scripts/night-watch.sh`) is a thin shell loop the operator starts once. It keeps the delivery loop alive and logs each action to its own log, which the Upkeep view reads (`commands/upkeep.py`). A loop is stuck only when the trace stayed silent past the bound with no live engine session (`loop_stuck`); the lease on a claim lets the new loop take the old one's work safely. A loop the operator stopped with `dev-org stop` stays held: the run state in `loop_control` holds merging and board reads, even in a loop the watch started again.
+The night watch (`scripts/night-watch.sh`) is a thin shell loop the operator starts once. It keeps the delivery loop alive and logs each action to its own log, which the Upkeep view reads (`entries/cli/upkeep.py`). A loop is stuck only when the trace stayed silent past the bound with no live engine session (`loop_stuck`); the lease on a claim lets the new loop take the old one's work safely. A loop the operator stopped with `dev-org stop` stays held: the run state in `loop_control` holds merging and board reads, even in a loop the watch started again.
 
 ## Sequence: the flow watch notices a falling merge rate
 
@@ -134,7 +134,7 @@ sequenceDiagram
     end
 ```
 
-The flow watch (`core/flow`, wired beside the blockage check in `commands/work.py`) measures merges per hour over two hours against the last day (`rate.py`), and lanes standing idle (`lanes.py`). A fall is diagnosed from the trace (`diagnosis.py`), and each finding files or comments on a lesson issue (`response.py`). It only reads what is recorded; it never changes a check or a PR to raise the rate.
+The flow watch (`core/observe/flow/flow`, wired beside the blockage check in `commands/work.py`) measures merges per hour over two hours against the last day (`rate.py`), and lanes standing idle (`lanes.py`). A fall is diagnosed from the trace (`diagnosis.py`), and each finding files or comments on a lesson issue (`response.py`). It only reads what is recorded; it never changes a check or a PR to raise the rate.
 
 ## Planned, not built
 
@@ -144,7 +144,7 @@ The specification still asks for these parts. Nothing in the running system offe
 |---|---|---|
 | Worker API | Workers on other machines fetch tasks, renew a lease and deliver checkpoints over a network API. Today the loop runs every lane on its own machine. | 7.1 Control plane and worker nodes; 10.1 Technology stack and operating model |
 | GitHub webhooks | Issue and CI events pushed to dev-org. Today the loop polls the board and the CI runs through the gateway each cycle. | 3.1 Module boundaries; 10.1, the row "Queue and reliable delivery" |
-| Rootless Podman sandbox | One container per attempt. Today each attempt runs in a worktree, guarded by the credential guard (`agents/credential_guard.py`). | 3.3 Execution environment and sandbox; 10.2 Integrations and first delivery |
+| Rootless Podman sandbox | One container per attempt. Today each attempt runs in a worktree, guarded by the credential guard (`adapters/agents/credential_guard.py`). | 3.3 Execution environment and sandbox; 10.2 Integrations and first delivery |
 | A2A adapter | External agent systems send tasks and messages. | Human and agent interfaces in part 3; 4 Startup and swappable integrations; acceptance test A71 |
 
 The sections below draw rules from the specification that hold whatever runs them. Where they name a worker, a control plane or PostgreSQL, they show the specified design, not the running loop.

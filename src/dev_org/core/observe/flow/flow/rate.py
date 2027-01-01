@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.flow import lanes as lane_measure
+from dev_org.core.observe.flow.flow import lanes as lane_measure
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

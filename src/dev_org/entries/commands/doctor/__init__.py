@@ -16,12 +16,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell
-from dev_org.commands import lessons as _lessons
-from dev_org.commands.doctor import checks as _checks
-from dev_org.commands.doctor import report
-from dev_org.commands.doctor.backup_note import backup_note
-from dev_org.commands.doctor.checks import (
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import lessons as _lessons
+from dev_org.entries.commands.doctor import checks as _checks
+from dev_org.entries.commands.doctor import report
+from dev_org.entries.commands.doctor.backup_note import backup_note
+from dev_org.entries.commands.doctor.checks import (
     CHECK_NAMES,
     NOT_REQUIRED,
     REPO,
@@ -35,9 +35,9 @@ from dev_org.commands.doctor.checks import (
     _rows,
     _version,
 )
-from dev_org.commands.doctor.credit_note import credit_note
-from dev_org.commands.doctor.loop_copy import loop_copy_row
-from dev_org.commands.doctor.report import generation_report
+from dev_org.entries.commands.doctor.credit_note import credit_note
+from dev_org.entries.commands.doctor.loop_copy import loop_copy_row
+from dev_org.entries.commands.doctor.report import generation_report
 
 if TYPE_CHECKING:
     import argparse

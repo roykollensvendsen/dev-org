@@ -13,14 +13,20 @@ from pathlib import Path
 from typing import Any, get_protocol_members
 from unittest.mock import create_autospec
 
-from dev_org.agents.protocol import AgentAdapter
-from dev_org.core.handover import HandoverRecords, HandoverService
-from dev_org.core.lifecycle import IN_PROGRESS, LifecycleRecords, TaskLifecycle
-from dev_org.core.snapshot import SnapshotService
-from dev_org.state.models import Checkpoint, Task
-from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, ReservationStore, TaskStore
+from dev_org.adapters.agents.protocol import AgentAdapter
+from dev_org.core.delivery.attempts.handover import HandoverRecords, HandoverService
+from dev_org.core.run.machines.snapshot import SnapshotService
+from dev_org.foundation.state.models import Checkpoint, Task
+from dev_org.foundation.state.store import (
+    AttemptStore,
+    EventStore,
+    InMemoryStore,
+    ReservationStore,
+    TaskStore,
+)
+from dev_org.model.board.lifecycle import IN_PROGRESS, LifecycleRecords, TaskLifecycle
 
-CORE = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "core"
+SRC = Path(__file__).resolve().parents[5] / "src" / "dev_org"
 
 
 def _operations(*contracts: type) -> set[str]:
@@ -52,8 +58,12 @@ def _names_used(path: Path) -> set[str]:
 
 
 def test_the_three_services_do_not_take_the_whole_store() -> None:
-    files = ("lifecycle.py", "handover.py", "snapshot.py")
-    assert [name for name in files if "Store" in _names_used(CORE / name)] == []
+    files = (
+        "model/board/lifecycle.py",
+        "core/delivery/attempts/handover.py",
+        "core/run/machines/snapshot.py",
+    )
+    assert [name for name in files if "Store" in _names_used(SRC / name)] == []
 
     lifecycle_needs = _operations(TaskStore, AttemptStore, ReservationStore, EventStore)
     assert get_protocol_members(LifecycleRecords) == lifecycle_needs

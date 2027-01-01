@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from dev_org.gateway.github.ci import GitHubCiMixin
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
 
 #: One check run per state: (id, name, status, conclusion).
 _CHECKS: list[tuple[int, str, str, str | None]] = [

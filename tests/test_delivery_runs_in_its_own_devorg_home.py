@@ -21,11 +21,11 @@ import time
 
 import pytest
 
-from dev_org.agents.acp import OWNER_ENV, OpenCodeApcAdapter
-from dev_org.core.delivery import run_check
-from dev_org.core.delivery.tests.test_delivery import _make_runner
-from dev_org.state import forms
-from dev_org.state.created_things import CREATED_FILENAME
+from dev_org.adapters.agents.acp import OWNER_ENV, OpenCodeApcAdapter
+from dev_org.core.delivery.steps.delivery import run_check
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import _make_runner
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.created_things import CREATED_FILENAME
 
 
 def _git(cwd: pathlib.Path, *args: str) -> str:
@@ -101,7 +101,7 @@ def test_a_subprocess_resolves_config_dir_like_every_other_folder(operator: path
     subprocess wrote the operator's ``follow.jsonl`` whatever it was told.
     """
     probe = (
-        "from dev_org import loop_control, service; "
+        "from dev_org.service.loop import loop_control, service; "
         "print(service.CONFIG_DIR); print(loop_control.STOP_MARKER)"
     )
     env = dict(os.environ)
@@ -140,7 +140,7 @@ def test_a_delivery_attempts_checks_write_only_inside_its_sandbox(
     """
     stop = f"{sys.executable} -c 'from dev_org import cli; cli.main([\"stop\"])'"
     trace = (
-        f"{sys.executable} -c 'from dev_org import service; "
+        f"{sys.executable} -c 'from dev_org.service.loop import service; "
         '(service.CONFIG_DIR / "follow.jsonl").write_text("{}\\n")\''
     )
     runner, git = _make_runner(workspace, verify_commands=(stop, trace))

@@ -1,6 +1,6 @@
 """rope stays optional: projects without it still run, and the mover says so (issue #3718).
 
-These tests live apart from ``src/dev_org/agents/tests/test_move.py``, which skips itself when
+These tests live apart from ``src/dev_org/adapters/agents/tests/test_move.py``, which skips itself when
 rope is missing, so they run whether or not the move extra is installed.
 """
 
@@ -11,15 +11,15 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.move.python import PythonMover
-from dev_org.core.adapter_contracts.move import NO_MOVER
+from dev_org.adapters.agents.move.python import PythonMover
+from dev_org.model.contracts.adapter_contracts.move import NO_MOVER
 
 if TYPE_CHECKING:
     from types import ModuleType
 
     import pytest
 
-_ROOT = Path(__file__).resolve().parents[4]
+_ROOT = Path(__file__).resolve().parents[5]
 
 
 def _project() -> dict[str, object]:

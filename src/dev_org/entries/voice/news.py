@@ -8,7 +8,7 @@ time, and nothing else is pushed (VOICE-R23).
 
 The bridge itself is the operator's separate program and is out of scope
 here. This module owns the dev-org side of that contract: it reads the
-records a snapshot holds (the board and the loop, as :mod:`dev_org.voice.look`
+records a snapshot holds (the board and the loop, as :mod:`dev_org.entries.voice.look`
 lays them out), decides when a need *began* — not one that was already
 there — and hands out the one item, remembered so the same beginning is
 never told twice.
@@ -21,7 +21,7 @@ clock is the snapshot's, so "within 60 seconds" is a property of when the
 need started, not of page time (VOICE-R23).
 
 The remembered point lives in the state directory as a mark, like the
-whats-new mark of :mod:`dev_org.voice.look`; one store keeps it, so a
+whats-new mark of :mod:`dev_org.entries.voice.look`; one store keeps it, so a
 restart does not re-tell an already-told need (nothing is kept that would
 push twice).
 """
@@ -32,7 +32,7 @@ import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.say import issue_phrase, parse_time
+from dev_org.entries.voice.say import issue_phrase, parse_time
 
 if TYPE_CHECKING:
     from pathlib import Path

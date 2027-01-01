@@ -9,23 +9,23 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dev_org.cli import GROOM_PARTS
-from dev_org.commands import work_groom
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.expert_names import named_experts
-from dev_org.core.guide_trim import file_guide_trims, guides_to_trim, trim_body, trim_mark
-from dev_org.core.idle_groom_round import groom_after_empty_look
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.plan.groom.guide_trim import file_guide_trims, guides_to_trim, trim_body, trim_mark
+from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
+from dev_org.entries.commands.work import work_groom
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.slices.expert_names import named_experts
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.backlog_groom import GroomNeed
+    from dev_org.model.backlog.backlog_groom import GroomNeed
 
-GUIDE = "src/dev_org/gateway/AGENTS.md"
+GUIDE = "src/dev_org/adapters/gateway/AGENTS.md"
 BODY = (
     "## Why\n\nDecouple.\n\n## Acceptance criteria\n\n"
     f"- [ ] 1. `{GUIDE}` swaps two lines for one.\n\n"
-    "## Expected files\n\n- src/dev_org/gateway/x.py\n\n## Depends on\n\n- nothing\n"
+    "## Expected files\n\n- src/dev_org/adapters/gateway/x.py\n\n## Depends on\n\n- nothing\n"
 )
 Events = list[tuple[str, dict[str, object]]]
 

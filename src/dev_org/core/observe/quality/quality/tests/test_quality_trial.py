@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.cli_errors import CliError
-from dev_org.commands import quality as quality_command
-from dev_org.core.quality import trial
+from dev_org.core.observe.quality.quality import trial
+from dev_org.entries.commands import quality as quality_command
+from dev_org.service.loop.cli_errors import CliError
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -15,17 +15,18 @@ from typing import TYPE_CHECKING
 
 from tests.test_architecture_service_adapters import SRC, adapter_imports
 
-from dev_org import delivery_wiring, look_wiring
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.delivery_identity import delivery_identity
-from dev_org.core.quality import measure as quality_measure
-from dev_org.core.workspace import worktrees
-from dev_org.gateway.board_dir import BoardDirAdapter, BoardDirError
-from dev_org.gateway.clock import CLOCK_ENV, Clock
-from dev_org.gateway.engine_script import ScriptedEngine, ScriptError
-from dev_org.gateway.github_dir import GitHubDirAdapter, GitHubDirError
-from dev_org.gateway.tests.test_seams import cet, issue_records, seam
-from dev_org.loop_control import start as loop_start
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.gateway.board_dir import BoardDirAdapter, BoardDirError
+from dev_org.adapters.gateway.clock import CLOCK_ENV, Clock
+from dev_org.adapters.gateway.engine_script import ScriptedEngine, ScriptError
+from dev_org.adapters.gateway.github_dir import GitHubDirAdapter, GitHubDirError
+from dev_org.adapters.gateway.tests.test_seams import cet, issue_records, seam
+from dev_org.core.delivery.workspace.workspace import worktrees
+from dev_org.core.observe.quality.quality import measure as quality_measure
+from dev_org.model.results.delivery_identity import delivery_identity
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.loop.loop_control import start as loop_start
 
 if TYPE_CHECKING:
     import types
@@ -34,7 +35,11 @@ if TYPE_CHECKING:
 
 __all__ = ["seam"]
 
-FOLDER_ADAPTERS = ("dev_org.gateway.board_dir", "dev_org.gateway.engine_script", "dev_org.gateway.github_dir")
+FOLDER_ADAPTERS = (
+    "dev_org.adapters.gateway.board_dir",
+    "dev_org.adapters.gateway.engine_script",
+    "dev_org.adapters.gateway.github_dir",
+)
 
 
 def test_the_service_imports_no_folder_adapter() -> None:
@@ -51,14 +56,16 @@ def test_the_look_imports_the_identity_from_the_core_not_the_runner() -> None:
         for node in ast.walk(ast.parse(source))
         if isinstance(node, ast.ImportFrom) and node.module
     }
-    assert "dev_org.core.delivery" not in imported
-    assert "dev_org.core.delivery_identity" in imported
+    assert "dev_org.core.delivery.steps.delivery" not in imported
+    assert "dev_org.model.results.delivery_identity" in imported
 
 
 def test_the_look_has_no_stability_break_to_the_runner() -> None:
     """AC2: ``dev-org quality`` no longer lists a look-to-runner SDP break."""
     doc = quality_measure.measure(SRC / "dev_org", adapter=PythonAdapter())
-    breaks = [e for e in doc["sdp"] if e["from"] == "look_wiring" and e["to"] == "core.delivery"]
+    breaks = [
+        e for e in doc["sdp"] if e["from"] == "look_wiring" and e["to"] == "core.delivery.steps.delivery"
+    ]
     assert breaks == []
 
 

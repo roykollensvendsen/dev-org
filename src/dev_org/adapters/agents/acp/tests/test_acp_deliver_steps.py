@@ -19,14 +19,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org.agents.acp import adapter as adapter_module
-from dev_org.agents.acp import process, subjects
-from dev_org.agents.acp.adapter import AcpAdapter
-from dev_org.agents.protocol import EngineError, SessionUsage
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.report_shape import REPORT_REMINDER
-from dev_org.agents.retry_count import RetryCount
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.acp import adapter as adapter_module
+from dev_org.adapters.agents.acp import process, subjects
+from dev_org.adapters.agents.acp.adapter import AcpAdapter
+from dev_org.adapters.agents.protocol import EngineError, SessionUsage
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.agents.report_shape import REPORT_REMINDER
+from dev_org.adapters.agents.retry_count import RetryCount
+from dev_org.foundation.state.models import Attempt, Task
 
 
 class _Delivery:
@@ -50,7 +50,9 @@ class _Delivery:
         monkeypatch.setattr(self.adapter, "_session_usage", SessionUsage())
         monkeypatch.setattr(self.adapter, "_connection", self._connection)
         monkeypatch.setattr(self.adapter, "_wait_and_commit", self._wait)
-        monkeypatch.setattr("dev_org.agents.acp.adapter.time", SimpleNamespace(monotonic=self._clock))
+        monkeypatch.setattr(
+            "dev_org.adapters.agents.acp.adapter.time", SimpleNamespace(monotonic=self._clock)
+        )
         monkeypatch.setattr(subjects, "normalize_engine_subjects", self._normalize)
         self._remove_scratch = process.remove_scratch
         monkeypatch.setattr(process, "remove_scratch", self._remove)

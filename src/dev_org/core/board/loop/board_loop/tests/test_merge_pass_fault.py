@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING
 
 from tests import test_look_fault_keeps_loop as look_fault
 
-from dev_org.core import stale_review
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.loop_wiring import merge_pass, stall_facts
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate import stale_review
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring import merge_pass, stall_facts
 
 if TYPE_CHECKING:
     from collections.abc import Callable

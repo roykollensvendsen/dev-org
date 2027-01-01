@@ -1,13 +1,13 @@
 # The journal's records and their storage
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
 
 ## What it is for
 
 The journal is the only record of what dev-org did. This folder defines what
 one record looks like, checks each record and stores it. Many other parts
 import it, so a careless change to a record reaches far. The rules, named
-LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
+LOG-R and a number, are on [the log page](../../../../../../spec/surfaces/log.md).
 
 ## What is here
 
@@ -30,13 +30,13 @@ LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
    words, basis, payload fields and text. If the event stands in the "Not built
    yet" table, move that row. The page is protected: its change waits for Roy.
 2. Run `uv run python scripts/generate_log_catalogue.py`. It rewrites
-   `core/log_catalogue.py`, which nobody edits by hand.
+   `core/observe/log/log_catalogue.py`, which nobody edits by hand.
 3. Put each new payload field in its group in `payload_fields.py`. A name that
    ends in `_s` or `_at` needs no entry. Any other unlisted field is not checked.
 4. If only the engine knows a field's value, name it in `CLAIMED_FIELDS`.
 5. Build the record with `make_record`. A loop record belongs in `loop_log.py`,
-   a delivery's in `RECORD_BUILDERS` in `sinks/record_builders.py`.
-6. Run `uv run pytest src/dev_org/core/log/tests/test_log.py`: it compares the page and the catalogue.
+   a delivery's in `RECORD_BUILDERS` in `service/journal/sinks/record_builders.py`.
+6. Run `uv run pytest src/dev_org/core/observe/log/log/tests/test_log.py`: it compares the page and the catalogue.
 
 ## What must stay readable
 
@@ -52,9 +52,9 @@ LOG-R and a number, are on [the log page](../../../../spec/surfaces/log.md).
 ## What it may use
 
 Only what `uses` in `module.toml` lists: the event catalogue, the secret
-masks in `redaction.py` and the folder names in `state/forms.py`. Never an engine or a board. Tests check it.
+masks in `redaction.py` and the folder names in `foundation/state/forms.py`. Never an engine or a board. Tests check it.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-doc-maintenance](../../../../skills/dev-org-doc-maintenance/SKILL.md)
+- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-doc-maintenance](../../../../../../skills/dev-org-doc-maintenance/SKILL.md)

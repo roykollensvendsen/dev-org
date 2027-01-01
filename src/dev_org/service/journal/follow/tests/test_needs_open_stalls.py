@@ -10,10 +10,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import stall_memory
-from dev_org.core.stall import watch as stall_watch
-from dev_org.follow import needs
-from dev_org.tui import command
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.entries.tui import command
+from dev_org.service.journal.follow import needs
 
 if TYPE_CHECKING:
     from pathlib import Path

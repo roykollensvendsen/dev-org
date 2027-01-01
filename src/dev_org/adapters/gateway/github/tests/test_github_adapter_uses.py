@@ -10,12 +10,12 @@ from typing import TYPE_CHECKING
 
 from tests.test_architecture import DECLARED_USES, SRC, undeclared_imports
 
-from dev_org.commands import modules as module_map
+from dev_org.entries.commands import modules as module_map
 
 if TYPE_CHECKING:
     import pathlib
 
-GITHUB = SRC / "gateway" / "github"
+GITHUB = SRC / "adapters" / "gateway" / "github"
 
 
 def test_the_github_adapter_declares_its_uses_and_keeps_to_them() -> None:
@@ -28,8 +28,8 @@ def test_an_import_the_github_adapter_does_not_declare_is_refused(tmp_path: path
     sample = tmp_path / "github"
     sample.mkdir()
     (sample / DECLARED_USES).write_text((GITHUB / DECLARED_USES).read_text())
-    (sample / "fine.py").write_text("from dev_org.core.branches import GENERATED_FILES\n")
+    (sample / "fine.py").write_text("from dev_org.model.names.branches import GENERATED_FILES\n")
     (sample / "bad.py").write_text("from dev_org.core.merge import service\n")
     assert undeclared_imports(sample, []) == [
-        "dev_org.gateway.github (bad.py) imports dev_org.core.merge.service, which it does not declare",
+        "dev_org.adapters.gateway.github (bad.py) imports dev_org.core.merge.service, which it does not declare",
     ]

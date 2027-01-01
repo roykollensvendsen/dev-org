@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.model.board.board import BoardIssue
 
 
 def _slice(

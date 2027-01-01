@@ -13,10 +13,10 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.commands.follow import follow_document
-from dev_org.trace_records.trace_tail import TraceTail
-from dev_org.tui import command, model, real_world
-from dev_org.tui.top import DevOrgTop
+from dev_org.entries.commands.follow import follow_document
+from dev_org.entries.tui import command, model, real_world
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.foundation.state.trace_records.trace_tail import TraceTail
 
 if TYPE_CHECKING:
     import pathlib

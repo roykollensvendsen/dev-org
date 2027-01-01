@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dev_org.core.quality import groom as quality_groom
+from dev_org.core.observe.quality.quality import groom as quality_groom
 
 
 def _module(name: str, **over: Any) -> dict[str, Any]:
@@ -37,13 +37,13 @@ def test_the_bottleneck_is_the_worst_system_grade() -> None:
 
 def test_a_cleanup_issue_names_module_measure_values_and_skill() -> None:
     filed: list[tuple[str, str]] = []
-    doc = _doc(_complex("core.board", 3, "D"), _complex("core.quiet", 1, "B"))
+    doc = _doc(_complex("model.board.board", 3, "D"), _complex("core.quiet", 1, "B"))
     found = quality_groom.file_worst(doc, {}, {}, open_titles=[], file=lambda t, b: filed.append((t, b)))
     assert found is not None
-    assert found.module == "core.board"
+    assert found.module == "model.board.board"
     ((title, body),) = filed
-    assert title == "Clean up complexity in core.board"
-    assert "functions over the complexity limit in core.board drop from 3 to 2" in body
+    assert title == "Clean up complexity in model.board.board"
+    assert "functions over the complexity limit in model.board.board drop from 3 to 2" in body
     assert "skills/dev-org-reduce-complexity" in body
     for section in ("## Why", "## Acceptance criteria", "## Expected files", "## Depends on"):
         assert section in body
@@ -51,12 +51,12 @@ def test_a_cleanup_issue_names_module_measure_values_and_skill() -> None:
 
 def test_an_open_cleanup_issue_is_not_filed_twice() -> None:
     filed: list[str] = []
-    doc = _doc(_complex("core.board", 3, "D"), _complex("core.quiet", 2, "C"))
+    doc = _doc(_complex("model.board.board", 3, "D"), _complex("core.quiet", 2, "C"))
     quality_groom.file_worst(
         doc,
         {},
         {},
-        open_titles=["Clean up complexity in core.board"],
+        open_titles=["Clean up complexity in model.board.board"],
         file=lambda t, _b: filed.append(t),
     )
     assert filed == ["Clean up complexity in core.quiet"]
@@ -106,17 +106,17 @@ def _file_all(doc: dict[str, Any], changes: dict[str, int]) -> list[tuple[str, s
 def test_coupling_files_painful_and_unstable_modules_by_users_times_changes() -> None:
     doc = _doc(
         _reach("core.quiet", 90, in_pain=True, distance=1.0),
-        _reach("core.labels", 26, in_pain=True, distance=1.0),
+        _reach("model.names.labels", 26, in_pain=True, distance=1.0),
         _reach("core.fine", 50),
         _reach("state", 65, in_pain=True, distance=0.71),
         _reach("service", 48, sdp_breaks=10),
         system=COUPLED,
     )
-    changes = {"core.labels": 2, "core.fine": 40, "state": 33, "service": 62}
+    changes = {"model.names.labels": 2, "core.fine": 40, "state": 33, "service": 62}
     assert [title for title, _body in _file_all(doc, changes)] == [
         "Clean up coupling in service",
         "Clean up coupling in state",
-        "Clean up coupling in core.labels",
+        "Clean up coupling in model.names.labels",
     ]
 
 
@@ -129,19 +129,19 @@ def test_a_cycle_is_filed_before_a_much_used_module() -> None:
 
 def test_a_coupling_issue_names_users_changes_distance_and_the_skill() -> None:
     doc = _doc(
-        _reach("core.board", 24, in_pain=True, distance=0.83, sdp_breaks=3),
+        _reach("model.board.board", 24, in_pain=True, distance=0.83, sdp_breaks=3),
         _reach("service", 48, distance=0.15, sdp_breaks=10),
         system=COUPLED,
     )
-    (_, service), (_, board) = _file_all(doc, {"core.board": 17, "service": 62})
+    (_, service), (_, board) = _file_all(doc, {"model.board.board": 17, "service": 62})
     assert (
-        "Coupling is the system's bottleneck grade, and core.board is in the zone of pain: "
+        "Coupling is the system's bottleneck grade, and model.board.board is in the zone of pain: "
         "many modules use it, and it has little abstract code to shield them. "
-        "Modules that use core.board: 24. Changes to it on main in 30 days: 17. "
+        "Modules that use model.board.board: 24. Changes to it on main in 30 days: 17. "
         "Its distance D from the ideal balance of stable and abstract: 0.83. "
         "Use the skill skills/dev-org-narrow-contract."
     ) in board
-    assert "- [ ] 1. The distance D in core.board drops from 0.83 to 0.7." in board
+    assert "- [ ] 1. The distance D in model.board.board drops from 0.83 to 0.7." in board
     assert "service breaks the stability rule: it imports a module that is less stable" in service
     assert "Modules that use service: 48. Changes to it on main in 30 days: 62." in service
     assert "stable and abstract: 0.15." in service

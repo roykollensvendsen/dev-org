@@ -6,10 +6,9 @@ import operator
 import tempfile
 from typing import Any, cast
 
-from dev_org import cli_view
-from dev_org.commands import file_slots
-from dev_org.tui import app, command, model
-from dev_org.tui import health as health_view
+from dev_org.entries.cli import cli_view, file_slots
+from dev_org.entries.tui import app, command, model
+from dev_org.entries.tui import health as health_view
 
 
 def test_the_health_screen_warns_when_tmp_slots_pass_eighty_percent() -> None:

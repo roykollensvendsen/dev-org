@@ -40,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import quality_measure as qm  # noqa: E402
 
 #: The files that join the parts together, where taking the whole store is meant.
-ENTRIES = {"service.py", "rest/service.py", "mcp/service.py"}
+ENTRIES = {"service.py", "entries/api/rest/service.py", "entries/api/mcp/service.py"}
 WIDE_STORE = re.compile(r"from dev_org\.state(\.store)? import[^#\n]*\bStore\b|import Store\b|: Store\b|\[Store\]")
 
 

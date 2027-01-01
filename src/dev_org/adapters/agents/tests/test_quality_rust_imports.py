@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import dev_org.agents.quality_rust as adapter_module
-from dev_org.agents.quality_rust import RustAdapter, functions, imports
-from dev_org.agents.quality_rust.imports import module_path, rust_imports
+import dev_org.adapters.agents.quality_rust as adapter_module
+from dev_org.adapters.agents.quality_rust import RustAdapter, functions, imports
+from dev_org.adapters.agents.quality_rust.imports import module_path, rust_imports
 
 if TYPE_CHECKING:
     from pathlib import Path

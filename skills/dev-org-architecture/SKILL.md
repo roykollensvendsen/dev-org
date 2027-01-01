@@ -14,7 +14,7 @@ guards them. This skill is the procedure for work that touches a boundary.
 ## The layer map
 
 Six levels, each a role, from the lowest (0) to the highest (5). An import may
-point sideways or down. `src/dev_org/core/quality/profile.py` places each module.
+point sideways or down. `src/dev_org/core/observe/quality/quality/profile.py` places each module.
 
 - 0 `state`: domain models, events, the store; and `support`, small helpers.
 - 1 `policy`: the policy engine; and `core-common`, rules the adapters share.

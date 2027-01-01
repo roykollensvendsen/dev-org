@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.split import SPLIT_MARKER, SplitPart, SplitProposal, flag_split_needs
-from dev_org.core.split.carry_out import choose_split_offer
+from dev_org.core.plan.slices.split import SPLIT_MARKER, SplitPart, SplitProposal, flag_split_needs
+from dev_org.core.plan.slices.split.carry_out import choose_split_offer
+from dev_org.model.board.board import BoardIssue
 
 _LONG = "The orders page needs an export that also totals by customer and day"
 _SHORT = "The orders page has an export"

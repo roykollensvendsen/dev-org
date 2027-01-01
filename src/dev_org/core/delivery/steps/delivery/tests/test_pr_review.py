@@ -18,10 +18,10 @@ from typing import TYPE_CHECKING, Self
 import pytest
 from claude_agent_sdk import ResultMessage
 
-from dev_org.agents import claude_code
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.core.delivery import pr_review
-from dev_org.core.delivery.pr_review import (
+from dev_org.adapters.agents import claude_code
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.core.delivery.steps.delivery import pr_review
+from dev_org.core.delivery.steps.delivery.pr_review import (
     DIFF_LIMIT,
     REVIEW_MISSING_LABEL,
     ReviewAnswerError,
@@ -34,12 +34,12 @@ from dev_org.core.delivery.pr_review import (
     review_delivery,
     review_prompt,
 )
-from dev_org.state.models import Attempt, Checkpoint
+from dev_org.foundation.state.models import Attempt, Checkpoint
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Coroutine
 
-    from dev_org.core.delivery.pr_review import ReviewEngine, ReviewOutcome
+    from dev_org.core.delivery.steps.delivery.pr_review import ReviewEngine, ReviewOutcome
 
 WHERE = {"task_id": "t-1", "attempt_id": "a-1", "external_id": "GH-7"}
 BODY = "## Intent\nOld intent.\n\n## What changed\nOld change.\n"

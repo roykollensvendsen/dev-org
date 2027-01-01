@@ -8,8 +8,8 @@ import subprocess
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import attempt_claim
-from dev_org.follow import module_work
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.service.journal.follow import module_work
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,7 +28,7 @@ def _pr(number: int, issue: int, merged_at: str | None = None) -> dict[str, Any]
     return {"number": number, "mergedAt": merged_at, "closingIssuesReferences": [{"number": issue}]}
 
 
-TUI = "src/dev_org/tui/app.py"
+TUI = "src/dev_org/entries/tui/app.py"
 
 
 def test_a_modules_work_stands_working_then_pr_then_ready_then_merged() -> None:
@@ -46,7 +46,7 @@ def test_a_modules_work_stands_working_then_pr_then_ready_then_merged() -> None:
         claimed={2},
     )
     # Issue 2 is claimed and has a pull request: the stronger state counts. Issue 21 was closed unmerged.
-    assert [(w["issue"], w["state"], w["pr"]) for w in work["tui"]] == [
+    assert [(w["issue"], w["state"], w["pr"]) for w in work["entries.tui"]] == [
         (2, "working", 33),
         (3, "pr", 30),
         (9, "ready", None),
@@ -56,11 +56,15 @@ def test_a_modules_work_stands_working_then_pr_then_ready_then_merged() -> None:
 
 
 def test_only_source_files_in_a_module_make_an_issue_its_work() -> None:
-    files = ("src/dev_org/core/merge/model.py", "src/dev_org/core/merge/run.py", "src/dev_org/cli.py")
-    others = ("tests/test_cli.py", "src/dev_org/tui/SPEC.md", "nothing")
+    files = (
+        "src/dev_org/core/merge/steps/merge/model.py",
+        "src/dev_org/core/merge/steps/merge/run.py",
+        "src/dev_org/cli.py",
+    )
+    others = ("tests/test_cli.py", "src/dev_org/entries/tui/SPEC.md", "nothing")
     work = module_work.by_module([_issue(1, *files, *others)], [], [], [], ())
-    assert sorted(work) == ["cli", "core.merge"]
-    assert [w["issue"] for w in work["core.merge"]] == [1]
+    assert sorted(work) == ["cli", "core.merge.steps.merge"]
+    assert [w["issue"] for w in work["core.merge.steps.merge"]] == [1]
 
 
 def _board(answers: dict[tuple[str, str], list[dict[str, Any]]], code: int = 0) -> Any:
@@ -85,7 +89,11 @@ def test_the_board_the_claims_and_the_date_give_the_state(
     }
     work = module_work.read("o/r", _board(board), NOW)
     assert work is not None
-    assert [(w["issue"], w["state"]) for w in work["tui"]] == [(1, "working"), (2, "ready"), (3, "merged")]
+    assert [(w["issue"], w["state"]) for w in work["entries.tui"]] == [
+        (1, "working"),
+        (2, "ready"),
+        (3, "merged"),
+    ]
 
 
 def test_an_unanswered_board_is_unknown_and_not_no_work(monkeypatch: pytest.MonkeyPatch) -> None:

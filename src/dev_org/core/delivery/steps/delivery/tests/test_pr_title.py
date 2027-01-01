@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.pr_body import PrBodyMixin
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin
 
 if TYPE_CHECKING:
     import pathlib

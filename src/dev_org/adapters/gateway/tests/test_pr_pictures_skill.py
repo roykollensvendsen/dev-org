@@ -9,10 +9,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from dev_org.gateway.pr_shots import compose
-from dev_org.gateway.pr_shots.text import BRANCH
+from dev_org.adapters.gateway.pr_shots import compose
+from dev_org.adapters.gateway.pr_shots.text import BRANCH
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 SKILL = ROOT / "skills" / "dev-org-pr-pictures" / "SKILL.md"
 
 
@@ -42,7 +42,7 @@ def test_the_skill_names_no_machine_person_or_employer() -> None:
 def test_the_skill_points_to_the_composing_code_instead_of_a_copy() -> None:
     text = _text()
     named = re.findall(r"`(src/[\w./-]+\.py)`", text)
-    assert "src/dev_org/gateway/pr_shots/compose.py" in named
+    assert "src/dev_org/adapters/gateway/pr_shots/compose.py" in named
     assert all((ROOT / n).is_file() for n in named), named
     assert f"`{BRANCH}`" in text
     assert "compose.compose(before, after)" in text

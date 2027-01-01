@@ -12,12 +12,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli
-from dev_org.cli_shell import wrong_state
-from dev_org.commands import deliver_guard
-from dev_org.core.views import log_view
-from dev_org.sinks import records
-from dev_org.sinks.records import log_store
+from dev_org import cli
+from dev_org.core.observe.views.views import log_view
+from dev_org.entries.cli.cli_shell import wrong_state
+from dev_org.entries.commands.deliver import deliver_guard
+from dev_org.service.hosts import board_wiring
+from dev_org.service.journal.sinks import records
+from dev_org.service.journal.sinks.records import log_store
 
 if TYPE_CHECKING:
     from pathlib import Path

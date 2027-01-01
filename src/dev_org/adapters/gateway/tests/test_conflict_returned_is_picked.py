@@ -7,10 +7,10 @@ issue #5307 for having an open pull request, until a person rebased it by hand.
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.review_retry import CONFLICT_EVENT, RETURNED_EVENT, ReviewRetry, noting_returns
-from dev_org.gateway.github_sent_back import conflict_note, sent_back_source
+from dev_org.adapters.gateway.github_sent_back import conflict_note, sent_back_source
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate.review_retry import CONFLICT_EVENT, RETURNED_EVENT, ReviewRetry, noting_returns
+from dev_org.model.board.board import BoardIssue
 
 HEAD = "d84125d"
 BODY = (

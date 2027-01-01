@@ -13,13 +13,13 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from dev_org.core.backlog_groom import groom_needs
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.hold_failing_split import FAILURES_IN_A_ROW, HOLD_LABEL, RULE
-from dev_org.core.flow.lift_held_split import RULE as LIFTED
-from dev_org.core.idle_watch.idle_relief import check_relieved
-from dev_org.loop_wiring.flow_watch import split_lift_watch
-from dev_org.loop_wiring.groom_split import split_hold_watch
+from dev_org.core.observe.flow.flow.hold_failing_split import FAILURES_IN_A_ROW, HOLD_LABEL, RULE
+from dev_org.core.observe.flow.flow.lift_held_split import RULE as LIFTED
+from dev_org.core.observe.watch.idle_watch.idle_relief import check_relieved
+from dev_org.model.backlog.backlog_groom import groom_needs
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.flow_watch import split_lift_watch
+from dev_org.service.loop.loop_wiring.groom_split import split_hold_watch
 
 TRACE = Path(__file__).parent / "data" / "split_failures" / "3534_863_fails_21dec.jsonl"
 BODY = (

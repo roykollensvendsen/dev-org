@@ -13,12 +13,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli
-from dev_org.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
-from dev_org.backlog.fill import StoredIssue, fill
-from dev_org.commands import backlog, durable_store
-from dev_org.core.board import BoardIssue
-from dev_org.state import InMemoryStore
+from dev_org import cli
+from dev_org.entries.cli import backlog, durable_store
+from dev_org.foundation.archive.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
+from dev_org.foundation.archive.backlog.fill import StoredIssue, fill
+from dev_org.foundation.state import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path

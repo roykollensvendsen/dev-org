@@ -6,11 +6,11 @@ and does not inherit from the GitHub code.
 
 from __future__ import annotations
 
-from dev_org.commands.already_on_main import already_on_main
-from dev_org.commands.groom_apply import standing_applier
-from dev_org.core.already_on_main import MergedWork
-from dev_org.core.backlog_groom import GROOM_MARKER, GroomNeed
-from dev_org.core.board import BoardIssue
+from dev_org.core.board.loop.already_on_main import MergedWork
+from dev_org.entries.commands.work.already_on_main import already_on_main
+from dev_org.entries.commands.work.groom_apply import standing_applier
+from dev_org.model.backlog.backlog_groom import GROOM_MARKER, GroomNeed
+from dev_org.model.board.board import BoardIssue
 
 BODY = (
     "## Why\n\nBecause.\n\n## Acceptance criteria\n\n- [ ] 1. It works.\n\n"

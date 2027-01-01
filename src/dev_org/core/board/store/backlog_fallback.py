@@ -13,12 +13,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.labels import ACCEPTED_LABEL
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import ACCEPTED_LABEL
 
 if TYPE_CHECKING:
-    from dev_org.core.backlog_graph.graph import BacklogGraph
-    from dev_org.state.models import BacklogTask
+    from dev_org.core.board.issues.backlog_graph.graph import BacklogGraph
+    from dev_org.foundation.state.models import BacklogTask
 
 #: How old the newest stored copy may be before the look refuses it.
 MAX_STORED_AGE_S = 6 * 60 * 60

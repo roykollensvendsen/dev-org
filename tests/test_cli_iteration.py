@@ -14,15 +14,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, settings
-from dev_org.commands import iteration as iteration_module
-from dev_org.commands import iteration_wiring
-from dev_org.completion import bash_script, zsh_script
-from dev_org.core import report_door
-from dev_org.core.adapter_contracts import board as board_contract
-from dev_org.core.log import LogRecord
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org import cli
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.report import report_door
+from dev_org.entries.cli import iteration as iteration_module
+from dev_org.entries.cli.completion import bash_script, zsh_script
+from dev_org.entries.commands.iteration import iteration_wiring
+from dev_org.model.contracts.adapter_contracts import board as board_contract
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -196,7 +197,7 @@ def test_the_command_reads_its_iteration_from_the_local_board_instead_of_github(
 def test_the_command_imports_no_github_adapter_only_the_board_contract() -> None:
     tree = ast.parse(inspect.getsource(iteration_module))
     imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert "dev_org.gateway.github" not in imported
+    assert "dev_org.adapters.gateway.github" not in imported
     # The board contract comes in through the report door (issue #3938).
-    assert "dev_org.core.report_door" in imported
+    assert "dev_org.core.observe.report.report_door" in imported
     assert report_door.MilestoneBoard is board_contract.MilestoneBoard

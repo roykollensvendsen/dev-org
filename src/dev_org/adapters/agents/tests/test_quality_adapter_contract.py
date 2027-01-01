@@ -1,9 +1,9 @@
 """The quality adapters read the language contract from the core (issue #3490, epic #3322).
 
-The language contract lives in ``dev_org.core.adapter_contracts.language``
+The language contract lives in ``dev_org.model.contracts.adapter_contracts.language``
 (ADR-DEV-043). The Python and Rust quality adapters, and the quality command
 that picks between them, import it from there rather than through the old
-address ``dev_org.agents.protocol``. The move changes no grade.
+address ``dev_org.adapters.agents.protocol``. The move changes no grade.
 """
 
 from __future__ import annotations
@@ -17,19 +17,19 @@ from typing import Any
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.quality_rust import RustAdapter
-from dev_org.commands import quality as quality_cmd
-from dev_org.core.adapter_contracts import language
-from dev_org.core.quality import deliveries as quality_deliveries
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.agents.quality_rust import RustAdapter
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.entries.commands import quality as quality_cmd
+from dev_org.model.contracts.adapter_contracts import language
 
-SRC = Path(__file__).resolve().parents[4] / "src" / "dev_org"
+SRC = Path(__file__).resolve().parents[5] / "src" / "dev_org"
 READERS = (
-    "agents/quality_python/__init__.py",
-    "agents/quality_python/jobs.py",
-    "agents/quality_rust/__init__.py",
-    "agents/quality_rust/functions.py",
-    "commands/quality.py",
+    "adapters/agents/quality_python/__init__.py",
+    "adapters/agents/quality_python/jobs.py",
+    "adapters/agents/quality_rust/__init__.py",
+    "adapters/agents/quality_rust/functions.py",
+    "entries/commands/quality/__init__.py",
 )
 NAMES = ("ClassFacts", "FileFacts", "FunctionFacts", "LanguageAdapter", "Unit")
 CRATE = {
@@ -73,15 +73,15 @@ def _document(
 def test_the_quality_adapters_read_the_language_contract_from_the_core(rel: str) -> None:
     """Issue #3490 AC1: each reader names the core address and never the old one."""
     modules = _imported_from(rel)
-    assert "dev_org.agents.protocol" not in modules
-    assert "dev_org.core.adapter_contracts.language" in modules
+    assert "dev_org.adapters.agents.protocol" not in modules
+    assert "dev_org.model.contracts.adapter_contracts.language" in modules
 
 
 def test_the_quality_document_is_unchanged_by_the_contract_move(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Issue #3490 AC2: the old address names the same types, so the measured document cannot differ."""
-    old_address = importlib.import_module("dev_org.agents.protocol")
+    old_address = importlib.import_module("dev_org.adapters.agents.protocol")
     for name in NAMES:
         assert getattr(old_address, name) is getattr(language, name)
     package = _tree(tmp_path / "package", PACKAGE)

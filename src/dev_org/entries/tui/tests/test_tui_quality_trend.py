@@ -11,19 +11,19 @@ import pytest
 from rich.console import Console
 from textual.widgets import DataTable, Static
 
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import measure as quality_measure
-from dev_org.follow import module_work
-from dev_org.tui.quality import coupling_trend
-from dev_org.tui.quality import coverage as quality_coverage
-from dev_org.tui.quality import trend as quality_trend
-from dev_org.tui.quality.screen import Explain, QualityTab
-from dev_org.tui.tests.key_rounds import best_of_rounds
-from dev_org.tui.tests.test_top_matches_demo import _text
-from dev_org.tui.tests.test_tui_quality_jobs import _open, to_view
-from dev_org.tui.tests.test_tui_quality_modules import DOC, LIMIT
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.core.observe.quality.quality import measure as quality_measure
+from dev_org.entries.tui.quality import coupling_trend
+from dev_org.entries.tui.quality import coverage as quality_coverage
+from dev_org.entries.tui.quality import trend as quality_trend
+from dev_org.entries.tui.quality.screen import Explain, QualityTab
+from dev_org.entries.tui.tests.key_rounds import best_of_rounds
+from dev_org.entries.tui.tests.test_top_matches_demo import _text
+from dev_org.entries.tui.tests.test_tui_quality_jobs import _open, to_view
+from dev_org.entries.tui.tests.test_tui_quality_modules import DOC, LIMIT
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
+from dev_org.service.journal.follow import module_work
 
 if TYPE_CHECKING:
     from pathlib import Path

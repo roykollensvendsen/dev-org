@@ -6,7 +6,7 @@ refuses an import into a higher layer folder,
 `tests/test_architecture.py::test_every_sideways_import_between_domain_folders_is_declared`
 refuses a sideways import the importing folder's `module.toml` does not
 declare, and
-`src/dev_org/core/quality/tests/test_folder_size.py::test_no_folder_grows_past_thirty_entries_or_its_allowed_count`
+`src/dev_org/core/observe/quality/quality/tests/test_folder_size.py::test_no_folder_grows_past_thirty_entries_or_its_allowed_count`
 warns above 20 entries and fails above 30 (issue #6342). The rules read the
 layer from the path, so they hold from the first moved file.
 

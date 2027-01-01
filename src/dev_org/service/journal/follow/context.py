@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 #: The events that end a delivery's run, and so free its lane.
 ENDS = ("loop.delivered", "loop.failed")

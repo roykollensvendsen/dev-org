@@ -11,12 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_states import BoardWriteError
+from dev_org.model.board.board_states import BoardWriteError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.already_on_main import AlreadyOnMain, BoardActions
+    from dev_org.core.board.loop.already_on_main import AlreadyOnMain, BoardActions
 
 #: The errors a failed label write is told by: GitHub's answer, the network, or the board contract.
 WRITE_ERRORS = (BoardWriteError, OSError, RuntimeError)

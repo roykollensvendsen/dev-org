@@ -9,10 +9,16 @@ and the protected path check. It adds no behaviour of its own.
 
 from __future__ import annotations
 
-from dev_org.core.merge import MergeDecision, MergeFront, MergeState, MergeStateStore, review_summary
-from dev_org.core.merge_pass import hold_for_likeness, waiting_text
-from dev_org.core.pr_risk import PrFileTexts, risk_facts
-from dev_org.core.protected_paths import any_protected
+from dev_org.core.generation.switch.protected_paths import any_protected
+from dev_org.core.merge.gate.merge_pass import hold_for_likeness, waiting_text
+from dev_org.core.merge.gate.pr_risk import PrFileTexts, risk_facts
+from dev_org.core.merge.steps.merge import (
+    MergeDecision,
+    MergeFront,
+    MergeState,
+    MergeStateStore,
+    review_summary,
+)
 
 __all__ = [
     "MergeDecision",

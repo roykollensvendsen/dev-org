@@ -5,14 +5,14 @@
 # module's own parts are always allowed.
 
 [module]
-name = "dev_org.mcp"
+name = "dev_org.entries.api.mcp"
 uses = [
-    "dev_org.access_levels",
-    "dev_org.core.session_registry",
-    "dev_org.entry_service",
-    "dev_org.identity",
-    "dev_org.policy.engine",
-    "dev_org.policy.owner_only",
+    "dev_org.foundation.support.access_levels",
+    "dev_org.core.run.sessions.session_registry",
+    "dev_org.service.loop.entry_service",
+    "dev_org.foundation.support.identity",
+    "dev_org.foundation.policy.engine",
+    "dev_org.foundation.policy.owner_only",
 ]
 
 # Who looks after the entry for AI tools: read by dev-org who and the delivery brief.

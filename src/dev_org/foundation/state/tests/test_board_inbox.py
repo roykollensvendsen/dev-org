@@ -15,11 +15,11 @@ from typing import TYPE_CHECKING
 from tests.test_board_loop import issue as slice_issue
 
 from dev_org import cli
-from dev_org.core.board import BoardIssue, pick, slice_reasons
-from dev_org.core.board_holds import INBOX_REASON, waits_in_inbox
-from dev_org.gateway.board_read import reads
-from dev_org.state import forms
-from dev_org.state.outside_inbox import InboxFile
+from dev_org.adapters.gateway.board_read import reads
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.outside_inbox import InboxFile
+from dev_org.model.board.board import BoardIssue, pick, slice_reasons
+from dev_org.model.board.board_holds import INBOX_REASON, waits_in_inbox
 
 if TYPE_CHECKING:
     import pytest

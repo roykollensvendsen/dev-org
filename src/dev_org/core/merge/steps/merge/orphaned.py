@@ -20,14 +20,14 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import green_draft
-from dev_org.core.branches import issue_number_from_branch
+from dev_org.core.merge.drafts import green_draft
+from dev_org.model.names.branches import issue_number_from_branch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
 
-    from dev_org.core.merge.model import PullRequest
+    from dev_org.core.merge.steps.merge.model import PullRequest
 
 #: How long a partial draft with no running delivery may sit without a commit.
 ORPHAN_BOUND = timedelta(minutes=30)

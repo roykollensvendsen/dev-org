@@ -30,12 +30,12 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from dev_org.core.lifecycle import IN_PROGRESS, READY
-from dev_org.state.models import CiWaitCondition, Event
+from dev_org.foundation.state.models import CiWaitCondition, Event
+from dev_org.model.board.lifecycle import IN_PROGRESS, READY
 
 if TYPE_CHECKING:
-    from dev_org.core.lifecycle import TaskLifecycle
-    from dev_org.state.models import Task
+    from dev_org.foundation.state.models import Task
+    from dev_org.model.board.lifecycle import TaskLifecycle
 
 #: Automatic retries a red result is allowed before the wait is stuck.
 MAX_AUTOMATIC_RETRY = 1

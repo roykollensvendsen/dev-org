@@ -12,12 +12,18 @@ import ast
 import pathlib
 
 import dev_org
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import comments, split
-from dev_org.core.comments import post_done
-from dev_org.core.comments.tests.test_issue_comments import DONE_BODY, FakeBoard, _done_verdicts, at
-from dev_org.core.quality import history as quality_history
-from dev_org.state import Store
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.merge.gate import comments
+from dev_org.core.merge.gate.comments import post_done
+from dev_org.core.merge.gate.comments.tests.test_issue_comments import (
+    DONE_BODY,
+    FakeBoard,
+    _done_verdicts,
+    at,
+)
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.core.plan.slices import split
+from dev_org.foundation.state import Store
 
 
 def _part_files() -> list[pathlib.Path]:
@@ -44,13 +50,13 @@ def test_the_quality_report_lists_no_comments_or_split_file_as_taking_the_whole_
     root = pathlib.Path(str(dev_org.__file__)).parent
     adapter = PythonAdapter()
     facts = [adapter.read(root, path) for path in _part_files()]
-    assert {str(fact.path).split("/")[1] for fact in facts} == {"comments", "split"}
+    assert {str(fact.path).rsplit("/", 2)[-2] for fact in facts} == {"comments", "split"}
     assert quality_history.whole_store(facts) == []
-    wide = tmp_path / "dev_org" / "core" / "split"
+    wide = tmp_path / "dev_org" / "core" / "plan" / "slices" / "split"
     wide.mkdir(parents=True)
-    (wide / "wide.py").write_text("from dev_org.state import Store\n", encoding="utf-8")
+    (wide / "wide.py").write_text("from dev_org.foundation.state import Store\n", encoding="utf-8")
     assert quality_history.whole_store([adapter.read(tmp_path / "dev_org", wide / "wide.py")]) == [
-        "core/split/wide.py"
+        "core/plan/slices/split/wide.py"
     ]
 
 

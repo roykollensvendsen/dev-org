@@ -1,7 +1,7 @@
 # ADR-DEV-045: The system's coupling grade comes from propagation cost
 
 How it is enforced:
-`src/dev_org/core/quality/tests/test_quality_propagation.py::test_the_record_amends_adr_dev_040_with_the_measure_and_its_cuts`,
+`src/dev_org/core/observe/quality/quality/tests/test_quality_propagation.py::test_the_record_amends_adr_dev_040_with_the_measure_and_its_cuts`,
 and the measure itself by the other tests in that file.
 
 ## Status

@@ -17,11 +17,10 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org.core import ready_pr_guard
-from dev_org.core.board import pick
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.tests.test_delivery import (
+from dev_org.adapters.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
     FakeBoard,
     FakeGateway,
     FakeGit,
@@ -29,17 +28,18 @@ from dev_org.core.delivery.tests.test_delivery import (
     _conflicted_branch_repo,
     _git_out,
 )
-from dev_org.core.merge.conflict_give_up import DELIVERY_LIMIT
-from dev_org.core.ready_pr_guard import ready_withheld
-from dev_org.core.review_retry import CONFLICT_EVENT, ReviewRetry, skipped_payload
-from dev_org.gateway.github_sent_back import CONFLICT_MARK, sent_back_source
+from dev_org.core.merge.drafts import ready_pr_guard
+from dev_org.core.merge.drafts.ready_pr_guard import ready_withheld
+from dev_org.core.merge.gate.review_retry import CONFLICT_EVENT, ReviewRetry, skipped_payload
+from dev_org.core.merge.steps.merge.conflict_give_up import DELIVERY_LIMIT
+from dev_org.model.board.board import pick
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pytest
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The head of PR #1633 (issue #1550) when the merge pass handed it back.
 _HEAD = "0f3c1d2e4b5a69788796a5b4c3d2e1f0a9b8c7d6"

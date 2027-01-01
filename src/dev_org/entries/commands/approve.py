@@ -6,7 +6,7 @@ proposal out exactly once through the core split service -- creating each
 new slice, rewriting the old issue, writing the ``answered`` comment, and
 taking ``needs:split`` off. Choosing the GitHub board adapter and its
 credentials is this caller's job; the core service knows only the
-:class:`~dev_org.core.split.SplitBoard` contract (ADR-DEV-012).
+:class:`~dev_org.core.plan.slices.split.SplitBoard` contract (ADR-DEV-012).
 ``--dry-run`` prints the parts that would be created and writes nothing.
 """
 
@@ -15,11 +15,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, hub_repo
-from dev_org.cli_shell import failed, issue_arg, refuse_inside_engine, unreachable, wrong_state
-from dev_org.commands import privilege
-from dev_org.core import board_front
-from dev_org.core.split import ApproveResult, SplitBoard, SplitError, carry_out_split
+from dev_org.core.board.issues import board_front
+from dev_org.core.plan.slices.split import ApproveResult, SplitBoard, SplitError, carry_out_split
+from dev_org.entries.cli import privilege
+from dev_org.entries.cli.cli_shell import failed, issue_arg, refuse_inside_engine, unreachable, wrong_state
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import argparse

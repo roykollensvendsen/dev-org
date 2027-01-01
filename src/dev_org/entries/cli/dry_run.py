@@ -16,12 +16,13 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import hub_facts, service
-from dev_org.attempts import run as attempt_run
-from dev_org.attempts import trajrl_checks
-from dev_org.cli_shell import CliError, Exit, result, unreachable
-from dev_org.core import hub_checks
-from dev_org.core.delivery_error import DeliveryError
+from dev_org.entries.cli.cli_shell import CliError, Exit, result, unreachable
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.model.machines import hub_checks
+from dev_org.service.delivery.attempts import run as attempt_run
+from dev_org.service.delivery.attempts import trajrl_checks
+from dev_org.service.hosts import hub_facts
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import argparse

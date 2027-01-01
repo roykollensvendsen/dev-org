@@ -11,10 +11,10 @@ from __future__ import annotations
 import statistics
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.measure import grade
+from dev_org.core.observe.quality.quality.measure import grade
 
 if TYPE_CHECKING:
-    from dev_org.core.quality.profile import Profile
+    from dev_org.core.observe.quality.quality.profile import Profile
 
 #: Why coverage stays empty when CI has kept no figures for the commit yet.
 NO_FIGURES = "CI has kept no coverage figures for this commit yet"

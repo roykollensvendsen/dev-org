@@ -19,18 +19,18 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
-from dev_org.backlog.fill import AUTHOR as FILLED_AUTHOR
-from dev_org.backlog.fill import TRACKER, priority_of
-from dev_org.core.backlog_graph.graph import HISTORY_STATUSES
-from dev_org.core.board_holds import DEVORG_LOGINS
-from dev_org.core.slice_parser import parse_issue
-from dev_org.state.models import BacklogTask, IssueComment, IssueHistory
+from dev_org.core.board.issues.backlog_graph.graph import HISTORY_STATUSES
+from dev_org.foundation.archive.backlog.fill import AUTHOR as FILLED_AUTHOR
+from dev_org.foundation.archive.backlog.fill import TRACKER, priority_of
+from dev_org.foundation.state.models import BacklogTask, IssueComment, IssueHistory
+from dev_org.model.board.board_holds import DEVORG_LOGINS
+from dev_org.model.slices.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from datetime import datetime
 
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 #: Who the store records as having saved a copied issue.
 IMPORTED_BY = "dev-org backlog import"

@@ -16,12 +16,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import settings
-from dev_org.core import merge_pass as core_merge_pass
-from dev_org.core import stale_review
-from dev_org.core.stall import watch as stall_watch
-from dev_org.gateway.service import GatewayService
-from dev_org.loop_wiring import merge_pass
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.gate import merge_pass as core_merge_pass
+from dev_org.core.merge.gate import stale_review
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.service import settings
+from dev_org.service.loop.loop_wiring import merge_pass
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -106,7 +106,7 @@ def replay(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Callable[[_GitHub
     monkeypatch.setattr(settings, "PEM_FILE", key)
     monkeypatch.setattr(settings, "read_key", lambda _name: "1")
     monkeypatch.setattr(stall_watch, "datetime", _Clock)
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "stalls.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "stalls.json")
     monkeypatch.setattr(core_merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     monkeypatch.setattr(stale_review, "_ASKED", set())
     stalled: list[tuple[object, object]] = []

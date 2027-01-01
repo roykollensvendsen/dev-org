@@ -5,8 +5,8 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core import machine_door
-from dev_org.core.machine_door import Answer, EngineFact
+from dev_org.core.run.machines import machine_door
+from dev_org.core.run.machines.machine_door import Answer, EngineFact
 
 DOOR = pathlib.Path(machine_door.__file__)
 
@@ -51,5 +51,10 @@ def test_the_door_imports_no_adapter() -> None:
     tree = ast.parse(DOOR.read_text())
     names = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
     names += [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
-    adapters = ("dev_org.agents", "dev_org.gateway", "dev_org.runtime", "dev_org.providers")
+    adapters = (
+        "dev_org.adapters.agents",
+        "dev_org.adapters.gateway",
+        "dev_org.adapters.machines.runtime",
+        "dev_org.adapters.machines.providers",
+    )
     assert not [name for name in names if name.startswith(adapters)]

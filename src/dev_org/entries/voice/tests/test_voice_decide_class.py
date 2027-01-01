@@ -18,12 +18,12 @@ from typing import Any
 import anyio
 import pytest
 
-from dev_org.voice.instruction import TOOL_DECLARATIONS, InputSpec, ToolDeclaration
-from dev_org.voice.look import LookService
-from dev_org.voice.plugin import VoicePlugin, build_server
-from dev_org.voice.steer import SteerService
+from dev_org.entries.voice.instruction import TOOL_DECLARATIONS, InputSpec, ToolDeclaration
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.plugin import VoicePlugin, build_server
+from dev_org.entries.voice.steer import SteerService
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 
 #: The closing sentence a bridge adds to a steer tool's description (VOICE-R16).

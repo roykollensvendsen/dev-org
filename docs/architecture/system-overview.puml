@@ -9,14 +9,14 @@ component "Night watch\nscripts/night-watch.sh" as NightWatch
 component "Terminal view · voice · MCP\ntui · voice · mcp" as Views
 
 component "dev-org work --loop" as Loop {
-  component "Board loop\ncore/board_loop" as BoardLoop
+  component "Board loop\ncore/board/loop/board_loop" as BoardLoop
   component "Lanes\none delivery each" as Lanes
-  component "Delivery runner\ncore/delivery" as Runner
-  component "Delivery checks\ncore/delivery/checks" as Checks
-  component "Backlog groomer\ncore/backlog_groom" as Groomer
-  component "Flow watch\ncore/flow" as FlowWatch
-  component "Merge pass\ncore/merge" as MergePass
-  component "CI hand-back\ncore/ci_handback" as Handback
+  component "Delivery runner\ncore/delivery/steps/delivery" as Runner
+  component "Delivery checks\ncore/delivery/steps/delivery/checks" as Checks
+  component "Backlog groomer\nmodel/backlog/backlog_groom" as Groomer
+  component "Flow watch\ncore/observe/flow/flow" as FlowWatch
+  component "Merge pass\ncore/merge/steps/merge" as MergePass
+  component "CI hand-back\ncore/merge/ci/ci_handback" as Handback
 
   BoardLoop --> Lanes : picks an issue
   Lanes --> Runner
@@ -28,17 +28,17 @@ component "dev-org work --loop" as Loop {
   Handback --> Runner : one more turn
 }
 
-component "Engine registry\nagents/registry" as Registry
-component "Claude Code\nagents/claude_code" as ClaudeCode
-component "OpenCode\nagents/acp" as OpenCode
-component "tmux sessions\ncore/tmux" as Tmux
+component "Engine registry\nadapters/agents/registry" as Registry
+component "Claude Code\nadapters/agents/claude_code" as ClaudeCode
+component "OpenCode\nadapters/agents/acp" as OpenCode
+component "tmux sessions\ncore/run/sessions/tmux" as Tmux
 folder "Worktree per issue" as Worktree
 
-component "GitHub gateway\ngateway/github" as Gateway
+component "GitHub gateway\nadapters/gateway/github" as Gateway
 component "GitHub issues and board" as GhBoard
 component "GitHub pull requests" as GhPr
 component "GitHub Actions CI" as GhCi
-database "Trace follow.jsonl\nstate/trace_file" as Trace
+database "Trace follow.jsonl\nfoundation/state/trace_file" as Trace
 
 Human --> Views
 Views --> Trace : reads

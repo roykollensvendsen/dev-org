@@ -24,8 +24,8 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import OptionList, Static
 from textual_plotext import PlotextPlot
 
-from dev_org.tui import stats_box
-from dev_org.tui.stats_charts import DRAWERS
+from dev_org.entries.tui import stats_box
+from dev_org.entries.tui.stats_charts import DRAWERS
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

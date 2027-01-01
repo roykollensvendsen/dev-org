@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-STATE = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "state"
+STATE = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "foundation" / "state"
 PG = STATE / "pg"
 TABLE = "devorg_operations"
 CREATION = f"CREATE TABLE IF NOT EXISTS {TABLE} ("

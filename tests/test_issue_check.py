@@ -14,11 +14,13 @@ import argparse
 
 import pytest
 
-from dev_org import board_wiring, cli, cli_shell
-from dev_org.command_options import COMMAND_OPTIONS
-from dev_org.commands import issue_check
-from dev_org.core.board import BoardIssue
-from dev_org.core.slice_parser import parse_body
+from dev_org import cli
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli.command_options import COMMAND_OPTIONS
+from dev_org.entries.commands import issue_check
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.slices.slice_parser import parse_body
+from dev_org.service.hosts import board_wiring
 
 VALID = """Part of epic #10
 Short name: two-decimal prices

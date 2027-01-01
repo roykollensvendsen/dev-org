@@ -25,11 +25,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import tmux_view
-from dev_org.core.log import LogRecord
-from dev_org.core.tmux import DEVORG, TmuxSessions, live
-from dev_org.core.views import issue_state
-from dev_org.loop_wiring import tmux as loop_tmux
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.core.observe.views.views import issue_state
+from dev_org.core.run.sessions.tmux import DEVORG, TmuxSessions, live
+from dev_org.service.loop import tmux_view
+from dev_org.service.loop.loop_wiring import tmux as loop_tmux
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

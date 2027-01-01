@@ -7,7 +7,7 @@ store and nothing named the test. The per-test guard in ``conftest.py``
 compares the store and kept file at the operator's live place before and after
 each test, so even that write fails the test on its own name with the path it
 wrote. These tests prove the guard in a child pytest whose
-``dev_org.state.forms`` resolves to a stand-in, so the proof never touches the
+``dev_org.foundation.state.forms`` resolves to a stand-in, so the proof never touches the
 real operator's log.
 """
 
@@ -23,14 +23,14 @@ from pathlib import Path
 import conftest
 from _nested_run import plain_env
 
-from dev_org.core.log import KEPT_FILENAME, STORE_FILENAME
+from dev_org.core.observe.log.log import KEPT_FILENAME, STORE_FILENAME
 
 
 def _run_child(
     suite: pathlib.Path, child: pathlib.Path, env: dict[str, str]
 ) -> subprocess.CompletedProcess[str]:
     """Run one child test file through the project's ``conftest.py`` guard."""
-    root = Path(__file__).resolve().parents[5]
+    root = Path(__file__).resolve().parents[7]
     path = os.pathsep.join(p for p in (str(root), str(root / "tests"), os.environ.get("PYTHONPATH", "")) if p)
     return subprocess.run(
         [
@@ -63,7 +63,7 @@ _APPENDS_TO_THE_LIVE_LOG = [
 #: A child test that writes to a temporary log of its own through forms.
 _WRITES_A_TEMPORARY_LOG = [
     "def test_writes_to_a_temporary_log(tmp_path):",
-    "    from dev_org.state import forms",
+    "    from dev_org.foundation.state import forms",
     "    store = forms.log_dir(tmp_path) / 'events.jsonl'",
     "    store.parent.mkdir(parents=True, exist_ok=True)",
     "    store.write_text('{\"seq\": 1}\\n', encoding='utf-8')",
@@ -99,7 +99,7 @@ def test_the_live_place_comes_from_forms_not_the_home_folder() -> None:
     """The guard watches the state folder's ``log`` form, never a hand-built path (LOG-R9).
 
     The per-test fixture moves ``XDG_STATE_HOME`` while a test runs, so the
-    guarded place is fixed at import from ``dev_org.state.forms``. It is the
+    guarded place is fixed at import from ``dev_org.foundation.state.forms``. It is the
     ``log`` form of the operator state folder the write-audit guard protects,
     and its store and kept files are the schema's own names — the guard reads
     the live paths from forms and builds none from the home folder or an

@@ -7,14 +7,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.commands import groom_apply
-from dev_org.core.groom_door import (
+from dev_org.core.plan.groom.groom_door import (
     READY_LABEL,
     BoardIssue,
     GroomNeed,
     SplitError,
     SplitProposalRefusedError,
 )
+from dev_org.entries.commands.work import groom_apply
 
 if TYPE_CHECKING:
     from datetime import datetime

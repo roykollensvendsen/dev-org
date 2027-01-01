@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.commands import check_workers
-from dev_org.core import hub_checks
+from dev_org.entries.commands.check import check_workers
+from dev_org.model.machines import hub_checks
 
 if TYPE_CHECKING:
-    from dev_org.core.tmux import TmuxSessions
+    from dev_org.core.run.sessions.tmux import TmuxSessions
 
 
 def leftover_windows_row(service_bound: TmuxSessions) -> hub_checks.Check | None:

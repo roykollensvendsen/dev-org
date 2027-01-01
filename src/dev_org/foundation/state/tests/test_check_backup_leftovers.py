@@ -9,7 +9,7 @@ import sys
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.state import trace_file
+from dev_org.foundation.state import trace_file
 
 if TYPE_CHECKING:
     import pathlib
@@ -19,7 +19,7 @@ TWO_HOURS = 2 * 3600
 # Enter the check's own keeper of the log, say so, and wait to be terminated.
 _RUNNING_CHECK = """
 import sys, time, pathlib
-from dev_org.commands import check
+from dev_org.entries.commands import check
 with check._trace_kept(pathlib.Path(sys.argv[1])):
     print("ready", flush=True)
     time.sleep(60)

@@ -2,7 +2,7 @@
 
 Opening, listing, reviewing, merging and releasing pull requests, and the
 branch deletes that go with them. ``GitHubAdapter`` mixes this class in;
-callers keep importing the adapter from ``dev_org.gateway.github``.
+callers keep importing the adapter from ``dev_org.adapters.gateway.github``.
 """
 
 from __future__ import annotations
@@ -15,10 +15,8 @@ import urllib.request
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.gateway import ClosedRefusedError, DraftRefusedError, RebaseRefusedError
-from dev_org.core.branches import is_delivery_branch
-from dev_org.gateway.github.client import GitHubClient
-from dev_org.gateway.github.shapes import (
+from dev_org.adapters.gateway.github.client import GitHubClient
+from dev_org.adapters.gateway.github.shapes import (
     failed_checks,
     head_sha,
     required_check_names,
@@ -27,6 +25,12 @@ from dev_org.gateway.github.shapes import (
     shape_review,
     unfinished_checks,
 )
+from dev_org.model.contracts.adapter_contracts.gateway import (
+    ClosedRefusedError,
+    DraftRefusedError,
+    RebaseRefusedError,
+)
+from dev_org.model.names.branches import is_delivery_branch
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

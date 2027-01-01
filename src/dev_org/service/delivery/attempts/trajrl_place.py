@@ -19,19 +19,24 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.sandbox import room
-from dev_org.agents.sandbox.engine import RoomFiles, SandboxEngine, SandboxTimes
-from dev_org.agents.sandbox.trajrl_adapter import (
+from dev_org.adapters.agents.sandbox import room
+from dev_org.adapters.agents.sandbox.engine import RoomFiles, SandboxEngine, SandboxTimes
+from dev_org.adapters.agents.sandbox.trajrl_adapter import (
     COVER_HOURS,
     TrajrlAdapter,
     TrajrlRun,
     _machine_name,
     removal,
 )
-from dev_org.core.adapter_contracts.engine import EngineError
-from dev_org.providers.sandbox_io import SandboxSpec
-from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, Reservation, SpendGuard, SpendRefused
-from dev_org.providers.trajrl import (
+from dev_org.adapters.machines.providers.sandbox_io import SandboxSpec
+from dev_org.adapters.machines.providers.spend import (
+    CAP_SETTING,
+    GO_SWITCH,
+    Reservation,
+    SpendGuard,
+    SpendRefused,
+)
+from dev_org.adapters.machines.providers.trajrl import (
     PINNED_SHA256,
     PinnedProgram,
     ProgramRefused,
@@ -39,8 +44,9 @@ from dev_org.providers.trajrl import (
     verify_policies,
     verify_sign_in,
 )
-from dev_org.state import forms
-from dev_org.trace_records import rented_rows
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.trace_records import rented_rows
+from dev_org.model.contracts.adapter_contracts.engine import EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping

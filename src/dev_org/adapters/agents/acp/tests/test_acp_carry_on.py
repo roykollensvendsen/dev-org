@@ -17,9 +17,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.agents.acp.adapter import AcpAdapter
-from dev_org.agents.protocol import EngineError
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.acp.adapter import AcpAdapter
+from dev_org.adapters.agents.protocol import EngineError
+from dev_org.foundation.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -153,6 +153,6 @@ def test_a_cancelled_refused_or_short_turn_may_end(
 
 def test_the_opencode_adapter_does_not_load_the_claude_library() -> None:
     """Sharing the guard must not make every OpenCode delivery import the other engine's library."""
-    asked = "import sys, dev_org.agents.acp; print('claude_agent_sdk' in sys.modules)"
+    asked = "import sys, dev_org.adapters.agents.acp; print('claude_agent_sdk' in sys.modules)"
     done = subprocess.run([sys.executable, "-c", asked], check=True, capture_output=True, text=True)
     assert done.stdout.strip() == "False"

@@ -15,21 +15,8 @@ tasks with the board after the keeper saves them (issue #4287).
 
 from __future__ import annotations
 
-from dev_org.core import loop_handover, ready_on_ci_round, restart_handoff
-from dev_org.core.backlog_copy import CopyRecorder, comparing
-from dev_org.core.board import pick
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.delivery_upkeep.checkout import default_workspace
-from dev_org.core.delivery_upkeep.generators import GENERATORS
-from dev_org.core.delivery_upkeep.pytest_sweep import (
-    PytestSweep,
-    sweep_old_pytest_runs,
-    sweep_old_trace_copies,
-)
-from dev_org.core.delivery_upkeep.scratch import scratch_warning
-from dev_org.core.delivery_upkeep.sweep import TMP_SWEPT_EVENT, SweepPorts, WorkspaceSweep, issue_of
-from dev_org.core.dependency_graph import GraphKeeper
-from dev_org.core.limits import (
+from dev_org.core.board.loop import loop_handover, restart_handoff
+from dev_org.core.board.loop.limits import (
     DEFAULT_OPEN_PR_LIMIT,
     Limits,
     LimitsError,
@@ -37,9 +24,28 @@ from dev_org.core.limits import (
     lanes_line,
     parse_open_pr_limit,
 )
-from dev_org.core.main_watch_step import MainWatchGateway, MainWatchStep, journalled_red
-from dev_org.core.merge_timer import MergeTimer
-from dev_org.core.red_main_bound import LaneRoom, waiting_for_main
+from dev_org.core.board.store.backlog_copy import CopyRecorder, comparing
+from dev_org.core.delivery.attempts.delivery_upkeep.checkout import default_workspace
+from dev_org.core.delivery.attempts.delivery_upkeep.generators import GENERATORS
+from dev_org.core.delivery.attempts.delivery_upkeep.pytest_sweep import (
+    PytestSweep,
+    sweep_old_pytest_runs,
+    sweep_old_trace_copies,
+)
+from dev_org.core.delivery.attempts.delivery_upkeep.scratch import scratch_warning
+from dev_org.core.delivery.attempts.delivery_upkeep.sweep import (
+    TMP_SWEPT_EVENT,
+    SweepPorts,
+    WorkspaceSweep,
+    issue_of,
+)
+from dev_org.core.merge.drafts import ready_on_ci_round
+from dev_org.core.merge.gate.merge_timer import MergeTimer
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchGateway, MainWatchStep, journalled_red
+from dev_org.core.merge.main_watch.red_main_bound import LaneRoom, waiting_for_main
+from dev_org.model.board.board import pick
+from dev_org.model.board.dependency_graph import GraphKeeper
+from dev_org.model.contracts.delivery_error import DeliveryError
 
 __all__ = [
     "DEFAULT_OPEN_PR_LIMIT",

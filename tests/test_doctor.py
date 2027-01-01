@@ -14,15 +14,15 @@ from datetime import UTC, datetime
 import pytest
 
 import dev_org
-from dev_org import checkout_staleness
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import durable_store
-from dev_org.commands.doctor import checks, report
-from dev_org.commands.doctor.checks import _check_engine, _check_log
-from dev_org.core import machine_door
-from dev_org.core import tmux as tmux_sessions
-from dev_org.core.quality import history as quality_history
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.run.machines import machine_door
+from dev_org.core.run.sessions import tmux as tmux_sessions
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands.doctor import checks, report
+from dev_org.entries.commands.doctor.checks import _check_engine, _check_log
+from dev_org.service.loop import checkout_staleness
 
 #: The checkout's root, where the quality measure reads the source from.
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -96,15 +96,15 @@ def test_no_file_of_the_doctor_names_the_whole_store() -> None:
 #: The adapter layers a command reaches only through a core door (epic #3322).
 ADAPTER_LAYERS = (
     "dev_org.machines",
-    "dev_org.gateway",
-    "dev_org.agents",
-    "dev_org.providers",
-    "dev_org.runtime",
+    "dev_org.adapters.gateway",
+    "dev_org.adapters.agents",
+    "dev_org.adapters.machines.providers",
+    "dev_org.adapters.machines.runtime",
 )
 
 
 #: The package the doctor's files sit in, which a relative import starts from.
-DOCTOR_PACKAGE = ("dev_org", "commands", "doctor")
+DOCTOR_PACKAGE = ("dev_org", "entries", "commands", "doctor")
 
 
 def _from_names(node: ast.ImportFrom) -> list[str]:
@@ -139,10 +139,10 @@ def test_no_file_of_the_doctor_imports_an_adapter_layer() -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        "from dev_org.gateway import github",
-        "from dev_org import providers",
-        "from ...agents import acp",
-        "def late():\n    import dev_org.runtime.tmux",
+        "from dev_org.adapters.gateway import github",
+        "from dev_org.adapters.machines import providers",
+        "from ....adapters.agents import acp",
+        "def late():\n    import dev_org.adapters.machines.runtime.tmux",
     ],
 )
 def test_the_adapter_guard_sees_every_form_of_import(line: str) -> None:
@@ -154,7 +154,7 @@ def test_the_adapter_guard_sees_every_form_of_import(line: str) -> None:
 def test_doctor_has_no_shortcut() -> None:
     """The doctor's module holds no shortcut import past the core's door (epic #3322, issue #3520)."""
     doc = quality.measure(ROOT / "src" / "dev_org", adapter=PythonAdapter())
-    record = next(module for module in doc["modules"] if module["module"] == "commands.doctor")
+    record = next(module for module in doc["modules"] if module["module"] == "entries.commands.doctor")
     assert record["shortcuts"] == 0
     assert record["shortcut_lines"] == []
 
@@ -164,13 +164,13 @@ def test_the_quality_report_lists_no_doctor_file_as_taking_the_whole_store(tmp_p
     root = pathlib.Path(str(dev_org.__file__)).parent
     adapter = PythonAdapter()
     facts = [adapter.read(root, path) for path in _doctor_files()]
-    assert all(str(fact.path).startswith("commands/doctor/") for fact in facts)
+    assert all(str(fact.path).startswith("entries/commands/doctor/") for fact in facts)
     assert quality_history.whole_store(facts) == []
-    wide = tmp_path / "dev_org" / "commands" / "doctor"
+    wide = tmp_path / "dev_org" / "entries" / "commands" / "doctor"
     wide.mkdir(parents=True)
-    (wide / "wide.py").write_text("from dev_org.state import Store\n", encoding="utf-8")
+    (wide / "wide.py").write_text("from dev_org.foundation.state import Store\n", encoding="utf-8")
     assert quality_history.whole_store([adapter.read(tmp_path / "dev_org", wide / "wide.py")]) == [
-        "commands/doctor/wide.py"
+        "entries/commands/doctor/wide.py"
     ]
 
 

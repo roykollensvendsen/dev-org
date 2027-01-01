@@ -7,9 +7,9 @@ import pathlib
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import merge as merge_command
-from dev_org.core.merge import MergeFront, MergeService, MergeStateStore
-from dev_org.core.quality import shortcuts
+from dev_org.core.merge.steps.merge import MergeFront, MergeService, MergeStateStore
+from dev_org.core.observe.quality.quality import shortcuts
+from dev_org.entries.commands import merge as merge_command
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -68,7 +68,11 @@ def test_the_merge_command_holds_no_shortcut_into_an_adapter_layer() -> None:
 def test_the_merge_command_imports_no_adapter_and_uses_the_front_door() -> None:
     names = _imports(str(merge_command.__file__))
     assert not [
-        n for n in names if n.startswith(("dev_org.gateway", "dev_org.agents", "dev_org.loop_wiring"))
+        n
+        for n in names
+        if n.startswith(
+            ("dev_org.adapters.gateway", "dev_org.adapters.agents", "dev_org.service.loop.loop_wiring")
+        )
     ]
     source = pathlib.Path(str(merge_command.__file__)).read_text(encoding="utf-8")
     # The command reads the door the command line built and handed in (issue #3322).

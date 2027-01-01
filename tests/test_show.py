@@ -1,6 +1,6 @@
 """``dev-org show``: one issue, every board-owned field (BOARD-R41).
 
-``dev_org.core.show`` builds the ``dev-org.issue.v1`` object's board-owned
+``dev_org.core.board.issues.show`` builds the ``dev-org.issue.v1`` object's board-owned
 fields: ``type``, ``labels``, ``priority``, ``epic``, ``milestone``,
 ``closed_as``, ``marked_ready``, ``form``, ``board``, ``proposed`` and
 ``children``. A fact that cannot be known is ``null``; an empty list is
@@ -12,15 +12,15 @@ BOARD-R41's table with a board double, in the pattern of ``test_approve.py``.
 
 from __future__ import annotations
 
-from dev_org.core.epic import CAP
-from dev_org.core.pull_request import (
+from dev_org.core.board.issues.pull_request import (
     PullRequestGitHub,
     PullRequestRecord,
     check_object,
     merge_object,
     pull_request_object,
 )
-from dev_org.core.show import SCHEMA, show_object
+from dev_org.core.board.issues.show import SCHEMA, show_object
+from dev_org.core.plan.spec.epic import CAP
 
 
 def _issue(

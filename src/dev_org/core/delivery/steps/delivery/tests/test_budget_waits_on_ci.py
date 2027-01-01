@@ -13,15 +13,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import attempt_count, checks_handback, ci_budget
-from dev_org.core.delivery.tests.test_draft_closes_after_three import (
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import (
     _Gateway,
     _git,
     _repo,
     _runner,
     _StepEngine,
 )
-from dev_org.core.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
+from dev_org.core.merge.ci import ci_budget
+from dev_org.model.board.lifecycle import OUTCOME_FAILED, AttemptOutcome, CriterionEvidence
+from dev_org.model.results import attempt_count
 
 if TYPE_CHECKING:
     import pathlib
@@ -56,7 +58,7 @@ def _with_outcome(monkeypatch: pytest.MonkeyPatch, outcome: AttemptOutcome) -> N
         del fields
         return outcome
 
-    monkeypatch.setattr("dev_org.core.delivery.attempt.attempt_outcome", fixed)
+    monkeypatch.setattr("dev_org.core.delivery.steps.delivery.attempt.attempt_outcome", fixed)
 
 
 def _failures(work: pathlib.Path) -> int:

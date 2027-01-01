@@ -10,9 +10,9 @@ from __future__ import annotations
 import json
 import subprocess
 
-from dev_org import service as cli
-from dev_org.core.board import BoardIssue, wait_reasons
-from dev_org.core.board_holds import closed_by_body, issues_held_by_open_prs
+from dev_org.model.board.board import BoardIssue, wait_reasons
+from dev_org.model.board.board_holds import closed_by_body, issues_held_by_open_prs
+from dev_org.service.loop import service as cli
 
 
 def _branch_issue(branch: str) -> str:

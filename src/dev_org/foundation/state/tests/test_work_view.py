@@ -13,9 +13,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from dev_org.core import WorkView
-from dev_org.core.work_view import STALE_AFTER
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.core.board.issues.work_view import STALE_AFTER
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
 
 
 def _store_with(pending: list[tuple[Attempt, list[Event]]]) -> InMemoryStore:

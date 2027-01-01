@@ -1,33 +1,33 @@
 # The stall watch (epic #1605, issue #2021, ADR-DEV-036): the rules that name
 # a stuck pull request or issue, the relief that passes over a blocker, the
 # lesson issue for a stall that stayed broken. The reading of merge-side
-# stalls from a trace moved to dev_org.core.flow (issue #4259). watch.py takes the unchanged green draft rule from
-# dev_org.core.green_draft, and the likeness hold and waiting text from
-# dev_org.core.merge_pass and dev_org.core.ci_hold_text (issue #4938); lesson.py takes its folder from
-# dev_org.state.forms (issue #2141). watch.py keeps its memory and rule names in
-# dev_org.core.stall_memory, which needs nothing else (issue #4259). lesson.py takes the names of the labels it
-# files a lesson with from dev_org.core.labels (issue #2657). watch.py asks
-# dev_org.core.branches whether dev-org opened a branch, as the merge gate does
-# (issue #3122). watch.py asks dev_org.core.red_pr_sweep whether a red head
+# stalls from a trace moved to dev_org.core.observe.flow.flow (issue #4259). watch.py takes the unchanged green draft rule from
+# dev_org.core.merge.drafts.green_draft, and the likeness hold and waiting text from
+# dev_org.core.merge.gate.merge_pass and dev_org.core.merge.gate.ci_hold_text (issue #4938); lesson.py takes its folder from
+# dev_org.foundation.state.forms (issue #2141). watch.py keeps its memory and rule names in
+# dev_org.core.observe.watch.stall_memory, which needs nothing else (issue #4259). lesson.py takes the names of the labels it
+# files a lesson with from dev_org.model.names.labels (issue #2657). watch.py asks
+# dev_org.model.names.branches whether dev-org opened a branch, as the merge gate does
+# (issue #3122). watch.py asks dev_org.core.merge.ci.red_pr_sweep whether a red head
 # already went back to its engine (issue #3450). The idle watch moved to
-# dev_org.core.idle_watch (issue #4724).
-# lesson.py brings a closed lesson back through dev_org.core.flow.lesson_returns,
+# dev_org.core.observe.watch.idle_watch (issue #4724).
+# lesson.py brings a closed lesson back through dev_org.core.observe.flow.flow.lesson_returns,
 # the rule the flow response shares (issue #4481).
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.core.stall"
+name = "dev_org.core.observe.watch.stall"
 uses = [
-    "dev_org.core.branches",
-    "dev_org.core.ci_hold_text",
-    "dev_org.core.flow.lesson_returns",
-    "dev_org.core.green_draft",
-    "dev_org.core.labels",
-    "dev_org.core.merge_pass",
-    "dev_org.core.red_pr_sweep",
-    "dev_org.core.stall_memory",
-    "dev_org.state.forms",
+    "dev_org.model.names.branches",
+    "dev_org.core.merge.gate.ci_hold_text",
+    "dev_org.core.observe.flow.flow.lesson_returns",
+    "dev_org.core.merge.drafts.green_draft",
+    "dev_org.model.names.labels",
+    "dev_org.core.merge.gate.merge_pass",
+    "dev_org.core.merge.ci.red_pr_sweep",
+    "dev_org.core.observe.watch.stall_memory",
+    "dev_org.foundation.state.forms",
 ]
 
 [maintainers]

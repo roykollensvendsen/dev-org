@@ -1,6 +1,6 @@
 ---
 name: dev-org-tui-responsiveness
-description: Keep `dev-org top`, the terminal view, quick and crash-free on real data. Use before changing anything under src/dev_org/tui/, before setting likeness:ok on a PR that touches it, when the owner says the view is slow, hangs, flickers or crashes, and when a view test passes but the real view fails. Skip for a change that only edits the demo's look and is covered by the likeness gate.
+description: Keep `dev-org top`, the terminal view, quick and crash-free on real data. Use before changing anything under src/dev_org/entries/tui/, before setting likeness:ok on a PR that touches it, when the owner says the view is slow, hangs, flickers or crashes, and when a view test passes but the real view fails. Skip for a change that only edits the demo's look and is covered by the likeness gate.
 last_reviewed: 2026-12-17 (learned on #1339, #1342, #1356, #1362, #1366, #1369, #1375)
 ---
 
@@ -101,6 +101,6 @@ CI for exactly this, with no time left to hand the failure back.
 ## Imports
 
 The view lists everything in dev-org it may use in
-`src/dev_org/tui/module.toml`, and `tests/test_architecture.py` refuses any
+`src/dev_org/entries/tui/module.toml`, and `tests/test_architecture.py` refuses any
 other import. Add a new use there and in the folder's `AGENTS.md` in the same
 change.

@@ -4,11 +4,11 @@
 # any dev_org module not listed here; the module's own parts are always allowed.
 
 [module]
-name = "dev_org.core.tmux"
+name = "dev_org.core.run.sessions.tmux"
 uses = [
-    "dev_org.core.attempt_claim",
-    "dev_org.core.log",
-    "dev_org.core.views",
+    "dev_org.core.delivery.attempts.attempt_claim",
+    "dev_org.core.observe.log.log",
+    "dev_org.core.observe.views.views",
 ]
 
 [maintainers]

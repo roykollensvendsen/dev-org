@@ -12,7 +12,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from dev_org.voice.say.common import (
+from dev_org.entries.voice.say.common import (
     MAX_FIRST_SAY,
     MAX_SAY,
     MAX_TOTAL,
@@ -27,7 +27,7 @@ from dev_org.voice.say.common import (
     parse_time,
     quote_text,
 )
-from dev_org.voice.say.status import _status_kind_phrase
+from dev_org.entries.voice.say.status import _status_kind_phrase
 
 StepSay = Callable[[dict[str, Any], dict[str, Any], datetime], str]
 """A read-back before a spoken yes, from the answer, its fields and the time."""

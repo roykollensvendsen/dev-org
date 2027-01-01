@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents import quality_python
-from dev_org.core.views import overview
+from dev_org.adapters.agents import quality_python
+from dev_org.core.observe.views.views import overview
 
 READ_AT = datetime(2026, 12, 22, 8, 31, 0, tzinfo=UTC)
 

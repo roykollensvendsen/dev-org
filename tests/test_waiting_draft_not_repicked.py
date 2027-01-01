@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import ready_on_ci, ready_on_ci_round, retry_failures
-from dev_org.core.board import BoardIssue, pick
+from dev_org.core.delivery.attempts import retry_failures
+from dev_org.core.merge.drafts import ready_on_ci, ready_on_ci_round
+from dev_org.model.board.board import BoardIssue, pick
 
 if TYPE_CHECKING:
     import pathlib

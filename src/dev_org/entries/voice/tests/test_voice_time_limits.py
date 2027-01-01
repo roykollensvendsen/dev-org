@@ -16,14 +16,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.voice.look import LookService
-from dev_org.voice.look.limits import TOOL_LIMITS, read_within, source_limit
-from dev_org.voice.plugin import VoicePlugin
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.look.limits import TOOL_LIMITS, read_within, source_limit
+from dev_org.entries.voice.plugin import VoicePlugin
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-FIXTURE = pathlib.Path(__file__).resolve().parents[4] / "example" / "shop"
+FIXTURE = pathlib.Path(__file__).resolve().parents[5] / "example" / "shop"
 
 
 @pytest.fixture

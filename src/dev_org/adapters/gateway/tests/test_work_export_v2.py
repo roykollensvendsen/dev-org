@@ -16,9 +16,8 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org import settings
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
-from dev_org.gateway.migration import (
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.adapters.gateway.migration import (
     WORK_V1,
     WORK_V2,
     BoardMigration,
@@ -27,13 +26,14 @@ from dev_org.gateway.migration import (
     read_work_v1,
     write_work_v2,
 )
-from dev_org.state.models import BacklogChange, BacklogTask
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.models import BacklogChange, BacklogTask
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 DAY = datetime(2026, 12, 25, 12, 0, tzinfo=UTC)
 

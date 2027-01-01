@@ -8,7 +8,7 @@ prepare step at once, until the supervisor moved the folder aside by hand.
 Before the worktree is added, :func:`clear_leftover` looks at the path. A
 folder there that is not a git worktree, and that no other live attempt
 holds, is moved whole into the state folder's ``keep/<date>/`` tree (see
-:mod:`dev_org.core.keep`) and a ``delivery.stale_workspace_moved`` event names
+:mod:`dev_org.core.board.loop.keep`) and a ``delivery.stale_workspace_moved`` event names
 both paths. Nothing is deleted. A folder another live attempt holds is left
 alone, so this never touches work in progress.
 
@@ -20,13 +20,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from dev_org.core import attempt_claim, keep
+from dev_org.core.board.loop import keep
+from dev_org.core.delivery.attempts import attempt_claim
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
 
-    from dev_org.state.models import Attempt
+    from dev_org.foundation.state.models import Attempt
 
 #: The trace event a moved leftover folder writes.
 MOVED_EVENT: Final = "delivery.stale_workspace_moved"

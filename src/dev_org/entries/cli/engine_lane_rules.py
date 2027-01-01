@@ -23,15 +23,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dev_org import engine_choice
-from dev_org.commands.engine_label import pinned_engine
-from dev_org.core import status_door
+from dev_org.core.board.issues import status_door
+from dev_org.entries.cli.engine_label import pinned_engine
+from dev_org.service.delivery import engine_choice
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Mapping
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 Event = tuple[str, dict[str, object]]
 

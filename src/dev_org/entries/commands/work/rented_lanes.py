@@ -13,17 +13,18 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org import engine_facts, settings
-from dev_org.attempts import trajrl_machines, trajrl_place
-from dev_org.commands import rented_places
-from dev_org.core.attempt_claim import pid_alive
-from dev_org.trace_records import rented_rows
+from dev_org.core.delivery.attempts.attempt_claim import pid_alive
+from dev_org.entries.commands.work import rented_places
+from dev_org.foundation.state.trace_records import rented_rows
+from dev_org.service import settings
+from dev_org.service.delivery import engine_facts
+from dev_org.service.delivery.attempts import trajrl_machines, trajrl_place
 
 if TYPE_CHECKING:
     import types
     from collections.abc import Callable, Mapping, Sized
 
-    from dev_org.core.limits import Places
+    from dev_org.core.board.loop.limits import Places
 
     type OnEvent = Callable[[str, dict[str, object]], None]
 

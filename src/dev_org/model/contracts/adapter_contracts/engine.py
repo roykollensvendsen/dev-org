@@ -14,7 +14,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Final, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, Checkpoint, Event, Task
+    from dev_org.foundation.state.models import Attempt, Checkpoint, Event, Task
 
 #: The mark every engine process this program starts carries in its
 #: environment: the id of the process that started it (t-GH-879). Part of the

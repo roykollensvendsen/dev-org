@@ -12,8 +12,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from dev_org.voice.look import LookService
-from dev_org.voice.say import (
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.say import (
     SIMULATED_PREFIX,
     ago_words,
     build_say,
@@ -261,7 +261,7 @@ def test_a_long_needs_list_never_loses_its_count() -> None:
 
 
 #: The reference records the voice plug-in reads when simulated.
-_SHOP = Path(__file__).resolve().parents[4] / "example" / "shop"
+_SHOP = Path(__file__).resolve().parents[5] / "example" / "shop"
 
 
 def _status_answer(variant: str | None) -> dict[str, Any]:

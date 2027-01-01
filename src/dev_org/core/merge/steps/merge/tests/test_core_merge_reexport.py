@@ -2,7 +2,7 @@
 
 The module map named the core package's import of the merge step as the
 strongest tie in the import graph. Callers now import from
-``dev_org.core.merge``, so a change to merging leaves every other importer
+``dev_org.core.merge.steps.merge``, so a change to merging leaves every other importer
 of ``dev_org.core`` alone. These tests fail if the tie comes back.
 """
 
@@ -14,7 +14,7 @@ import types
 from typing import TYPE_CHECKING
 
 from dev_org import core
-from dev_org.core import merge
+from dev_org.core.merge.steps import merge
 
 if TYPE_CHECKING:
     import pytest

@@ -12,11 +12,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.decision_hold import OWNER_DECISION
-from dev_org.core.flow.owner_blocker import owner_blocker
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.tui import command
+from dev_org.core.observe.flow.flow.owner_blocker import owner_blocker
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.entries.tui import command
+from dev_org.model.backlog.decision_hold import OWNER_DECISION
 
 START = datetime(2026, 12, 25, 9, 0, tzinfo=UTC)
 WAITING = {"GH-1": "depends on #3600", "GH-2": "depends on #3600", "GH-3": "depends on #3600"}

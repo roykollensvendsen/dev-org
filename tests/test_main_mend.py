@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.core.main_mend import MEND_EVENT, MEND_TAKEN_EVENT, MainMend
-from dev_org.core.main_watch import MainRun
-from dev_org.core.main_watch_step import MainWatchStep
+from dev_org.core.merge.main_watch.main_mend import MEND_EVENT, MEND_TAKEN_EVENT, MainMend
+from dev_org.core.merge.main_watch.main_watch import MainRun
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchStep
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

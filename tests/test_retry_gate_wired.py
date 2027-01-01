@@ -6,11 +6,14 @@ import argparse
 import json
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, service
-from dev_org.commands import dry_run, retry_wiring, work
-from dev_org.core.board import BoardIssue, pick
-from dev_org.core.failure_diagnosis import DIAGNOSED
-from dev_org.core.retry_gate import WAITS_FOR_DIAGNOSIS
+from dev_org.core.delivery.attempts.retry_gate import WAITS_FOR_DIAGNOSIS
+from dev_org.core.delivery.failures.failure_diagnosis import DIAGNOSED
+from dev_org.entries.cli import dry_run
+from dev_org.entries.commands import work
+from dev_org.entries.commands.work import retry_wiring
+from dev_org.model.board.board import BoardIssue, pick
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     from pathlib import Path

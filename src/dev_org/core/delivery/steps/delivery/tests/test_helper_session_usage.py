@@ -14,10 +14,10 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
-from dev_org.core.adapter_contracts.engine import SessionUsage
-from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
-from dev_org.core.delivery.pricing import ModelPrice
-from dev_org.core.log import claimed_line
+from dev_org.core.delivery.steps.delivery.attempt_steps import AttemptStepsMixin
+from dev_org.core.delivery.steps.delivery.pricing import ModelPrice
+from dev_org.core.observe.log.log import claimed_line
+from dev_org.model.contracts.adapter_contracts.engine import SessionUsage
 
 #: What an engine reported for one session that started one sub-agent, as recorded.
 _RECORDED = """

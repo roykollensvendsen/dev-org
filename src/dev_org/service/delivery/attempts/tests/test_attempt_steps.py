@@ -1,6 +1,6 @@
 """The seamed attempt's start and advance live in the attempts module (slice S9, issue #2014).
 
-The story runs end to end in ``src/dev_org/gateway/tests/test_seams.py``; these tests pin where
+The story runs end to end in ``src/dev_org/adapters/gateway/tests/test_seams.py``; these tests pin where
 the steps live, so a later change cannot quietly move them back into the
 service, and that no test patches them on the service any more.
 """
@@ -13,18 +13,20 @@ import pathlib
 import re
 from typing import TYPE_CHECKING
 
-from dev_org import delivery_wiring, look_wiring, service
-from dev_org.attempts import run, steps
-from dev_org.attempts.steps import _STEP_WRITERS, _priority, start_once_seamed
-from dev_org.commands import deliver_guard, stop_issue
-from dev_org.commands.deliver import deliver
-from dev_org.core.log import LOG_DIR_ENV, make_record
-from dev_org.sinks.records import log_store
+from dev_org.core.observe.log.log import LOG_DIR_ENV, make_record
+from dev_org.entries.commands.deliver import deliver, deliver_guard
+from dev_org.entries.commands.stop import stop_issue
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import run, steps
+from dev_org.service.delivery.attempts.steps import _STEP_WRITERS, _priority, start_once_seamed
+from dev_org.service.journal.sinks.records import log_store
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pytest
 
-TESTS = pathlib.Path(__file__).resolve().parents[4] / "tests"
+TESTS = pathlib.Path(__file__).resolve().parents[6] / "tests"
 #: A test that still patches a moved step on the service.
 _PATCHED_ON_SERVICE = re.compile(r"service\._start_attempt|service\._?advance_")
 MOVED = ("start_once_seamed", "_start_attempt", "_advance_attempt", "_advance_engine")
@@ -32,7 +34,7 @@ MOVED = ("start_once_seamed", "_start_attempt", "_advance_attempt", "_advance_en
 
 def test_the_seamed_steps_live_in_the_attempts_module() -> None:
     for name in MOVED:
-        assert getattr(steps, name).__module__ == "dev_org.attempts.steps"
+        assert getattr(steps, name).__module__ == "dev_org.service.delivery.attempts.steps"
     # The look wiring only calls the look (issue #3823); the steps under it are not the service's.
     assert vars(look_wiring)["start_once_seamed"] is start_once_seamed
     assert not any(hasattr(service, name) for name in MOVED[1:])
@@ -56,15 +58,17 @@ def test_the_engine_run_of_a_delivery_lives_in_the_attempts_module() -> None:
         bound = inspect.unwrap(getattr(delivery_wiring, name))  # the mandate gate and scratch folder wrap it
         assert bound.func is moved
         assert bound.args == (delivery_wiring,)
-        assert moved.__module__ == "dev_org.attempts.run"
+        assert moved.__module__ == "dev_org.service.delivery.attempts.run"
 
 
 def test_the_service_imports_nothing_from_the_delivery_runner() -> None:
     # Issue #4869: importing the service no longer reaches the whole delivery runner.
-    source = (TESTS.parent / "src" / "dev_org" / "service.py").read_text(encoding="utf-8")
-    assert "dev_org.core.delivery " not in source
-    assert "dev_org.core.delivery." not in source
-    assert "from dev_org.core.delivery import" not in source
+    source = (TESTS.parent / "src" / "dev_org" / "service" / "loop" / "service.py").read_text(
+        encoding="utf-8"
+    )
+    assert "dev_org.core.delivery.steps.delivery " not in source
+    assert "dev_org.core.delivery.steps.delivery." not in source
+    assert "from dev_org.core.delivery.steps.delivery import" not in source
     assert "_RUN_SEAMS" not in source
 
 

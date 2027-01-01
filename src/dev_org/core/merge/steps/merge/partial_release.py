@@ -16,17 +16,17 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import green_draft
-from dev_org.core.branches import issue_number_from_branch
-from dev_org.core.merge import orphaned
-from dev_org.core.merge.model import MergeDecision
-from dev_org.core.ready_on_ci_round import left_reason, unproven_waits
+from dev_org.core.merge.drafts import green_draft
+from dev_org.core.merge.drafts.ready_on_ci_round import left_reason, unproven_waits
+from dev_org.core.merge.steps.merge import orphaned
+from dev_org.core.merge.steps.merge.model import MergeDecision
+from dev_org.model.names.branches import issue_number_from_branch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
 
-    from dev_org.core.merge.model import MergePolicy, MergeState, PullRequest
+    from dev_org.core.merge.steps.merge.model import MergePolicy, MergeState, PullRequest
 
 
 class PartialRelease:

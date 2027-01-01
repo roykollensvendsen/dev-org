@@ -12,12 +12,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import STOPPED_LABEL
+from dev_org.model.names.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 COUNTED = "flow.stopped_count"
 GROWING = "flow.stopped_growing"

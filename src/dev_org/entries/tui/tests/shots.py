@@ -13,7 +13,7 @@ import os
 import pathlib
 import tempfile
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 #: The committed pictures, read by the PR picture tool and the likeness check.
 COMMITTED = ROOT / "docs" / "design" / "tui-demo" / "shots" / "real"
 #: The setting that lets a run write over the committed pictures.

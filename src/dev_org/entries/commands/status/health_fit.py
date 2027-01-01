@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 
-from dev_org import cli_view
+from dev_org.entries.cli import cli_view
 
 #: The screen the whole report fits (CLI-R48): 24 rows of 80 columns.
 SCREEN_ROWS = 24

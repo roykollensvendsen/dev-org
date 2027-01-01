@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.core.split import SplitPart, SplitProposal, render_proposal_comment
+from dev_org.core.plan.slices.split import SplitPart, SplitProposal, render_proposal_comment
 
 NOW = datetime(2026, 12, 5, 9, 31, tzinfo=UTC)
 

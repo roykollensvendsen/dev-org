@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core import held_out
+from dev_org.core.generation.build import held_out
 
 # ---------------------------------------------------------------------------
 # GEN-R19: the lifecycle the part lives through

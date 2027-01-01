@@ -13,8 +13,8 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow import check_gates
-from dev_org.state import trace_file
+from dev_org.core.observe.flow.flow import check_gates
+from dev_org.foundation.state import trace_file
 
 if TYPE_CHECKING:
     import pathlib

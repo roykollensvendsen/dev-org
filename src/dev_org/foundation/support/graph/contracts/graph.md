@@ -1,6 +1,6 @@
 # Contract `graph`, version 1
 
-Provided by `dev_org.graph` (MOD-R9). Form: Python names.
+Provided by `dev_org.foundation.support.graph` (MOD-R9). Form: Python names.
 
 `Digraph.of(arrows)` makes a graph from a map of node to the nodes it depends
 on. A node is any hashable value. A node named only as a target is added. The
@@ -25,5 +25,5 @@ What a caller may rely on:
 - `UnknownNodeError.node` holds a node the graph does not have.
 - No `networkx` object or error is ever handed out.
 
-A consumer names it as `dev_org.graph:graph@1`. A change that breaks a consumer
+A consumer names it as `dev_org.foundation.support.graph:graph@1`. A change that breaks a consumer
 raises the major version and is a manager's issue (MOD-R3).

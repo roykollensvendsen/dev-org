@@ -14,12 +14,12 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
-from dev_org import cli_view
-from dev_org.agents.quality_python import PythonAdapter, complexity
-from dev_org.commands.status import render
-from dev_org.commands.status.gather import ATTEMPT_BUDGET
-from dev_org.commands.status.render import _in_flight_line, _where_suffix
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter, complexity
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands.status import render
+from dev_org.entries.commands.status.gather import ATTEMPT_BUDGET
+from dev_org.entries.commands.status.render import _in_flight_line, _where_suffix
 
 RENDER = pathlib.Path(render.__file__)
 BASE = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
@@ -82,7 +82,7 @@ def test_a_partial_record_names_only_what_the_log_journals() -> None:
 
 def test_the_status_module_no_longer_counts_line_two_over_ten() -> None:
     """The quality measure lists no render function of the status module over complexity ten."""
-    doc = quality.measure(RENDER.parents[2], adapter=PythonAdapter())
-    status = next(module for module in doc["modules"] if module["module"] == "commands.status")
+    doc = quality.measure(RENDER.parents[3], adapter=PythonAdapter())
+    status = next(module for module in doc["modules"] if module["module"] == "entries.commands.status")
     named = [entry["function"] for entry in status["complex"]["over_10"]]
-    assert not [name for name in named if name.startswith("commands/status/render.py:")]
+    assert not [name for name in named if name.startswith("entries/commands/status/render.py:")]

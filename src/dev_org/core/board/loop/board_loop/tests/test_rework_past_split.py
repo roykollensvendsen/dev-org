@@ -7,15 +7,15 @@ back with changes requested, but both issues carried ``needs:split`` and
 
 from __future__ import annotations
 
-from dev_org.core import split_evidence
-from dev_org.core.board import BoardIssue, pick, slice_reasons
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.released_split import for_rework
-from dev_org.core.review_retry import Review, ReviewRetry, SentBack
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate.review_retry import Review, ReviewRetry, SentBack
+from dev_org.core.plan.groom import split_evidence
+from dev_org.model.board.board import BoardIssue, pick, slice_reasons
+from dev_org.model.slices.released_split import for_rework
 
 _BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"
-    "## Expected files\n\n- src/dev_org/core/released_split.py\n\n"
+    "## Expected files\n\n- src/dev_org/model/slices/released_split.py\n\n"
     "## Depends on\n\n- nothing\n"
 )
 _STOP = "stop after the pick"

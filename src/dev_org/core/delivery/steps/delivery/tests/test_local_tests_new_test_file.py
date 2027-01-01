@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery import local_tests
+from dev_org.core.delivery.steps.delivery import local_tests
 
 if TYPE_CHECKING:
     import pathlib

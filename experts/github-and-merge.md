@@ -10,7 +10,8 @@ owns and which skills it loads, and the skills hold the steps.
 - Branches and rebases onto main, conflicts with main, and rescued work.
 - Issues and epics on the board, and the links between issues and pull
   requests.
-- Modules: `src/dev_org/gateway/` (the GitHub adapter) and the merge steps
+- Modules: `src/dev_org/adapters/gateway/` (the GitHub adapter) and the merge
+  steps
   of `src/dev_org/core/`.
 
 ## Skills

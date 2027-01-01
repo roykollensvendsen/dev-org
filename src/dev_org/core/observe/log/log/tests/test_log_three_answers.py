@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli
-from dev_org.core import log as log_core
-from dev_org.core.log import LOG_DIR_ENV
+from dev_org.core.observe.log import log as log_core
+from dev_org.core.observe.log.log import LOG_DIR_ENV
 
 if TYPE_CHECKING:
     from pathlib import Path

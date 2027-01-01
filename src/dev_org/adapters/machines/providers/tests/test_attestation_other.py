@@ -22,18 +22,18 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
-from dev_org.providers.attestation import (
+from dev_org.adapters.machines.providers.attestation import (
     AttestationError,
     VerificationLevel,
     parse_tdx,
     verify,
     verify_quote,
 )
-from dev_org.providers.attestation.intel_tdx import (
+from dev_org.adapters.machines.providers.attestation.intel_tdx import (
     DCAP_TOOL,
     _dcap_available,
 )
-from dev_org.providers.attestation.nvidia import NV_TRUST, _nv_trust_available
+from dev_org.adapters.machines.providers.attestation.nvidia import NV_TRUST, _nv_trust_available
 
 #: A 64-byte report_data commitment, as a fresh TDX quote would carry.
 TDX_REPORT_DATA = b"tdx-nonce-commitment" + b"\x00" * (64 - len(b"tdx-nonce-commitment"))
@@ -178,8 +178,10 @@ def test_a_fake_dcap_tool_upgrades_the_tdx_level(monkeypatch: pytest.MonkeyPatch
         del raw
         return subprocess.CompletedProcess([], 0, stdout=b"ok", stderr=b"")
 
-    monkeypatch.setattr("dev_org.providers.attestation.intel_tdx._dcap_available", lambda: True)
-    monkeypatch.setattr("dev_org.providers.attestation.intel_tdx._run_dcap", fake_run)
+    monkeypatch.setattr(
+        "dev_org.adapters.machines.providers.attestation.intel_tdx._dcap_available", lambda: True
+    )
+    monkeypatch.setattr("dev_org.adapters.machines.providers.attestation.intel_tdx._run_dcap", fake_run)
     result = verify_quote(_raw_tdx_quote(), TDX_REPORT_DATA)
     assert result["level"] == VerificationLevel.CRYPTOGRAPHIC.value
 
@@ -191,7 +193,9 @@ def test_a_fake_dcap_tool_that_rejects_refuses_the_quote(monkeypatch: pytest.Mon
         del raw
         return subprocess.CompletedProcess([], 1, stdout=b"", stderr=b"bad signature")
 
-    monkeypatch.setattr("dev_org.providers.attestation.intel_tdx._dcap_available", lambda: True)
-    monkeypatch.setattr("dev_org.providers.attestation.intel_tdx._run_dcap", fake_run)
+    monkeypatch.setattr(
+        "dev_org.adapters.machines.providers.attestation.intel_tdx._dcap_available", lambda: True
+    )
+    monkeypatch.setattr("dev_org.adapters.machines.providers.attestation.intel_tdx._run_dcap", fake_run)
     with pytest.raises(AttestationError, match="DCAP rejected"):
         verify_quote(_raw_tdx_quote(), TDX_REPORT_DATA)

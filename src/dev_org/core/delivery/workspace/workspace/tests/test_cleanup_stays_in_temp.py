@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.workspace import housekeeping
+from dev_org.core.delivery.workspace.workspace import housekeeping
 
 if TYPE_CHECKING:
     import pathlib

@@ -82,7 +82,7 @@ deterministic transport double.
 
 ## Related
 
-- `src/dev_org/agents/remote_engine.py` (the adapter), `src/dev_org/cli.py`
+- `src/dev_org/adapters/agents/remote_engine.py` (the adapter), `src/dev_org/cli.py`
   (the `--node` wiring at the delivery entry), `decisions/`
   (ADR-DEV-011, ADR-DEV-012, ADR-DEV-016),
   `tests/test_remote_dispatch.py`.

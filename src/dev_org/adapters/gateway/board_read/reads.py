@@ -1,6 +1,6 @@
 """The loop's board reads: what is open on the board right now (issue #1867).
 
-Moved out of ``dev_org.service`` without a change in behaviour; the service
+Moved out of ``dev_org.service.loop.service`` without a change in behaviour; the service
 keeps its old names as aliases until its callers move here (slice S6 of
 docs/design/module-map.md).
 """
@@ -13,26 +13,28 @@ import subprocess
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.board import BoardIssue, dependency_states
-from dev_org.core.board_holds import files_of_open_prs, pr_claims, waits_in_inbox
-from dev_org.core.branches import issue_number_from_branch
-from dev_org.core.delivery_error import GITHUB_UNREACHABLE, DeliveryError
-from dev_org.core.labels import ensure as ensure_labels
-from dev_org.core.slice_parser import parse_issue
-from dev_org.gateway.board_read.closed_keep import keep_closed
-from dev_org.gateway.board_read.expert_reads import expert_lines
-from dev_org.gateway.board_read.inbox_keep import hold_edited, keep_inbox
-from dev_org.gateway.board_read.kept_copy import (
+from dev_org.adapters.gateway.board_read.closed_keep import keep_closed
+from dev_org.adapters.gateway.board_read.expert_reads import expert_lines
+from dev_org.adapters.gateway.board_read.inbox_keep import hold_edited, keep_inbox
+from dev_org.adapters.gateway.board_read.kept_copy import (
     journal_read_from_copy,
     read_copy,
 )
-from dev_org.gateway.board_read.kept_copy import (
+from dev_org.adapters.gateway.board_read.kept_copy import (
     keep as keep_copy,
 )
-from dev_org.gateway.board_read.trust_reads import newest_ready_actor
-from dev_org.gateway.board_read.trust_reads import with_trust as trust_facts
-from dev_org.gateway.dependency_reads import closed_dependency_states as read_closed_dependency_states
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.adapters.gateway.board_read.trust_reads import newest_ready_actor
+from dev_org.adapters.gateway.board_read.trust_reads import with_trust as trust_facts
+from dev_org.adapters.gateway.dependency_reads import (
+    closed_dependency_states as read_closed_dependency_states,
+)
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.model.board.board import BoardIssue, dependency_states
+from dev_org.model.board.board_holds import files_of_open_prs, pr_claims, waits_in_inbox
+from dev_org.model.contracts.delivery_error import GITHUB_UNREACHABLE, DeliveryError
+from dev_org.model.names.branches import issue_number_from_branch
+from dev_org.model.names.labels import ensure as ensure_labels
+from dev_org.model.slices.slice_parser import parse_issue
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -40,7 +42,7 @@ if TYPE_CHECKING:
     # Each read takes ``run``, the caller's way to run ``gh`` with a token
     # (the token helper's ``run_gh`` in the service), so the gateway never
     # imports the token helper that itself imports the gateway (issue #1659).
-    from dev_org.core.adapter_contracts.gateway import GhRunner
+    from dev_org.model.contracts.adapter_contracts.gateway import GhRunner
 
 
 #: The most open issues one read returns; a read this long may lack some.

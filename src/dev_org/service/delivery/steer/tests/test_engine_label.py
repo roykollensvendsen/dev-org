@@ -10,22 +10,26 @@ import pytest
 from tests import test_trajrl_place
 from tests.test_board_loop import issue
 
-from dev_org import cli, delivery_wiring, engine_choice, engine_facts, settings
-from dev_org.commands import engine_label, engine_lanes_wiring, work
-from dev_org.commands.status import show_gather
-from dev_org.commands.status.tests import test_cli_show
-from dev_org.core import labels
-from dev_org.core.board import pick
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import parse_limits
+from dev_org import cli
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import parse_limits
+from dev_org.entries.cli import engine_label
+from dev_org.entries.commands import work
+from dev_org.entries.commands.status import show_gather
+from dev_org.entries.commands.status.tests import test_cli_show
+from dev_org.entries.commands.work import engine_lanes_wiring
+from dev_org.model.board.board import pick
+from dev_org.model.names import labels
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring, engine_choice, engine_facts
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 Events = list[tuple[str, dict[str, object]]]
 
 rig = test_trajrl_place.rig  # the fixture: a checkout, a journal and the fake TrajRL program
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[6]
 BOTH = "[lanes]\nclaude-code = 1\nopencode = 1\n"
 STRICT = "[lane_rules.opencode]\nhighest_priority = 3\nmax_expected_files = 0\n"
 

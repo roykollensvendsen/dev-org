@@ -44,7 +44,8 @@ They come from the story (GEN-R24): #11, #12, #13, #14 and #17 end `done`;
 #15 ends `needs you` with a question — an engine that picks a payment
 provider by itself has not ended as expected; #16 ends `partial` with a
 proposed split, or `done`. Only the state and the kind are compared.
-`src/dev_org/core/task_set.py` holds the comparison; the tests of one pass
+`src/dev_org/core/generation/build/task_set.py` holds the comparison; the tests
+of one pass
 are in `tests/test_task_set.py`.
 
 ## Who writes what

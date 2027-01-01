@@ -13,16 +13,16 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core.adapter_contracts.gateway import MergeAdapter, PartialReleaseAdapter
-from dev_org.policy.engine import CREATE_PR, MERGE, PUBLISH_BRANCH
+from dev_org.foundation.policy.engine import CREATE_PR, MERGE, PUBLISH_BRANCH
+from dev_org.model.contracts.adapter_contracts.gateway import MergeAdapter, PartialReleaseAdapter
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from dev_org.core.adapter_contracts.board import BoardAdapter
-    from dev_org.core.adapter_contracts.gateway import GitPrAdapter
-    from dev_org.policy.engine import PolicyEngine
-    from dev_org.state.operation_journal import PostgresOperationJournal
+    from dev_org.foundation.policy.engine import PolicyEngine
+    from dev_org.foundation.state.operation_journal import PostgresOperationJournal
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
+    from dev_org.model.contracts.adapter_contracts.gateway import GitPrAdapter
 
 
 @dataclass

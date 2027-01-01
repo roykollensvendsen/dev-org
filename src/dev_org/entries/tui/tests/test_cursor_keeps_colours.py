@@ -14,10 +14,10 @@ from rich.color import Color
 from rich.text import Text
 from textual.app import App, ComposeResult
 
-from dev_org.tui import screens
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.widgets import Table
-from dev_org.tui.world import World
+from dev_org.entries.tui import screens
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.widgets import Table
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     from textual.strip import Strip

@@ -22,12 +22,18 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.ci_waiting import CiWaiter
-from dev_org.core.lifecycle import COMPLETED, IN_PROGRESS, READY_FOR_REPROCESSING, WAITING, TaskLifecycle
-from dev_org.gateway.service import GatewayService
-from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.ci.ci_waiting import CiWaiter
+from dev_org.foundation.policy.engine import CREATE_PR, PolicyEngine, Rule
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.lifecycle import (
+    COMPLETED,
+    IN_PROGRESS,
+    READY_FOR_REPROCESSING,
+    WAITING,
+    TaskLifecycle,
+)
 
 REPO = "roykollensvendsen/dev-org"
 

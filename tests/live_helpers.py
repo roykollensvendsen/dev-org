@@ -17,7 +17,7 @@ import subprocess
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.providers.attestation import ask_report_script
+from dev_org.adapters.machines.providers.attestation import ask_report_script
 
 if TYPE_CHECKING:
     from collections.abc import Callable

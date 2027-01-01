@@ -45,7 +45,7 @@ Two facts driven the shape chosen:
 
 ## Decision
 
-`src/dev_org/completion.py` holds the one table (command -> short help, and
+`src/dev_org/entries/cli/completion.py` holds the one table (command -> short help, and
 command -> the options that command accepts, each with its own help). The CLI
 builds its `argparse` subparsers from that table, and `dev-org completion bash|zsh`
 prints a completion function generated from the same table. The two surfaces
@@ -72,10 +72,10 @@ changes.
 
 ## Related
 
-- `src/dev_org/completion.py` (the command names and the generation),
-  `src/dev_org/command_options.py` (the options, moved to a file of their own),
+- `src/dev_org/entries/cli/completion.py` (the command names and the generation),
+  `src/dev_org/entries/cli/command_options.py` (the options, moved to a file of their own),
   `src/dev_org/cli.py` (the parser built from it).
-- `tests/test_cli_completion.py`, `src/dev_org/state/tests/test_cli_help.py`,
+- `tests/test_cli_completion.py`, `src/dev_org/foundation/state/tests/test_cli_help.py`,
   `tests/test_documented_commands.py` (the worked-example tax).
 - `decisions/ADR-DEV-013` (top-level composition roots) and
   `decisions/ADR-DEV-012` (the core depends on contracts, never on concretes).

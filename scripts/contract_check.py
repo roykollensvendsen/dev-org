@@ -17,7 +17,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from dev_org.core.contracts import (
+from dev_org.core.plan.modules.contracts import (
     Declared,
     consumer_tests,
     contract_change,

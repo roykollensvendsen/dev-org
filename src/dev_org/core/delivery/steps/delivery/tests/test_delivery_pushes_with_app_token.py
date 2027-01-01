@@ -17,9 +17,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import gh_app_run
-from dev_org.core.board_loop import TRANSIENT_FAILURE_REASONS
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, git_auth
+from dev_org.core.board.loop.board_loop import TRANSIENT_FAILURE_REASONS
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner, git_auth
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     import pathlib

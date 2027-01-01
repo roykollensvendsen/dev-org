@@ -24,8 +24,8 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.comments.out_of_draft import ChecksRun, CommentWriter, render_out_of_draft
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
+from dev_org.core.merge.gate.comments.out_of_draft import ChecksRun, CommentWriter, render_out_of_draft
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, PARTIAL_LABEL
 
 #: The labels a draft carried that a ready pull request must not keep (GIT-R20).
 DRAFT_LABELS = (PARTIAL_LABEL, NEEDS_SPLIT_LABEL)

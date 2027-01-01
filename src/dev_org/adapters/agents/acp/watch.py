@@ -17,8 +17,8 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.agents import engine_finish as finish
-from dev_org.core.adapter_contracts.engine import EngineError, SessionUsage
+from dev_org.adapters.agents import engine_finish as finish
+from dev_org.model.contracts.adapter_contracts.engine import EngineError, SessionUsage
 
 if TYPE_CHECKING:
     from collections.abc import Callable

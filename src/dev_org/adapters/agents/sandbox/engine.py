@@ -26,15 +26,15 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.sandbox.room import LEFTOVER_FILE, OUT_OF_TIME, WORK_HERE_RULE
-from dev_org.agents.sandbox_quarantine import git, take_bundle
-from dev_org.core.adapter_contracts.engine import REPORT_PATH, DeliveryPartialError, EngineError
+from dev_org.adapters.agents.sandbox.room import LEFTOVER_FILE, OUT_OF_TIME, WORK_HERE_RULE
+from dev_org.adapters.agents.sandbox_quarantine import git, take_bundle
+from dev_org.model.contracts.adapter_contracts.engine import REPORT_PATH, DeliveryPartialError, EngineError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.providers.sandbox_io import ExecResult, SandboxIO, SandboxSpec
-    from dev_org.state.models import Attempt, Task
+    from dev_org.adapters.machines.providers.sandbox_io import ExecResult, SandboxIO, SandboxSpec
+    from dev_org.foundation.state.models import Attempt, Task
 
 #: The longest gap issue #347 allows between two progress rows, in seconds.
 MAX_PROGRESS_GAP_S = 60.0

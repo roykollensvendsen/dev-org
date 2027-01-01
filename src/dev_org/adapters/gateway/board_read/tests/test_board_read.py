@@ -5,10 +5,11 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run, service
-from dev_org.core.board import BoardIssue
-from dev_org.gateway.board_read import reads
-from dev_org.gateway.local import LocalBoard
+from dev_org.adapters.gateway.board_read import reads
+from dev_org.adapters.gateway.local import LocalBoard
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import gh_app_run
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pathlib

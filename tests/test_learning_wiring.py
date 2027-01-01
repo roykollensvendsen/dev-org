@@ -15,25 +15,28 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from dev_org import engine_facts, quality_refresh, settings
-from dev_org.commands import learning_wiring, merge_step_wiring, workspace_round
-from dev_org.core import ready_on_ci_round, stranded_drafts
-from dev_org.core.merge import MergeStateStore
-from dev_org.loop_wiring import merge_pass
-from dev_org.loop_wiring import merge_step as loop_merge_step
+from dev_org.core.merge.drafts import ready_on_ci_round, stranded_drafts
+from dev_org.core.merge.steps.merge import MergeStateStore
+from dev_org.entries.cli import learning_wiring, quality_refresh
+from dev_org.entries.commands.merge import merge_step_wiring
+from dev_org.entries.commands.work import workspace_round
+from dev_org.service import settings
+from dev_org.service.delivery import engine_facts
+from dev_org.service.loop.loop_wiring import merge_pass
+from dev_org.service.loop.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts"))
 check_pr_body = importlib.import_module("check_pr_body")
 
 SKILL = "skills/dev-org-testing/SKILL.md"
 GUIDE = "src/dev_org/core/AGENTS.md"
-RISKY = "src/dev_org/policy/AGENTS.md"
+RISKY = "src/dev_org/foundation/policy/AGENTS.md"
 SKILL_TEXT = "# Testing\n\nRun the module's own tests first.\n"
 LEARNED = SKILL_TEXT + "Give a fake clock to a test that waits.\n"
 OWN = "fix: Keep it\n\nIssue: #10\nAttempt: a-1\nEngine: e\nModel: m\nSession: s"

@@ -1,11 +1,11 @@
 """Chooses the machines adapters behind the core's machines door (issue #3502).
 
-The core's door (``dev_org.core.machines_door``) names what a command may ask
+The core's door (``dev_org.model.machines.machines_door``) names what a command may ask
 of a machine. This module is the composition that picks who answers: the
 runtime for this machine's places and disks, the providers for a rented room,
 and the ssh nodes for the loop's other machines (issue #3532). Those own every
 answer; nothing is worked out here. The machine ``dev-org deploy`` sets up is
-picked in ``dev_org.host_choice``.
+picked in ``dev_org.service.hosts.host_choice``.
 """
 
 from __future__ import annotations
@@ -13,29 +13,29 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.ssh import NodeLanes
-from dev_org.agents.ssh.node import ssh_nodes
-from dev_org.providers.jobs import new_key, resolve_commit, run_job
-from dev_org.providers.sandbox_io import SandboxIO
-from dev_org.providers.spend import SpendGuard
-from dev_org.runtime.capacity import InFlight, machine_places, with_draining
-from dev_org.runtime.disk_guard import disk_guard
-from dev_org.trace_records import rented_rows
+from dev_org.adapters.agents.ssh import NodeLanes
+from dev_org.adapters.agents.ssh.node import ssh_nodes
+from dev_org.adapters.machines.providers.jobs import new_key, resolve_commit, run_job
+from dev_org.adapters.machines.providers.sandbox_io import SandboxIO
+from dev_org.adapters.machines.providers.spend import SpendGuard
+from dev_org.adapters.machines.runtime.capacity import InFlight, machine_places, with_draining
+from dev_org.adapters.machines.runtime.disk_guard import disk_guard
+from dev_org.foundation.state.trace_records import rented_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence, Sized
     from pathlib import Path
 
-    from dev_org.agents.ssh.node import SshNode
-    from dev_org.core.machines_door import (
+    from dev_org.adapters.agents.ssh.node import SshNode
+    from dev_org.core.run.machines.places_door import RentedMachines
+    from dev_org.model.machines.machines_door import (
         BuildLanes,
         JobRequest,
         JobResult,
         LoopMachine,
         RentedRooms,
     )
-    from dev_org.core.places import Limits, Places
-    from dev_org.core.places_door import RentedMachines
+    from dev_org.model.machines.places import Limits, Places
 
 
 class _ThisMachine:

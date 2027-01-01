@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.commands import loop_stop_reason
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.entries.commands.work import loop_stop_reason
 
 if TYPE_CHECKING:
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
-WATCH_LOOP_PID = Path(__file__).resolve().parents[5] / "scripts" / "night-watch-loop-pid.sh"
+WATCH_LOOP_PID = Path(__file__).resolve().parents[7] / "scripts" / "night-watch-loop-pid.sh"
 
 
 class _Drain:

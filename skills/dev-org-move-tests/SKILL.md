@@ -1,6 +1,6 @@
 ---
 name: dev-org-move-tests
-description: Move a module's tests, specification part and design notes into its own folder, and change how a pull request chooses its tests, without breaking CI or the test choice. Use when working on epic #5765 or #1026, moving files out of the shared tests/ folder or the shared specification, or changing src/dev_org/core/module_tests.py or import_reach.py.
+description: Move a module's tests, specification part and design notes into its own folder, and change how a pull request chooses its tests, without breaking CI or the test choice. Use when working on epic #5765 or #1026, moving files out of the shared tests/ folder or the shared specification, or changing src/dev_org/core/delivery/checks/module_tests.py or import_reach.py.
 last_reviewed: 2026-12-30 (lessons from issues #5758, #5759, #5766, #5773 and #6012, Roy 29.12)
 ---
 
@@ -26,7 +26,7 @@ folder. These are the lessons from the first day of the work.
 
 ## The rules of the test choice
 
-- `src/dev_org/core/module_tests.py` is loaded by CI before the project is
+- `src/dev_org/core/delivery/checks/module_tests.py` is loaded by CI before the project is
   installed, with the machine's own Python. It may import the standard
   library alone. A test checks its import statements with `ast`. Naming the
   package inside a function, as a first try before loading a file by path,
@@ -74,8 +74,8 @@ folder. These are the lessons from the first day of the work.
   folders. A moved test that writes state would then touch the live loop's
   files. Add an autouse fixture setting `DEVORG_STATE_DIR` and
   `DEVORG_CONFIG_DIR` to `tmp_path`, as
-  `src/dev_org/gateway/board_read/tests/conftest.py` does, unless the folder
-  already has one (`steer/tests`, `tui/tests`). Three copies exist on 30.12;
+  `src/dev_org/adapters/gateway/board_read/tests/conftest.py` does, unless the folder
+  already has one (`service/delivery/steer/tests`, `entries/tui/tests`). Three copies exist on 30.12;
   a shared pytest plugin would be the better home before more are added.
 - Leave a one-line link where a specification heading stood, so old links
   still resolve.
@@ -85,7 +85,7 @@ folder. These are the lessons from the first day of the work.
 - Two pull requests that both add a section to the end of
   `docs/design/module-map.md` conflict. Keep both sections when you resolve
   it.
-- A new command must be added to a class in `src/dev_org/policy/owner_only.py`.
+- A new command must be added to a class in `src/dev_org/foundation/policy/owner_only.py`.
   A command that only reads goes under LOOK. The merge pass holds any change
   to that file for review, so say in the pull request that the command only
   reads.

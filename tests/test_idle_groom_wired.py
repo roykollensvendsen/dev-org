@@ -13,16 +13,19 @@ from typing import Any
 
 import pytest
 
-from dev_org import board_wiring, engine_facts, loop_events, stuck_pr_wiring
-from dev_org.agents.groom_proposer import GroomProposer, split_comment
-from dev_org.commands import work
-from dev_org.core import loop_handover
-from dev_org.core.backlog_groom import GROOM_MARKER, GroomNeed
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import parse_limits
-from dev_org.core.split.proposal import SPLIT_MARKER, newest_proposal
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS
+from dev_org.adapters.agents.groom_proposer import GroomProposer, split_comment
+from dev_org.core.board.loop import loop_handover
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import parse_limits
+from dev_org.core.plan.slices.split.proposal import SPLIT_MARKER, newest_proposal
+from dev_org.entries.commands import work
+from dev_org.model.backlog.backlog_groom import GROOM_MARKER, GroomNeed
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.board import stuck_pr_wiring
+from dev_org.service.delivery import engine_facts
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import loop_events
+from dev_org.service.loop.loop_wiring.groom_split import SPLIT_STEPS
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n- [ ] 2. Two.\n\n"

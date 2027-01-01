@@ -30,7 +30,7 @@ import live_state_writes
 import pytest
 from _pytest.junitxml import xml_key
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -201,7 +201,7 @@ def message(test: str, found: list[str], candidates: tuple[str, ...]) -> str:
     if tuple(candidates) not in ((), (test,)):
         running = ", ".join(candidates)
         text += f"; seen by worker {_running_tests.WORKER}, tests running on any worker then: {running}"
-    return text + "; give the test folders of its own through dev_org.state.forms"
+    return text + "; give the test folders of its own through dev_org.foundation.state.forms"
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,15 @@
+# dev-org's own backup of old issues and pull requests.
+# A domain folder of ADR-DEV-047. It may import a sibling domain of its layer only
+# when it is listed under uses, and the siblings listed sit earlier in the layer's
+# domain order; the lower layers it reads are listed as well.
+
+[module]
+name = "dev_org.foundation.archive"
+purpose = "dev-org's own backup of old issues and pull requests."
+uses = [
+    "dev_org.foundation.state",
+]
+
+# Who looks after the domain folder: read by dev-org who and the delivery brief.
+[maintainers]
+module_expert = "AGENTS.md"

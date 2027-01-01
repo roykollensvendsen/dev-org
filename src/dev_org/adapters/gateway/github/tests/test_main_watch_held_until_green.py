@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import datetime as dt
 
-from dev_org.core import main_watch
-from dev_org.core.main_watch import MainRun
-from dev_org.core.main_watch_step import MainWatchStep
-from dev_org.gateway.github.main_watch import GitHubMainWatchMixin
+from dev_org.adapters.gateway.github.main_watch import GitHubMainWatchMixin
+from dev_org.core.merge.main_watch import main_watch
+from dev_org.core.merge.main_watch.main_watch import MainRun
+from dev_org.core.merge.main_watch.main_watch_step import MainWatchStep
 
 T0 = dt.datetime(2026, 12, 23, 9, 56, tzinfo=dt.UTC)
 RED_SHA = "d17e747a" + "0" * 32

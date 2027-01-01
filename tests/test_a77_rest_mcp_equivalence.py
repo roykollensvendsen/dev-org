@@ -26,16 +26,16 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.core.session_registry import SessionRegistry
-from dev_org.gateway.clock import CLOCK_ENV
-from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
-from dev_org.identity import IdentityDeniedError, verify_identity
-from dev_org.mcp import McpServer, McpService
-from dev_org.policy import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
-from dev_org.rest import RestService
-from dev_org.state import PostgresStore
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.gateway.clock import CLOCK_ENV
+from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
+from dev_org.core.run.sessions.session_registry import SessionRegistry
+from dev_org.entries.api.mcp import McpServer, McpService
+from dev_org.entries.api.rest import RestService
+from dev_org.foundation.policy import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
+from dev_org.foundation.state import PostgresStore
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.support.identity import IdentityDeniedError, verify_identity
 
 ROOT = pathlib.Path(__file__).parent.parent
 CORE = ROOT / "src" / "dev_org" / "core"
@@ -170,10 +170,10 @@ def test_both_entries_share_one_identity_boundary_and_deny_the_same(monkeypatch)
 
 
 def test_identity_is_one_shared_function_not_two_copies():
-    """The REST and MCP entries import the same verifier from dev_org.identity."""
-    from dev_org.identity import verify_identity as canonical  # noqa: PLC0415 - deliberately local, asserting shared identity
-    from dev_org.mcp.identity import verify_identity as via_mcp  # noqa: PLC0415 - deliberately local
-    from dev_org.rest.service import verify_identity as via_rest  # noqa: PLC0415 - deliberately local
+    """The REST and MCP entries import the same verifier from dev_org.foundation.support.identity."""
+    from dev_org.entries.api.mcp.identity import verify_identity as via_mcp  # noqa: PLC0415 - deliberately local
+    from dev_org.entries.api.rest.service import verify_identity as via_rest  # noqa: PLC0415 - deliberately local
+    from dev_org.foundation.support.identity import verify_identity as canonical  # noqa: PLC0415 - deliberately local, asserting shared identity
 
     assert via_mcp is canonical
     assert via_rest is canonical
@@ -365,14 +365,14 @@ def test_core_cannot_import_a_concrete_adapter_so_the_gateway_is_the_only_path()
     explicitly for the delivery record.
     """
     concrete = (
-        "dev_org.gateway.github",
-        "dev_org.gateway.redmine",
-        "dev_org.gateway.local",
-        "dev_org.gateway.outside_agents",
-        "dev_org.agents.acp",
-        "dev_org.agents.claude_code",
-        "dev_org.agents.codex_adapter",
-        "dev_org.agents.http_adapter",
+        "dev_org.adapters.gateway.github",
+        "dev_org.adapters.gateway.redmine",
+        "dev_org.adapters.gateway.local",
+        "dev_org.adapters.gateway.outside_agents",
+        "dev_org.adapters.agents.acp",
+        "dev_org.adapters.agents.claude_code",
+        "dev_org.adapters.agents.codex_adapter",
+        "dev_org.adapters.agents.http_adapter",
     )
     offenders: list[str] = []
     for path in CORE.glob("*.py"):

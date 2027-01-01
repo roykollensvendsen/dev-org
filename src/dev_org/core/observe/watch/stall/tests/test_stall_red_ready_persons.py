@@ -13,10 +13,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from dev_org.core.stall import watch as stall_watch
+from dev_org.core.observe.watch.stall import watch as stall_watch
 
 _TRACE = (
-    (Path(__file__).resolve().parents[5] / "tests")
+    (Path(__file__).resolve().parents[7] / "tests")
     / "fixtures"
     / "stalls"
     / "red_ready_on_a_persons_branch.jsonl"

@@ -19,26 +19,26 @@ import pytest
 from tests.test_scenario_stopped import HopelessBoard
 from tests.test_stopped_note_posted import CHECKED, ISSUE, _Board, _Rig
 
-from dev_org.agents.protocol import DeliveryPartialError, EngineError
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.commands import status
-from dev_org.core import checks_handback
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery.stopped_note import NOTED
-from dev_org.core.labels import (
+from dev_org.adapters.agents.protocol import DeliveryPartialError, EngineError
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.steps.delivery.stopped_note import NOTED
+from dev_org.entries.commands import status
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.lifecycle import OUTCOME_COMPLETE, AttemptOutcome, CriterionEvidence
+from dev_org.model.names.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
     READY_LABEL,
     STOPPED_LABEL,
     TYPE_DELIVERY_LABEL,
 )
-from dev_org.core.lifecycle import OUTCOME_COMPLETE, AttemptOutcome, CriterionEvidence
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.core.delivery.tests.test_draft_closes_after_three import _StepEngine
+    from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _StepEngine
 
     Events = list[tuple[str, dict[str, object]]]
 
@@ -174,7 +174,7 @@ def test_the_stopped_issue_does_not_wait_for_the_operator(rig: _Rig, monkeypatch
 def test_two_failures_and_then_a_pull_request_leave_the_issue_not_stopped(rig: _Rig) -> None:
     """AC3: the third attempt opens a ready pull request, so the issue is never labelled ``stopped``."""
     judged = AttemptOutcome(OUTCOME_COMPLETE, (CriterionEvidence(1, "a criterion", CHECKED),))
-    rig.patch.setattr("dev_org.core.delivery.attempt.attempt_outcome", lambda **_: judged)
+    rig.patch.setattr("dev_org.core.delivery.steps.delivery.attempt.attempt_outcome", lambda **_: judged)
     rig.board = _Board()  # an issue that can be delivered: the engine alone fails twice
     rig.gateway = rig.board
     engine = _FailsFirst(fails=2, then=rig.engine)

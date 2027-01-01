@@ -1,6 +1,6 @@
 """``dev-org approve``: carrying a split proposal out exactly once.
 
-src/dev_org/core/split/ carries the newest proposal out (BOARD-R30):
+src/dev_org/core/plan/slices/split/ carries the newest proposal out (BOARD-R30):
 each new slice is created once -- found again by its hidden marker on a
 resume -- the old issue keeps only its own criteria with a moved line,
 the ``answered`` comment is written, and ``needs:split`` comes off the
@@ -17,19 +17,19 @@ import argparse
 
 import pytest
 
-from dev_org.cli_shell import CliError, Exit
-from dev_org.commands import approve as approve_command
-from dev_org.core.slice_parser import Criterion, parse_slice
-from dev_org.core.split import (
+from dev_org.core.plan.slices.split import (
     SplitError,
     SplitPart,
     SplitProposal,
     carry_out_split,
     render_proposal_comment,
 )
-from dev_org.core.split.tests.split_board import CRITERIA, NOW, FakeBoard
-from dev_org.core.split.tests.split_board import issue_body as _body
-from dev_org.core.split.tests.split_board import timeout_board as _timeout_board
+from dev_org.core.plan.slices.split.tests.split_board import CRITERIA, NOW, FakeBoard
+from dev_org.core.plan.slices.split.tests.split_board import issue_body as _body
+from dev_org.core.plan.slices.split.tests.split_board import timeout_board as _timeout_board
+from dev_org.entries.cli.cli_shell import CliError, Exit
+from dev_org.entries.commands import approve as approve_command
+from dev_org.model.slices.slice_parser import Criterion, parse_slice
 
 
 def test_approve_carries_out_a_timeout_split_exactly_once() -> None:
@@ -215,7 +215,7 @@ def test_the_approve_command_carries_out_the_split(
 ) -> None:
     board = _timeout_board()
     monkeypatch.setattr(approve_command, "_board_for", lambda _repo: board)
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: False)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: False)
     code = approve_command.approve(argparse.Namespace(issue="16", repo="owner/repo", dry_run=False))
     assert code == 0
     assert "split #16 into #23" in capsys.readouterr().out

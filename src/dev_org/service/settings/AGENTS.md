@@ -1,6 +1,6 @@
 # The operator's settings
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -43,15 +43,15 @@ stops every delivery, as a missing model once did for hours.
 - A missing setting gives an empty value here; the caller decides whether that
   refuses a delivery. Never guess a default the specification does not name.
 - A key's value is never printed or logged; name the key and its file.
-- Every folder comes from `dev_org.state.forms`, never from `Path.home()`.
+- Every folder comes from `dev_org.foundation.state.forms`, never from `Path.home()`.
 
 ## What it may use
 
 Only what `uses` in `module.toml` lists: the limits' shape and parser in
-`dev_org.core.limits`, and the folders in `dev_org.state.forms`. Never import
+`dev_org.core.board.loop.limits`, and the folders in `dev_org.foundation.state.forms`. Never import
 the loop, the deliveries or the commands; they call this folder.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-fix-upward-import](../../../skills/dev-org-fix-upward-import/SKILL.md)
+- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-fix-upward-import](../../../../skills/dev-org-fix-upward-import/SKILL.md)

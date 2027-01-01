@@ -16,8 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.labels import READY_LABEL
-from dev_org.core.waiting_blockers import READY_RELIEF_RULE, READY_UNDO_HINT, ready_relief_record
+from dev_org.model.board.waiting_blockers import READY_RELIEF_RULE, READY_UNDO_HINT, ready_relief_record
+from dev_org.model.names.labels import READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable

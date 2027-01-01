@@ -12,14 +12,14 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org.agents.quality_python import imports_at
+from dev_org.adapters.agents.quality_python import imports_at
 
 SRC = Path(__file__).resolve().parents[3]
 #: Each generation module and the later module it no longer imports.
 REMOVED = {
-    "core/candidate.py": "core.scheduler",
-    "core/evaluation.py": "core.ci_waiting",
-    "core/scenario_run.py": "core.comments",
+    "core/generation/switch/candidate.py": "core.board.loop.scheduler",
+    "core/generation/judge/evaluation.py": "core.merge.ci.ci_waiting",
+    "core/generation/scenarios/scenario_run.py": "core.merge.gate.comments",
 }
 
 

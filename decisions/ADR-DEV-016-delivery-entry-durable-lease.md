@@ -74,8 +74,8 @@ recorded against the PR — in the PR body and in the journal's `open_pr` payloa
 ## Related
 
 - `src/dev_org/cli.py` (the delivery entry wiring), `src/dev_org/core/delivery.py`
-  (the runner's verified head), `src/dev_org/gateway/service.py` and
-  `src/dev_org/state/operation_journal.py` (the durable lease),
+  (the runner's verified head), `src/dev_org/adapters/gateway/service.py` and
+  `src/dev_org/foundation/state/operation_journal.py` (the durable lease),
   `src/dev_org/core/board_loop.py` (the A05 board lease).
 - `tests/test_delivery_entry.py`, `tests/test_restart_recovery.py`.
 - Issues #90/#91 (durable event log and operations journal), #104 (board loop).

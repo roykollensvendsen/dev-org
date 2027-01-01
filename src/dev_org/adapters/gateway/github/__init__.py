@@ -13,17 +13,17 @@ import urllib.parse
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
-from dev_org.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
-from dev_org.gateway.github.backlog_copy import GitHubBacklogCopyMixin
-from dev_org.gateway.github.ci import GitHubCiMixin
-from dev_org.gateway.github.client import JSON, GitHubClient, rebase_taking_main
-from dev_org.gateway.github.conflicts import GitHubConflictsMixin
-from dev_org.gateway.github.issue_history import GitHubIssueHistoryMixin
-from dev_org.gateway.github.pulls import GitHubPullsMixin
-from dev_org.gateway.github.rework_comments import GitHubReworkCommentsMixin
-from dev_org.gateway.github_sent_back import ConflictReturnMixin
-from dev_org.gateway.migration import WORK_V1
+from dev_org.adapters.gateway.github.already_on_main import GitHubAlreadyOnMainMixin
+from dev_org.adapters.gateway.github.backlog_copy import GitHubBacklogCopyMixin
+from dev_org.adapters.gateway.github.ci import GitHubCiMixin
+from dev_org.adapters.gateway.github.client import JSON, GitHubClient, rebase_taking_main
+from dev_org.adapters.gateway.github.conflicts import GitHubConflictsMixin
+from dev_org.adapters.gateway.github.issue_history import GitHubIssueHistoryMixin
+from dev_org.adapters.gateway.github.pulls import GitHubPullsMixin
+from dev_org.adapters.gateway.github.rework_comments import GitHubReworkCommentsMixin
+from dev_org.adapters.gateway.github_sent_back import ConflictReturnMixin
+from dev_org.adapters.gateway.migration import WORK_V1
+from dev_org.model.board.board_states import BoardCard, BoardSnapshot, BoardUnreadableError, BoardWriteError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

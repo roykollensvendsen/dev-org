@@ -5,9 +5,9 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.idle_groom_round import groom_after_empty_look
-from dev_org.loop_wiring.stopped_step import BoardStopped, diagnosis, kept_work
+from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.stopped_step import BoardStopped, diagnosis, kept_work
 
 BODY = (
     "## Why\n\nA coupling.\n\n## Acceptance criteria\n\n"

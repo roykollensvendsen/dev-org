@@ -13,11 +13,11 @@ import functools
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.tui import app, keybar
-from dev_org.tui.keybar import DOES, KEY, KeyBar
-from dev_org.tui.tests.complexity_door import complexity
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.tui import app, keybar
+from dev_org.entries.tui.keybar import DOES, KEY, KeyBar
+from dev_org.entries.tui.tests.complexity_door import complexity
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 if TYPE_CHECKING:
     from types import ModuleType

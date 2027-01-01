@@ -11,16 +11,18 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import cli, delivery_wiring
-from dev_org.commands import rented_lanes, rented_places, work
-from dev_org.core.limits import parse_limits
+from dev_org import cli
+from dev_org.core.board.loop.limits import parse_limits
+from dev_org.entries.commands import work
+from dev_org.entries.commands.work import rented_lanes, rented_places
+from dev_org.service.delivery import delivery_wiring
 
 if TYPE_CHECKING:
     import types
 
     import pytest
 
-WIRING = "dev_org.delivery_wiring"
+WIRING = "dev_org.service.delivery.delivery_wiring"
 
 
 def _imported_modules(path: pathlib.Path) -> set[str]:

@@ -20,16 +20,17 @@ from datetime import UTC, datetime
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org import delivery_wiring, engine_choice, settings
-from dev_org.commands import engine_lanes_wiring, loop_drain
-from dev_org.core import restart_handoff
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.engine_lanes import EngineLanes
-from dev_org.core.board_loop.lanes import overlapping_issues
-from dev_org.core.limits import lanes_line
-from dev_org.core.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S, SplitCadence, fill_free_lanes
-from dev_org.core.review_retry import Review, ReviewRetry, SentBack
-from dev_org.runtime import capacity
+from dev_org.adapters.machines.runtime import capacity
+from dev_org.core.board.loop import restart_handoff
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.engine_lanes import EngineLanes
+from dev_org.core.board.loop.board_loop.lanes import overlapping_issues
+from dev_org.core.board.loop.limits import lanes_line
+from dev_org.core.board.loop.loop_cycle import SPLIT_PROPOSAL_INTERVAL_S, SplitCadence, fill_free_lanes
+from dev_org.core.merge.gate.review_retry import Review, ReviewRetry, SentBack
+from dev_org.entries.commands.work import engine_lanes_wiring, loop_drain
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring, engine_choice
 
 
 def _cycle_on(board, *, max_concurrent: int) -> tuple[int, list[str]]:

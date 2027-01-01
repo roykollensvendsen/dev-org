@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.ready_on_ci_round import WaitingDrafts
-from dev_org.core.red_pr_sweep import FROM_MAIN_EVENT, SWEPT_EVENT, RedPrSweep
+from dev_org.core.merge.ci.red_pr_sweep import FROM_MAIN_EVENT, SWEPT_EVENT, RedPrSweep
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts
 
 if TYPE_CHECKING:
     from pathlib import Path

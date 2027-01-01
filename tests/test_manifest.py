@@ -27,7 +27,7 @@ from dev_org.core import (
     ManifestLoader,
     ManifestRefusedError,
 )
-from dev_org.core.manifest import MANIFEST_VERSION
+from dev_org.core.generation.extensions.manifest import MANIFEST_VERSION
 
 
 def make_loader() -> ManifestLoader:

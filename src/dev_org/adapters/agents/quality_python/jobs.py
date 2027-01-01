@@ -12,7 +12,7 @@ import ast
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.language import Unit
+from dev_org.model.contracts.adapter_contracts.language import Unit
 
 if TYPE_CHECKING:
     from pathlib import Path

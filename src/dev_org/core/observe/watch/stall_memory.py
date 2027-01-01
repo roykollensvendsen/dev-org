@@ -6,7 +6,7 @@ holds only the rule names, the memory's file, and loading and saving it.
 loading the merge pass the watch itself leans on. It sits beside the
 ``core/stall`` folder, not in it: the quality measure counts that folder as one
 module, and a reader of a file inside it would still reach the whole watch.
-Its only dev_org import is ``dev_org.state.forms``, which imports nothing from
+Its only dev_org import is ``dev_org.foundation.state.forms``, which imports nothing from
 dev_org, for the folder the memory lives in (GEN-R37).
 """
 
@@ -17,7 +17,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

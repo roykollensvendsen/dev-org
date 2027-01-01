@@ -10,7 +10,7 @@ before a third attempt is spent. The note names the evidence it acted on,
 and flags any criterion the last draft showed only the owner can carry out
 (a second machine, the owner's hands) as an owner-run part of its own.
 
-It lives beside :mod:`dev_org.core.split` and reuses its note writers, so
+It lives beside :mod:`dev_org.core.plan.slices.split` and reuses its note writers, so
 the count-based split module does not grow.
 """
 
@@ -21,11 +21,9 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.comments import CommentBoard, post_split_note
-from dev_org.core.flow.step_failures import step_of
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
-from dev_org.core.slice_parser import Criterion, parse_slice
-from dev_org.core.split import (
+from dev_org.core.merge.gate.comments import CommentBoard, post_split_note
+from dev_org.core.observe.flow.flow.step_failures import step_of
+from dev_org.core.plan.slices.split import (
     ANSWERED_MARKER,
     SPLIT_MARKER,
     SplitFlag,
@@ -33,12 +31,14 @@ from dev_org.core.split import (
     proposal_to_dict,
     validate_proposal,
 )
-from dev_org.core.split.render import _proposal_lines, _word_number, _wrap_lines
+from dev_org.core.plan.slices.split.render import _proposal_lines, _word_number, _wrap_lines
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.model.slices.slice_parser import Criterion, parse_slice
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 @dataclass(frozen=True)

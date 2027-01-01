@@ -14,10 +14,10 @@ import re
 import psycopg
 import pytest
 
-from dev_org import cli_errors
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import durable_store
-from dev_org.core.quality import measure as quality
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.cli import durable_store
+from dev_org.service.loop import cli_errors
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src" / "dev_org"
@@ -32,10 +32,10 @@ STORE_ONLY = (
     "compare",
     "cooperate",
     "doctor/checks",
-    "flow",
-    "inbox",
+    "flow/__init__",
+    "inbox/__init__",
     "knowledge",
-    "message",
+    "message/__init__",
     "next",
     "roles",
     "send",
@@ -106,11 +106,13 @@ def test_no_module_outside_the_service_calls_its_private_store_helpers() -> None
 
 def test_the_commands_that_only_open_the_store_do_not_import_the_service() -> None:
     """These commands depend on the store door, not the whole service."""
-    service_import = re.compile(r"^from dev_org(?: import .*\bservice\b|\.service import)", re.MULTILINE)
+    service_import = re.compile(
+        r"^from dev_org\.service\.loop(?: import .*\bservice\b|\.service import)", re.MULTILINE
+    )
     found = [
         name
         for name in STORE_ONLY
-        if service_import.search((SOURCE / "commands" / f"{name}.py").read_text(encoding="utf-8"))
+        if service_import.search((SOURCE / "entries" / "commands" / f"{name}.py").read_text(encoding="utf-8"))
     ]
     assert found == []
 
@@ -122,5 +124,5 @@ FAN_IN_BEFORE = 52
 def test_the_quality_measure_counts_fifteen_fewer_modules_on_the_service() -> None:
     """The number `dev-org quality --json` reports fell by at least fifteen."""
     doc = quality.measure(SOURCE, adapter=PythonAdapter())
-    (service,) = [m for m in doc["modules"] if m["module"] == "service"]
+    (service,) = [m for m in doc["modules"] if m["module"] == "service.loop.service"]
     assert service["fan_in"] <= FAN_IN_BEFORE - 15

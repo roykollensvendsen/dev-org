@@ -1,7 +1,7 @@
 """Keep each open epic's progress list true, one look at a time (issue #5671).
 
 An epic is an issue that collects others, its children. The rules and the
-texts are in ``dev_org.core.epic``; this step hands them GitHub's issues at
+texts are in ``dev_org.core.plan.spec.epic``; this step hands them GitHub's issues at
 each merge pass. The first look reads every issue once. Each later look asks
 only for what has changed since, so a quiet look costs one call and writes
 nothing.
@@ -12,8 +12,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.epic import EpicBoard, child_issue, children_from, decide_epic_update, last_change
-from dev_org.core.labels import TYPE_EPIC_LABEL
+from dev_org.core.plan.spec.epic import EpicBoard, child_issue, children_from, decide_epic_update, last_change
+from dev_org.model.names.labels import TYPE_EPIC_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

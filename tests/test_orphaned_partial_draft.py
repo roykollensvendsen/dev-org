@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org.agents.protocol import DeliveryPartialError
-from dev_org.core import ready_on_ci_round, stranded_drafts
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.merge import MergeService, MergeState
+from dev_org.adapters.agents.protocol import DeliveryPartialError
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.merge.drafts import ready_on_ci_round, stranded_drafts
+from dev_org.core.merge.steps.merge import MergeService, MergeState
 
 if TYPE_CHECKING:
     import pathlib

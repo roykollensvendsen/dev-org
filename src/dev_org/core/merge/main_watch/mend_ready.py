@@ -5,7 +5,7 @@ it in ten minutes, but the draft sat green for half an hour. A draft turns
 ready on a green CI only when every criterion has a named test in the
 engine's report, and the watch's issue names its tests in its criteria
 instead. This module reads those tests from the criteria, so the ready-on-CI
-round (:mod:`dev_org.core.ready_on_ci_round`) can wait on CI for the draft,
+round (:mod:`dev_org.core.merge.drafts.ready_on_ci_round`) can wait on CI for the draft,
 and names a mend's draft that still sits green after :data:`STUCK_AFTER`.
 """
 

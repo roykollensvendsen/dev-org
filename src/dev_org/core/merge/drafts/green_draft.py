@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import draft_promote
-from dev_org.core.branches import issue_number_from_branch
+from dev_org.core.merge.drafts import draft_promote
+from dev_org.model.names.branches import issue_number_from_branch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

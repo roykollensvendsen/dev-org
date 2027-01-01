@@ -15,7 +15,7 @@ import traceback
 import _world
 from textual.widgets import DataTable
 
-from dev_org.tui.top import DevOrgTop
+from dev_org.entries.tui.top import DevOrgTop
 
 WORLD = _world.reader()
 STARTS = [[], ["2"], ["3"], ["4"], ["5"], ["6"], ["enter"]] + [["enter"] + ["tab"] * n for n in range(1, 5)]

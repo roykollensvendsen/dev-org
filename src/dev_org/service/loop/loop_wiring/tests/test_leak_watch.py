@@ -7,9 +7,9 @@ import json
 from datetime import date
 from typing import TYPE_CHECKING
 
-from dev_org.commands import health
-from dev_org.core.leak_lesson import LESSON_TITLE, NOT_MEASURED, health_line, read_kept
-from dev_org.loop_wiring import leak_watch
+from dev_org.core.merge.main_watch.leak_lesson import LESSON_TITLE, NOT_MEASURED, health_line, read_kept
+from dev_org.entries.commands import health
+from dev_org.service.loop.loop_wiring import leak_watch
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -94,6 +94,6 @@ def test_health_shows_the_kept_leak_verdict(
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: None)
-    monkeypatch.setattr("dev_org.service.read_trace_records", lambda _path: [])
+    monkeypatch.setattr("dev_org.service.loop.service.read_trace_records", lambda _path: [])
     assert health.health(argparse.Namespace()) == 0
     assert "test leaks: unknown (2 runs unread)" in capsys.readouterr().out.splitlines()

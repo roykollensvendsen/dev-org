@@ -14,16 +14,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.entry_service import EntryService
-from dev_org.mcp import acts, views
-from dev_org.mcp.registry import Tool, ToolGroup, ToolRegistry, role_access_level
+from dev_org.entries.api.mcp import acts, views
+from dev_org.entries.api.mcp.registry import Tool, ToolGroup, ToolRegistry, role_access_level
+from dev_org.service.loop.entry_service import EntryService
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.entry_service import EntryRecords
-    from dev_org.identity import PrincipalContext
-    from dev_org.policy.engine import PolicyEngine
+    from dev_org.foundation.policy.engine import PolicyEngine
+    from dev_org.foundation.support.identity import PrincipalContext
+    from dev_org.service.loop.entry_service import EntryRecords
 
 
 class McpService:

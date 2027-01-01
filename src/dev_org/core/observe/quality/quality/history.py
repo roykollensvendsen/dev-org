@@ -16,13 +16,13 @@ from itertools import combinations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality.measure import module_of
+from dev_org.core.observe.quality.quality.measure import module_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.adapter_contracts.language import FileFacts
-    from dev_org.core.quality.profile import Profile
+    from dev_org.core.observe.quality.quality.profile import Profile
+    from dev_org.model.contracts.adapter_contracts.language import FileFacts
 
 #: Records older than this many days keep only the last commit of each day.
 THIN_DAYS = 30
@@ -31,9 +31,11 @@ TREND_MEASURES = ("grade", "lines", "cc_max", "over_10", "functions_over_80", "c
 #: The system measure that lists the files taking the whole record store (issue #3095, epic #2917).
 WHOLE_STORE = "whole_store"
 #: The names the record store's whole contract is imported by.
-STORE_NAMES = frozenset({"state.Store", "state.store.Store"})
+STORE_NAMES = frozenset({"foundation.state.Store", "foundation.state.store.Store"})
 #: The files that join dev-org's parts together, where taking the whole store is meant.
-STORE_ENTRIES = frozenset({"service.py", "rest/service.py", "mcp/service.py"})
+STORE_ENTRIES = frozenset(
+    {"service/loop/service.py", "entries/api/rest/service.py", "entries/api/mcp/service.py"}
+)
 
 
 def whole_store(facts: Iterable[FileFacts]) -> list[str] | None:
@@ -54,7 +56,7 @@ def _all_imports(file: FileFacts) -> frozenset[str] | None:
 
 
 def _joins_store(path: str) -> bool:
-    return path.startswith("state/") or path in STORE_ENTRIES
+    return path.startswith("foundation/state/") or path in STORE_ENTRIES
 
 
 def big_functions(facts: Iterable[FileFacts], profile: Profile) -> list[dict[str, Any]]:

@@ -14,12 +14,12 @@ import shlex
 from typing import TYPE_CHECKING, Any
 
 from dev_org.cli import COMMANDS, build_parser, main
-from dev_org.cli_shell import Exit
-from dev_org.command_options import COMMAND_OPTIONS
-from dev_org.commands import durable_store
-from dev_org.commands import help as _help
-from dev_org.commands import sessions as sessions_command
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.cli import durable_store
+from dev_org.entries.cli.cli_shell import Exit
+from dev_org.entries.cli.command_options import COMMAND_OPTIONS
+from dev_org.entries.commands import help as _help
+from dev_org.entries.commands import sessions as sessions_command
+from dev_org.foundation.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     import argparse

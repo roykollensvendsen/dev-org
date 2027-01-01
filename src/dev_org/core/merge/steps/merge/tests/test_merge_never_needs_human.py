@@ -9,8 +9,8 @@ in another case than the constant, as a person may type it on GitHub.
 
 from __future__ import annotations
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.merge import HELD_BY_HAND, MergeDecision, MergePolicy, MergeService, MergeState
+from dev_org.core.merge.steps.merge import HELD_BY_HAND, MergeDecision, MergePolicy, MergeService, MergeState
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
 
 NUMBER = "6084"
 TYPED_LABEL = "Needs:Human"

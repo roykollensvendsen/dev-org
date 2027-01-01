@@ -1,7 +1,7 @@
 """The commands reach the machines through the core's one door (issue #3811).
 
 Epic #3322 asks that an interface reach the core through one small door per
-area. Issue #3502 moved the commands onto ``dev_org.core.machines_door``;
+area. Issue #3502 moved the commands onto ``dev_org.model.machines.machines_door``;
 these tests hold every command to it, and show the two commands that rent or
 reach a machine still answer as they did.
 """
@@ -16,22 +16,22 @@ from typing import Any
 import pytest
 from tests import test_architecture as rules
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.ssh import NodeLanes
-from dev_org.commands import node_work, node_work_wiring
-from dev_org.commands import sandbox as sandbox_cmd
-from dev_org.core.quality import measure
-from dev_org.core.quality import profile as quality_profile
-from dev_org.providers.tests import test_sandbox_job as sandbox_tests
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.agents.ssh import NodeLanes
+from dev_org.adapters.machines.providers.tests import test_sandbox_job as sandbox_tests
+from dev_org.core.observe.quality.quality import measure
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.entries.commands import sandbox as sandbox_cmd
+from dev_org.entries.commands.work import node_work, node_work_wiring
 
-COMMANDS = rules.SRC / "commands"
+COMMANDS = rules.SRC / "entries" / "commands"
 #: The machines a command may only reach through the door: the rented-room
 #: layer, its old name, and the ssh adapters for the loop's other machines.
 MACHINES = (
     "dev_org.machines",
-    "dev_org.providers",
-    "dev_org.runtime",
-    "dev_org.agents.ssh",
+    "dev_org.adapters.machines.providers",
+    "dev_org.adapters.machines.runtime",
+    "dev_org.adapters.agents.ssh",
 )
 #: The stand-in room the sandbox tests rent, shared rather than copied.
 room = sandbox_tests.room
@@ -78,7 +78,7 @@ def test_no_command_imports_the_machines_adapter(modules: dict[str, dict[str, An
     shortcuts = [
         (name, line["to"])
         for name, module in modules.items()
-        if name.startswith("commands.")
+        if name.startswith("entries.commands.")
         for line in module["shortcut_lines"]
         if line["to"] in layer
     ]
@@ -100,12 +100,12 @@ def test_the_machine_commands_answer_as_before_through_the_door(
         str, local_lanes=1, on_event=lambda _kind, _payload: None, settings_file=settings_file
     )
     assert (isinstance(deliver, NodeLanes), width) == (True, 3)
-    assert "dev_org.core.machines_door" in _imports(Path(node_work.__file__))
+    assert "dev_org.model.machines.machines_door" in _imports(Path(node_work.__file__))
 
 
 def test_the_door_adds_no_cycle_and_no_upward_import(modules: dict[str, dict[str, Any]]) -> None:
     """AC3: the door and the commands sit in no cycle, and none imports up the layers."""
-    checked = {name: m for name, m in modules.items() if name.startswith("commands.")}
-    checked["core.machines_door"] = modules["core.machines_door"]
+    checked = {name: m for name, m in modules.items() if name.startswith("entries.commands.")}
+    checked["model.machines.machines_door"] = modules["model.machines.machines_door"]
     assert [name for name, m in checked.items() if m["in_cycle"]] == []
     assert [name for name, m in checked.items() if m["upward_imports"]] == []

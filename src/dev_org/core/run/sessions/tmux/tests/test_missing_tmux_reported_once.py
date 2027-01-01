@@ -16,11 +16,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import tmux
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.loop_wiring.tmux import _tmux_tick as tick
-from dev_org.sinks import loop_journal
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.run.sessions import tmux
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.journal.sinks import loop_journal
+from dev_org.service.loop.loop_wiring.tmux import _tmux_tick as tick
 
 if TYPE_CHECKING:
     from pathlib import Path

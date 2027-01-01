@@ -7,9 +7,9 @@ import inspect
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import verdicts
-from dev_org.core.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.model.results import verdicts
+from dev_org.model.results.verdicts import CriterionVerdict, VerdictKind, tick_criteria_in_body
 
 #: Criteria 1 and 3 are proven; 2 is only claimed, and no verdict speaks of a fourth.
 VERDICTS = (

@@ -14,11 +14,11 @@ import threading
 import time
 from typing import Any
 
-from dev_org.voice.look import LookService
-from dev_org.voice.say import SIMULATED_PREFIX
-from dev_org.voice.steer import SEEN_TIMEOUT_SECONDS, SteerService
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.say import SIMULATED_PREFIX
+from dev_org.entries.voice.steer import SEEN_TIMEOUT_SECONDS, SteerService
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 ANSWER_TEXT = "Use the card provider's own invoice product."
 SAY_TEXT = "Keep the currency symbol in front of the amount."

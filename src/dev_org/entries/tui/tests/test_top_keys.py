@@ -1,4 +1,4 @@
-""":mod:`dev_org.tui.app` moves within a screen and narrows it (issue #957, part of issue #780).
+""":mod:`dev_org.entries.tui.app` moves within a screen and narrows it (issue #957, part of issue #780).
 
 Tab and Shift+Tab move the cursor between the tables of a screen without
 ever changing level, the filters that are on show on every screen (``0``
@@ -23,11 +23,11 @@ import pytest
 from textual.pilot import Pilot
 from textual.widgets import DataTable, Static
 
-from dev_org import cli_view
-from dev_org.tui import app, command, dialogs, screens, sections
-from dev_org.tui.keybar import KeyBar
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.cli import cli_view
+from dev_org.entries.tui import app, command, dialogs, screens, sections
+from dev_org.entries.tui.keybar import KeyBar
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "top-keys"
 ANSI = re.compile(r"\033\[[0-9;?]*[a-zA-Z]")

@@ -14,20 +14,20 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.branches import is_module_file, merge_module_lists
-from dev_org.gateway.github import rebase_taking_main
+from dev_org.adapters.gateway.github import rebase_taking_main
+from dev_org.model.names.branches import is_module_file, merge_module_lists
 
 if TYPE_CHECKING:
     import pathlib
 
-MODULE = "src/dev_org/backlog/module.toml"
+MODULE = "src/dev_org/foundation/archive/backlog/module.toml"
 
 BASE = (
     "[module]\n"
-    'name = "dev_org.backlog"\n'
+    'name = "dev_org.foundation.archive.backlog"\n'
     "tests = [\n"
-    '    "src/dev_org/backlog/tests/test_backlog_edit.py",\n'
-    '    "src/dev_org/backlog/tests/test_backlog_closed_copy.py",\n'
+    '    "src/dev_org/foundation/archive/backlog/tests/test_backlog_edit.py",\n'
+    '    "src/dev_org/foundation/archive/backlog/tests/test_backlog_closed_copy.py",\n'
     "]\n"
     "\n"
     "[maintainers]\n"
@@ -35,14 +35,17 @@ BASE = (
 )
 
 # Commit 1ec2690ee on main appended the restore test.
-MAIN = BASE.replace('copy.py",\n]', 'copy.py",\n    "src/dev_org/backlog/tests/test_backlog_restore.py",\n]')
+MAIN = BASE.replace(
+    'copy.py",\n]',
+    'copy.py",\n    "src/dev_org/foundation/archive/backlog/tests/test_backlog_restore.py",\n]',
+)
 
 # PR #5143 appended the differences test at the same spot.
 BRANCH = BASE.replace('copy.py",\n]', 'copy.py",\n    "tests/test_backlog_differences.py",\n]')
 
 JOINED = BASE.replace(
     'copy.py",\n]',
-    'copy.py",\n    "src/dev_org/backlog/tests/test_backlog_restore.py",\n    "tests/test_backlog_differences.py",\n]',
+    'copy.py",\n    "src/dev_org/foundation/archive/backlog/tests/test_backlog_restore.py",\n    "tests/test_backlog_differences.py",\n]',
 )
 
 
@@ -61,7 +64,7 @@ def _commit(repo: pathlib.Path, text: str, message: str) -> None:
 def _diverged(tmp_path: pathlib.Path, main_text: str = MAIN, branch_text: str = BRANCH) -> pathlib.Path:
     """A repository whose ``work`` branch and ``main`` each changed one module file."""
     repo = tmp_path / "repo"
-    (repo / "src" / "dev_org" / "backlog").mkdir(parents=True)
+    (repo / "src" / "dev_org" / "foundation" / "archive" / "backlog").mkdir(parents=True)
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.email", "t@example.org")
     _git(repo, "config", "user.name", "t")
@@ -86,13 +89,14 @@ def test_merge_keeps_both_new_tests_with_mains_first() -> None:
 
 def test_merge_writes_a_test_both_sides_added_once() -> None:
     branch = BRANCH.replace(
-        'differences.py",\n', 'differences.py",\n    "src/dev_org/backlog/tests/test_backlog_restore.py",\n'
+        'differences.py",\n',
+        'differences.py",\n    "src/dev_org/foundation/archive/backlog/tests/test_backlog_restore.py",\n',
     )
     assert merge_module_lists(MAIN, branch, BASE) == JOINED
 
 
 def test_merge_refuses_a_side_that_removed_a_test() -> None:
-    branch = BRANCH.replace('    "src/dev_org/backlog/tests/test_backlog_edit.py",\n', "")
+    branch = BRANCH.replace('    "src/dev_org/foundation/archive/backlog/tests/test_backlog_edit.py",\n', "")
     assert merge_module_lists(MAIN, branch, BASE) is None
 
 
@@ -107,14 +111,14 @@ def test_the_rebase_replays_pr_5143_and_keeps_both_test_names(tmp_path: pathlib.
     rebase_taking_main(str(repo), frozenset(), base="main")
     text = (repo / MODULE).read_text(encoding="utf-8")
     assert text == JOINED
-    assert "src/dev_org/backlog/tests/test_backlog_restore.py" in text
+    assert "src/dev_org/foundation/archive/backlog/tests/test_backlog_restore.py" in text
     assert "tests/test_backlog_differences.py" in text
     assert _git(repo, "merge-base", "HEAD", "main").strip() == _git(repo, "rev-parse", "main").strip()
 
 
 def test_a_clash_elsewhere_in_a_module_file_still_aborts_the_rebase(tmp_path: pathlib.Path) -> None:
-    main = BASE.replace('"dev_org.backlog"', '"dev_org.backlog_main"')
-    branch = BASE.replace('"dev_org.backlog"', '"dev_org.backlog_work"')
+    main = BASE.replace('"dev_org.foundation.archive.backlog"', '"dev_org.foundation.archive.backlog_main"')
+    branch = BASE.replace('"dev_org.foundation.archive.backlog"', '"dev_org.foundation.archive.backlog_work"')
     repo = _diverged(tmp_path, main, branch)
     before = _git(repo, "rev-parse", "HEAD")
     with pytest.raises(RuntimeError, match=r"module\.toml"):

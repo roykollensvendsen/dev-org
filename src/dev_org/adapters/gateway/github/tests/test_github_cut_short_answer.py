@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from dev_org.gateway.github.client import GitHubClient
-from dev_org.gateway.github.cut_short import READ_TRIES
+from dev_org.adapters.gateway.github.client import GitHubClient
+from dev_org.adapters.gateway.github.cut_short import READ_TRIES
 
 
 class _Answer(io.BytesIO):

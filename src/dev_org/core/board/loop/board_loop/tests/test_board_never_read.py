@@ -30,15 +30,15 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring
-from dev_org.core.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 SRC = ROOT / "src" / "dev_org"
 
 #: A read of the board's field values: the GraphQL selection or a gh project listing.
@@ -46,12 +46,12 @@ FIELD_READ = re.compile(r"\bfieldValues\s*\(|\bitem-list\b|\bproject\b[\"'\s,]+v
 
 #: The modules that only write ``Status`` and ``Now`` to the board (BOARD-R21).
 WRITERS = (
-    "src/dev_org/gateway/github/__init__.py",
-    "src/dev_org/core/board_states.py",
+    "src/dev_org/adapters/gateway/github/__init__.py",
+    "src/dev_org/model/board/board_states.py",
 )
 
 #: The keeper's one comparison read (BOARD-R21), by module and constant; it never feeds a pick.
-KEEPER_READ = ("src/dev_org/gateway/github/__init__.py", "_PROJECT_QUERY")
+KEEPER_READ = ("src/dev_org/adapters/gateway/github/__init__.py", "_PROJECT_QUERY")
 
 
 def _constant_lines(text: str, constant: str) -> set[int]:
@@ -133,7 +133,7 @@ def test_a_read_of_field_values_in_a_writer_still_fails() -> None:
 
 
 def test_a_made_up_file_that_reads_the_board_fails_the_check() -> None:
-    name = "src/dev_org/core/board_loop/planted.py"
+    name = "src/dev_org/core/board/loop/board_loop/planted.py"
 
     found = field_reads_in(PLANTED, name)
 

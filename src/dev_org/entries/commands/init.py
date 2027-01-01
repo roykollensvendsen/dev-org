@@ -16,9 +16,10 @@ from __future__ import annotations
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, settings
-from dev_org.core import repository_fill, repository_readiness
-from dev_org.hub_init import hub_init
+from dev_org.core.plan.repository import repository_fill, repository_readiness
+from dev_org.entries.cli import cli_shell
+from dev_org.foundation.support.hub_init import hub_init
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import argparse

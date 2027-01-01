@@ -15,9 +15,11 @@ from typing import Any, cast
 
 import pytest
 
-from dev_org.core import checks_handback, draft_body, junit_results
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.lifecycle import attempt_outcome
+from dev_org.core.delivery.checks import checks_handback
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.merge.drafts import draft_body
+from dev_org.model.board.lifecycle import attempt_outcome
+from dev_org.model.results import junit_results
 
 _JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites><testsuite name="pytest" errors="1" failures="1" tests="3">

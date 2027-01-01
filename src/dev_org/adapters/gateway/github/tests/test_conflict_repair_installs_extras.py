@@ -7,7 +7,7 @@ back without saying why.
 
 from __future__ import annotations
 
-from dev_org.gateway.github.conflicts import GitHubConflictsMixin
+from dev_org.adapters.gateway.github.conflicts import GitHubConflictsMixin
 
 
 class _Recording(GitHubConflictsMixin):

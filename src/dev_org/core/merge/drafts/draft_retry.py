@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.lifecycle import OUTCOME_FAILED
+from dev_org.model.board.lifecycle import OUTCOME_FAILED
 
 if TYPE_CHECKING:
     from collections.abc import Callable

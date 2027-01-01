@@ -9,12 +9,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import engine_choice, settings
-from dev_org.agents import registry
-from dev_org.agents.codex_adapter import CODEX_VERSION
-from dev_org.core.adapter_contracts.engine import EngineError
-from dev_org.core.delivery.messages import delivery_trailers
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents import registry
+from dev_org.adapters.agents.codex_adapter import CODEX_VERSION
+from dev_org.core.delivery.steps.delivery.messages import delivery_trailers
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.model.contracts.adapter_contracts.engine import EngineError
+from dev_org.service import settings
+from dev_org.service.delivery import engine_choice
 
 if TYPE_CHECKING:
     import pathlib

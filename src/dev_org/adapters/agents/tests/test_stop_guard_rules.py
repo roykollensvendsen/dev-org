@@ -7,10 +7,10 @@ import pathlib
 import time
 from typing import TYPE_CHECKING, cast
 
-from dev_org.agents import stop_guard
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.agents.stop_guard import StopGuard
-from dev_org.core.delivery import on_main
+from dev_org.adapters.agents import stop_guard
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.agents.stop_guard import StopGuard
+from dev_org.core.delivery.steps.delivery import on_main
 
 if TYPE_CHECKING:
     from pathlib import Path

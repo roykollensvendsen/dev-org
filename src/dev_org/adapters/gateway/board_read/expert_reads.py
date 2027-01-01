@@ -12,10 +12,10 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.expert_names import named_experts
+from dev_org.model.slices.expert_names import named_experts
 
 if TYPE_CHECKING:
-    from dev_org.core.adapter_contracts.gateway import GhRunner
+    from dev_org.model.contracts.adapter_contracts.gateway import GhRunner
 
 #: How long, in seconds, the read of one expert file may take (DEL-R51).
 READ_TIMEOUT = 30

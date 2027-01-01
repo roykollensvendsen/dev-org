@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 
 from rich.console import Console
 
-from dev_org.core import delivery_hooks
-from dev_org.gateway import pr_shots
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway import pr_shots
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.delivery.attempts import delivery_hooks
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -110,7 +110,7 @@ def _deliver(changed: Sequence[str], tmp_path: Path) -> tuple[FakeHost, FakeRunn
 
 
 def test_a_delivery_that_changes_the_view_posts_its_pictures(tmp_path: Path) -> None:
-    host, runner, traced = _deliver(["src/dev_org/tui/top.py", "tests/test_top.py"], tmp_path)
+    host, runner, traced = _deliver(["src/dev_org/entries/tui/top.py", "tests/test_top.py"], tmp_path)
     assert [pr for pr, _ in host.edits] == ["1500"]
     body = host.edits[0][1]
     assert body.startswith("Intent of PR #1500.\n\n<!-- before-and-after:start -->\n## Before and after\n")
@@ -128,14 +128,14 @@ def test_a_delivery_that_changes_the_view_posts_its_pictures(tmp_path: Path) -> 
 def test_the_throwaway_checkouts_sit_beside_the_delivery_checkout(tmp_path: Path) -> None:
     checkout = tmp_path / "attempt"
     checkout.mkdir()
-    _, runner, _ = _deliver(["src/dev_org/tui/top.py"], checkout)
+    _, runner, _ = _deliver(["src/dev_org/entries/tui/top.py"], checkout)
     trees = [Path(cmd[4]) for cmd in runner.ran if cmd[:3] == ["git", "worktree", "add"]]
     assert len(trees) == 2
     assert all(tree.parent.parent == tmp_path for tree in trees)
 
 
 def test_a_delivery_that_leaves_the_view_alone_posts_no_pictures(tmp_path: Path) -> None:
-    host, runner, _ = _deliver(["src/dev_org/core/board.py", "docs/readme.md"], tmp_path)
+    host, runner, _ = _deliver(["src/dev_org/model/board/board.py", "docs/readme.md"], tmp_path)
     assert host.edits == []
     assert host.files == {}
     assert runner.ran == []
@@ -152,12 +152,14 @@ def test_a_delivery_that_opened_no_pull_request_runs_no_step() -> None:
 
 
 def test_the_core_reaches_the_pictures_only_through_its_own_protocol() -> None:
-    tree = ast.parse((SRC / "core" / "delivery_hooks.py").read_text())
+    tree = ast.parse((SRC / "core" / "delivery" / "attempts" / "delivery_hooks.py").read_text())
     imported = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)] + [
         alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
     ]
-    assert not [m for m in imported if m.startswith(("dev_org.gateway", "dev_org.agents"))]
-    run = (SRC / "attempts" / "run.py").read_text()  # the engine run of a delivery (issue #2209)
+    assert not [m for m in imported if m.startswith(("dev_org.adapters.gateway", "dev_org.adapters.agents"))]
+    run = (
+        SRC / "service" / "delivery" / "attempts" / "run.py"
+    ).read_text()  # the engine run of a delivery (issue #2209)
     assert "delivery_hooks.deliver_then(" in run
     assert '"after_delivery"' in run
     assert callable(GitHubAdapter.after_delivery)

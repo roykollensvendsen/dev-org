@@ -13,9 +13,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import board_states
-from dev_org.core.board_states import Card, IssueFacts, build_cards
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.model.board import board_states
+from dev_org.model.board.board_states import Card, IssueFacts, build_cards
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 MARK = "next to be picked"

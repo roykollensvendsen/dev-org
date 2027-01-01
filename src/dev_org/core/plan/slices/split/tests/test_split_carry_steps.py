@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.split import SplitError, carry_out_split
-from dev_org.core.split.tests.split_board import CRITERIA, NOW
-from dev_org.core.split.tests.split_board import issue_body as _body
-from dev_org.core.split.tests.split_board import timeout_board as _timeout_board
+from dev_org.core.plan.slices.split import SplitError, carry_out_split
+from dev_org.core.plan.slices.split.tests.split_board import CRITERIA, NOW
+from dev_org.core.plan.slices.split.tests.split_board import issue_body as _body
+from dev_org.core.plan.slices.split.tests.split_board import timeout_board as _timeout_board
 
 
 def test_a_proposal_that_breaks_a_rule_names_the_check_step_and_the_rule() -> None:

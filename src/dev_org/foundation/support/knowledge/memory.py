@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-from dev_org.state.models import KnowledgeRecord
+from dev_org.foundation.state.models import KnowledgeRecord
 
 
 class KnowledgeRecords(Protocol):

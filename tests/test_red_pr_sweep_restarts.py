@@ -11,9 +11,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import red_pr_sweep
-from dev_org.core.ready_on_ci_round import WaitingDrafts
-from dev_org.core.red_pr_sweep import RedPrSweep
+from dev_org.core.merge.ci import red_pr_sweep
+from dev_org.core.merge.ci.red_pr_sweep import RedPrSweep
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -16,8 +16,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import service
-from dev_org.core.escalation import (
+from dev_org.core.delivery.attempts.escalation import (
     ALREADY_RUNNING,
     DAILY_CAP_REACHED,
     LOOP_DOWN,
@@ -38,7 +37,8 @@ from dev_org.core.escalation import (
     repeated_failure_case,
     standing_alarm_case,
 )
-from dev_org.loop_wiring import escalation as escalation_wiring
+from dev_org.service.loop import service
+from dev_org.service.loop.loop_wiring import escalation as escalation_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable

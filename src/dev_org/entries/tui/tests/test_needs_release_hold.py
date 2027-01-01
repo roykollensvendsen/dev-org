@@ -14,11 +14,11 @@ import subprocess
 from rich.console import Console
 from textual.widgets import DataTable, Static
 
-from dev_org.follow import needs
-from dev_org.tui import command, dialogs
-from dev_org.tui.keybar import KeyBar
-from dev_org.tui.needs_hold import what_cell
-from dev_org.tui.top import DevOrgTop
+from dev_org.entries.tui import command, dialogs
+from dev_org.entries.tui.keybar import KeyBar
+from dev_org.entries.tui.needs_hold import what_cell
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.service.journal.follow import needs
 
 REPO = "roykollensvendsen/dev-org"
 HELD = {"number": 7, "title": "Show the link", "labels": [{"name": "needs:human"}], "createdAt": ""}

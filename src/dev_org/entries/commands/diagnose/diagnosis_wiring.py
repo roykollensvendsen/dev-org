@@ -1,6 +1,6 @@
 """The loop's event sink, with every unexplained failure sent to a diagnosis (t-GH-2026).
 
-The failure diagnosis policy (``dev_org.core.failure_diagnosis``) starts one
+The failure diagnosis policy (``dev_org.core.delivery.failures.failure_diagnosis``) starts one
 session per unexplained failure, but only once a caller hands it an engine
 and the trace. This seam is that caller: it chooses the Claude Code engine
 (ADR-DEV-012), gives the policy the diagnoses already in the trace so a
@@ -22,9 +22,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org import settings
-from dev_org.core import attempt_claim
-from dev_org.core.failure_diagnosis import (
+from dev_org.core.board.loop.repeat_guard import attempt_from_record
+from dev_org.core.delivery.attempts import attempt_claim
+from dev_org.core.delivery.failures.failure_diagnosis import (
     DAILY_LIMIT,
     FailureDiagnosis,
     issue_of,
@@ -33,14 +33,14 @@ from dev_org.core.failure_diagnosis import (
     parse_daily_limit,
     passing,
 )
-from dev_org.core.repeat_guard import attempt_from_record
-from dev_org.state import forms
+from dev_org.foundation.state import forms
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
     from pathlib import Path
 
-    from dev_org.core.failure_diagnosis import DiagnosisEngine
+    from dev_org.core.delivery.failures.failure_diagnosis import DiagnosisEngine
 
 Sink = Callable[[str, dict[str, object]], None]
 Run = Callable[[Callable[[], None]], None]

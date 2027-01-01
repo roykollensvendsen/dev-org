@@ -12,13 +12,13 @@ import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org import gh_app_run
-from dev_org.core.board_loop import stuck_from
+from dev_org.core.board.loop.board_loop import stuck_from
+from dev_org.service.hosts import gh_app_run
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.board_loop.open_pr_limit import StuckPr
+    from dev_org.core.board.loop.board_loop.open_pr_limit import StuckPr
 
 Rows = list[dict[str, object]]
 _FIELDS = "number,isDraft,body,createdAt,mergeable,statusCheckRollup"

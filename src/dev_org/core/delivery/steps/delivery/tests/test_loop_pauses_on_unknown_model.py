@@ -10,12 +10,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.commands import status as status_module
-from dev_org.core.adapter_contracts.engine import ModelUnknownError
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery.tests.test_engine_error import FailingEngine, _runner, workspace
-from dev_org.state.store import InMemoryStore
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery.tests.test_engine_error import FailingEngine, _runner, workspace
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.contracts.adapter_contracts.engine import ModelUnknownError
 
 if TYPE_CHECKING:
     import pathlib

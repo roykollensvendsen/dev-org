@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors
-from dev_org.commands import durable_store
-from dev_org.core.comm import SessionComms
-from dev_org.knowledge.memory import KnowledgeProposal, ScopeRefusedError
+from dev_org.core.run.sessions.comm import SessionComms
+from dev_org.entries.cli import durable_store
+from dev_org.foundation.support.knowledge.memory import KnowledgeProposal, ScopeRefusedError
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse

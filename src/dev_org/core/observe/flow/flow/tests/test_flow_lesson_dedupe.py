@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.commands.flow_lessons import FlowLessonParts, responding_sink
-from dev_org.core.flow import response as flow_response
-from dev_org.core.flow.diagnosis import Diagnosis, Finding
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import FlowResponse, Response
+from dev_org.core.observe.flow.flow import response as flow_response
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding
+from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.flow.flow.response import FlowResponse, Response
+from dev_org.entries.commands.flow.flow_lessons import FlowLessonParts, responding_sink
 
 MODEL = "engy/deepseek-v4-flash-0731"
 AT = datetime(2026, 12, 25, 10, 3, tzinfo=UTC)
@@ -110,7 +110,7 @@ def test_every_lesson_touched_is_journalled_with_key_and_number(monkeypatch: pyt
         AT - timedelta(hours=2), AT, {}, (), (Finding("model-calls-fail", "x", (1,), ("a",), evidence),)
     )
     monkeypatch.setattr(flow_response, "diagnose", lambda *_a, **_k: diagnosis)
-    monkeypatch.setattr("dev_org.commands.flow_lessons.read_trace", lambda _t: [])
+    monkeypatch.setattr("dev_org.entries.commands.flow.flow_lessons.read_trace", lambda _t: [])
     sink = responding_sink(
         lambda kind, facts: events.append((kind, facts)), "o/r", Path(), FlowLessonParts(lambda _repo: board)
     )

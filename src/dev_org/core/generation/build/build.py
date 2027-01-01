@@ -17,8 +17,8 @@ that while the build runs the hub runs one project only (DEL-R9), so a
 second project in the settings is refused. It reads a board through a small
 contract and knows no adapter (ADR-DEV-011, ADR-DEV-012). How a slice is
 merged -- only when its rules and examples pass as tests, and only as a
-``status_only`` change -- is :mod:`dev_org.core.slice_merge`; how the slices
-are written is :mod:`dev_org.core.slicing`.
+``status_only`` change -- is :mod:`dev_org.core.generation.build.slice_merge`; how the slices
+are written is :mod:`dev_org.core.generation.build.slicing`.
 """
 
 from __future__ import annotations
@@ -26,13 +26,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.generation_lock import lock_refusal
-from dev_org.core.labels import READY_LABEL, TYPE_DELIVERY_LABEL, TYPE_EPIC_LABEL
-from dev_org.core.protected_paths import (
+from dev_org.core.generation.build.slicing import BUILD_MILESTONE
+from dev_org.core.generation.switch.protected_paths import (
     KEPT_APART_ENFORCED,
     KEPT_APART_TOLD_ONLY,
 )
-from dev_org.core.slicing import BUILD_MILESTONE
+from dev_org.model.names.labels import READY_LABEL, TYPE_DELIVERY_LABEL, TYPE_EPIC_LABEL
+from dev_org.model.results.generation_lock import lock_refusal
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -65,7 +65,7 @@ class GenRecord:
     name (``devorg`` when OD-GEN-1's settled name applies), and ``kept_apart``
     how the parent keeps the candidate apart (GEN-R46): ``told_only``, or
     ``enforced`` once a container exists (GEN-R16). The two words are the
-    canonical ones of :mod:`dev_org.core.protected_paths`; the record page
+    canonical ones of :mod:`dev_org.core.generation.switch.protected_paths`; the record page
     shows ``told only, not enforced`` for the first.
     """
 

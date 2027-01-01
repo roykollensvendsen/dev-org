@@ -2,7 +2,7 @@
 
 ``dev-org sandbox run`` once imported the job runner and the spending guard
 from the machines layer itself. It now goes through
-``dev_org.attempts.sandbox_job``. These tests run the command with the
+``dev_org.service.delivery.attempts.sandbox_job``. These tests run the command with the
 providers' parts replaced by test doubles and show that it refuses and runs
 the same way it did before.
 """
@@ -17,18 +17,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import delivery_wiring
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.attempts import sandbox_job
-from dev_org.commands import sandbox as sandbox_cmd
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
-from dev_org.providers.jobs import KEY_PREFIX, JobResult
-from dev_org.providers.sandbox_io import FakeSandbox, SandboxSpec
-from dev_org.providers.spend import CAP_SETTING, GO_SWITCH, SpendGuard
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.adapters.machines.providers.jobs import KEY_PREFIX, JobResult
+from dev_org.adapters.machines.providers.sandbox_io import FakeSandbox, SandboxSpec
+from dev_org.adapters.machines.providers.spend import CAP_SETTING, GO_SWITCH, SpendGuard
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.entries.commands import sandbox as sandbox_cmd
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import sandbox_job
 
 if TYPE_CHECKING:
-    from dev_org.providers.job_request import JobRequest
+    from dev_org.adapters.machines.providers.job_request import JobRequest
 
 RATE = Decimal("0.60")
 
@@ -131,8 +131,8 @@ def test_a_job_runs_once_through_the_door(
 
 def test_the_quality_measure_finds_no_shortcut_in_the_sandbox_command() -> None:
     """``dev-org quality --json`` lists no import of the sandbox command that skips its door."""
-    src = Path(sandbox_cmd.__file__).parents[1]
+    src = Path(sandbox_cmd.__file__).parents[2]
     doc = quality.measure(src, adapter=PythonAdapter(), profile=quality_profile.load(src.parents[1]))
     modules = {m["module"]: m for m in doc["modules"]}
 
-    assert modules["commands.sandbox"]["shortcut_lines"] == []
+    assert modules["entries.commands.sandbox"]["shortcut_lines"] == []

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -12,18 +12,24 @@ from __future__ import annotations
 import pathlib
 import re
 
-from dev_org.core import delivery, workspace
-from dev_org.state.tests.test_architecture_store_contracts import NARROWED_ENTRIES, SRC, STORE_FILES, _holders
+from dev_org.core.delivery.steps import delivery
+from dev_org.core.delivery.workspace import workspace
+from dev_org.foundation.state.tests.test_architecture_store_contracts import (
+    NARROWED_ENTRIES,
+    SRC,
+    STORE_FILES,
+    _holders,
+)
 
 FOLDERS = {
-    "core/delivery": pathlib.Path(delivery.__file__).parent,
-    "core/workspace": pathlib.Path(workspace.__file__).parent,
+    "core/delivery/steps/delivery": pathlib.Path(delivery.__file__).parent,
+    "core/delivery/workspace/workspace": pathlib.Path(workspace.__file__).parent,
 }
 #: The shared test folder at the root of the repository, which holds the delivery tests.
 TESTS = SRC.parents[1] / "tests"
 #: The contract for every kind of record, and the two stores that keep them all.
 WHOLE_STORE = re.compile(r"\b(?:Store|InMemoryStore|PostgresStore)\b")
-STORE_MODULE = "dev_org.state.store"
+STORE_MODULE = "dev_org.foundation.state.store"
 
 
 def _sources() -> dict[str, str]:
@@ -39,8 +45,8 @@ def _sources() -> dict[str, str]:
 
 def test_delivery_and_workspace_take_no_store_contract() -> None:
     sources = _sources()
-    assert "core/delivery/__init__.py" in sources
-    assert "core/workspace/__init__.py" in sources
+    assert "core/delivery/steps/delivery/__init__.py" in sources
+    assert "core/delivery/workspace/workspace/__init__.py" in sources
     # Neither the whole contract nor any small one: they read no record themselves.
     assert [name for name, source in sources.items() if WHOLE_STORE.search(source)] == []
     assert [name for name, source in sources.items() if STORE_MODULE in source] == []
@@ -48,7 +54,7 @@ def test_delivery_and_workspace_take_no_store_contract() -> None:
 
 def test_the_delivery_tests_run_without_the_whole_store() -> None:
     source = (TESTS / "test_delivery_entry.py").read_text(encoding="utf-8")
-    assert "dev_org.core.delivery" in source
+    assert "dev_org.core.delivery.steps.delivery" in source
     assert not WHOLE_STORE.search(source)
 
 

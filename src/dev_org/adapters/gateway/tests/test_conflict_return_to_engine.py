@@ -5,9 +5,9 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core import draft_retry
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github_sent_back import CONFLICT_HEADING, ConflictReturnMixin, sent_back_source
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github_sent_back import CONFLICT_HEADING, ConflictReturnMixin, sent_back_source
+from dev_org.core.merge.drafts import draft_retry
 
 if TYPE_CHECKING:
     from pathlib import Path

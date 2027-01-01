@@ -5,14 +5,14 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, service
-from dev_org.commands import privilege
-from dev_org.core.log_copy import CopyDivergedError, restore_from_copy
-from dev_org.profile import require_hub_dsn
-from dev_org.sinks.catch_up import events_that_count
-from dev_org.sinks.log_place import copy_place
-from dev_org.sinks.records import log_store
-from dev_org.trace_records import trace as follow_trace
+from dev_org.core.observe.log.log_copy import CopyDivergedError, restore_from_copy
+from dev_org.entries.cli import privilege
+from dev_org.foundation.state.trace_records import trace as follow_trace
+from dev_org.foundation.support.profile import require_hub_dsn
+from dev_org.service.journal.sinks.catch_up import events_that_count
+from dev_org.service.journal.sinks.log_place import copy_place
+from dev_org.service.journal.sinks.records import log_store
+from dev_org.service.loop import cli_errors, service
 
 if TYPE_CHECKING:
     import argparse

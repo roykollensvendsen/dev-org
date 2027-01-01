@@ -5,16 +5,16 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.commands import docs_owners
-from dev_org.commands import modules as _modules
-from dev_org.core import maintainers
+from dev_org.core.plan.modules import maintainers
+from dev_org.entries.commands import docs_owners
+from dev_org.entries.commands import modules as _modules
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 ROOT = maintainers.default_root()
-FOLDER = ROOT / "src" / "dev_org" / "core" / "flow"
-MODULE = "dev_org.core.flow"
+FOLDER = ROOT / "src" / "dev_org" / "core" / "observe" / "flow" / "flow"
+MODULE = "dev_org.core.observe.flow.flow"
 
 _LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 _TEST_REFERENCE = re.compile(r"`(src/[\w/]+\.py)::(\w+)`")

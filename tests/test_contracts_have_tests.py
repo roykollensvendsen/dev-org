@@ -2,11 +2,11 @@
 
 A module writes each contract it offers under its ``contracts/`` folder
 (MOD-R9). The providing side's test names the contract the way a consumer's
-does, with ``pytest.mark.contract("dev_org.agents:engine@1")``, in a test file
+does, with ``pytest.mark.contract("dev_org.adapters.agents:engine@1")``, in a test file
 inside the module's own folder.
 
 The consumer side (issue #6599): each ``uses`` entry in a ``module.toml`` that
-names a contract, as ``dev_org.agents:engine@1``, needs a test in the
+names a contract, as ``dev_org.adapters.agents:engine@1``, needs a test in the
 consuming module's folder that carries that mark.
 
 Gaps main already had are listed in ``KNOWN_UNTESTED`` and
@@ -20,27 +20,27 @@ import time
 import warnings
 from pathlib import Path
 
-from dev_org.core.contracts import declared, find_contract_tests, untested_uses
+from dev_org.core.plan.modules.contracts import declared, find_contract_tests, untested_uses
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
 
 #: Contracts main had on 31.12 with no test on the providing side. Shrink only.
 KNOWN_UNTESTED = frozenset(
     {
-        "dev_org.agents:refill-engine",
-        "dev_org.agents:remote-engine",
-        "dev_org.agents:sandbox-engine",
-        "dev_org.agents:session-steer",
-        "dev_org.core.delivery:commit-message",
-        "dev_org.core.delivery:delivery-claim",
-        "dev_org.core.report:iteration-report",
-        "dev_org.core.views:views",
-        "dev_org.gateway:folder-seams",
-        "dev_org.gateway:merge-step",
-        "dev_org.gateway.github:github-adapter",
-        "dev_org.graph:graph",
-        "dev_org.tui:view",
-        "dev_org.voice:voice-plugin",
+        "dev_org.adapters.agents:refill-engine",
+        "dev_org.adapters.agents:remote-engine",
+        "dev_org.adapters.agents:sandbox-engine",
+        "dev_org.adapters.agents:session-steer",
+        "dev_org.core.delivery.steps.delivery:commit-message",
+        "dev_org.core.delivery.steps.delivery:delivery-claim",
+        "dev_org.core.observe.report.report:iteration-report",
+        "dev_org.core.observe.views.views:views",
+        "dev_org.adapters.gateway:folder-seams",
+        "dev_org.adapters.gateway:merge-step",
+        "dev_org.adapters.gateway.github:github-adapter",
+        "dev_org.foundation.support.graph:graph",
+        "dev_org.entries.tui:view",
+        "dev_org.entries.voice:voice-plugin",
     }
 )
 
@@ -55,6 +55,9 @@ def untested_contracts(source: Path) -> list[str]:
     """Each contract under ``source`` whose module has no test that names it, as ``module:contract``."""
     found = []
     for page in sorted(source.rglob("contracts/*.md")):
+        if (page.parent / "__init__.py").is_file():
+            # The model layer's contracts domain (ADR-DEV-047) is a package, not a folder of pages.
+            continue
         folder = page.parent.parent
         name = ".".join(folder.relative_to(source).parts) + ":" + page.stem
         if name not in _named_in(folder):
@@ -115,15 +118,15 @@ def test_every_contract_on_main_has_a_provider_test_or_is_known() -> None:
 #: Contract uses main had on 01.01 with no marked test on the consumer's side. Shrink only.
 KNOWN_UNTESTED_USES = frozenset(
     {
-        "dev_org.attempts uses dev_org.agents:engine@1",
-        "dev_org.attempts uses dev_org.agents:remote-engine@1",
-        "dev_org.attempts uses dev_org.agents:sandbox-engine@2",
-        "dev_org.follow uses dev_org.core.views:views@1",
-        "dev_org.gateway.board_read uses dev_org.gateway:gateway@1",
-        "dev_org.loop_wiring uses dev_org.agents:refill-engine@1",
-        "dev_org.loop_wiring uses dev_org.core.delivery:delivery-claim@1",
-        "dev_org.loop_wiring uses dev_org.gateway:merge-step@1",
-        "dev_org.steer uses dev_org.agents:session-steer@1",
+        "dev_org.service.delivery.attempts uses dev_org.adapters.agents:engine@1",
+        "dev_org.service.delivery.attempts uses dev_org.adapters.agents:remote-engine@1",
+        "dev_org.service.delivery.attempts uses dev_org.adapters.agents:sandbox-engine@2",
+        "dev_org.service.journal.follow uses dev_org.core.observe.views.views:views@1",
+        "dev_org.adapters.gateway.board_read uses dev_org.adapters.gateway:gateway@1",
+        "dev_org.service.loop.loop_wiring uses dev_org.adapters.agents:refill-engine@1",
+        "dev_org.service.loop.loop_wiring uses dev_org.core.delivery.steps.delivery:delivery-claim@1",
+        "dev_org.service.loop.loop_wiring uses dev_org.adapters.gateway:merge-step@1",
+        "dev_org.service.delivery.steer uses dev_org.adapters.agents:session-steer@1",
     }
 )
 

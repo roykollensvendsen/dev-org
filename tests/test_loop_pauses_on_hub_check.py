@@ -12,19 +12,19 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org import hub_facts
-from dev_org.commands import work
-from dev_org.core import hub_checks
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.hub_pause import HubPause
-from dev_org.core.delivery_error import DeliveryRefusedError
-from dev_org.core.log import LogRecord
-from dev_org.sinks.records import log_record_for
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.hub_pause import HubPause
+from dev_org.core.observe.log.log import LogRecord
+from dev_org.entries.commands import work
+from dev_org.model.contracts.delivery_error import DeliveryRefusedError
+from dev_org.model.machines import hub_checks
+from dev_org.service.hosts import hub_facts
+from dev_org.service.journal.sinks.records import log_record_for
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 _WHOLE_HUB = hub_checks.HubFacts(
     git_installed=True,

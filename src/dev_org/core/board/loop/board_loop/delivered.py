@@ -8,7 +8,7 @@ the log writes a ``work`` line for that one alone (LOG-R27).
 
 from __future__ import annotations
 
-from dev_org.core.already_on_main import ON_MAIN
+from dev_org.core.board.loop.already_on_main import ON_MAIN
 
 
 def pull_request_facts(result: object) -> dict[str, object]:

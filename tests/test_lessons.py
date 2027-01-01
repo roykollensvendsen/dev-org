@@ -6,7 +6,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands import lessons
+from dev_org.entries.commands import lessons
 
 if TYPE_CHECKING:
     import pathlib
@@ -68,7 +68,7 @@ def test_a_closed_lesson_issue_without_a_file_is_named_in_doctor(
 ) -> None:
     (tmp_path / "a.md").write_text(LESSON.format(id="a", category="engine", issues="5, 6"), encoding="utf-8")
     monkeypatch.setattr(lessons, "LESSONS_DIR", tmp_path)
-    monkeypatch.setattr("dev_org.commands.lessons.shutil.which", lambda _name: "/usr/bin/gh")
+    monkeypatch.setattr("dev_org.entries.commands.lessons.shutil.which", lambda _name: "/usr/bin/gh")
     body = (
         '[{"number": 5, "title": "Lesson: a"}, {"number": 9, "title": "Lesson: b"},'
         ' {"number": 10, "title": "Other"}]'
@@ -86,5 +86,5 @@ def test_a_closed_lesson_issue_without_a_file_is_named_in_doctor(
 
 
 def test_doctor_has_no_lesson_note_when_github_cannot_be_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("dev_org.commands.lessons.shutil.which", lambda _name: "/usr/bin/gh")
+    monkeypatch.setattr("dev_org.entries.commands.lessons.shutil.which", lambda _name: "/usr/bin/gh")
     assert lessons.doctor_note("o/r", lambda _args: None) is None

@@ -1,6 +1,6 @@
 """Which tests a delivery's own check runs, and how much of the suite they are (issue #2952).
 
-The rule is CI's own (:mod:`dev_org.core.module_tests`): the tests of the
+The rule is CI's own (:mod:`dev_org.core.delivery.checks.module_tests`): the tests of the
 modules a change touched and of the modules that use them. Whatever cannot be
 read here means the whole suite, so a doubt costs time and never a missed test.
 """
@@ -11,8 +11,8 @@ import json
 import tomllib
 from typing import TYPE_CHECKING
 
-from dev_org.core import module_tests
-from dev_org.core.delivery.errors import DeliveryError
+from dev_org.core.delivery.checks import module_tests
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
 
 if TYPE_CHECKING:
     import pathlib

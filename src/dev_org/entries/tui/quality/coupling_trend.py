@@ -15,7 +15,7 @@ from rich.console import Group
 from rich.table import Table
 from rich.text import Text
 
-from dev_org.tui.quality.trend import NONE, TREND_DAYS, drawn, short, step
+from dev_org.entries.tui.quality.trend import NONE, TREND_DAYS, drawn, short, step
 
 VIEW = "Coupling trend"
 TITLE = "How coupled the code is, per day on main"

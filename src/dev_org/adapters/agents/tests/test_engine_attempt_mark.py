@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from dev_org import cli
-from dev_org.agents.acp import AcpAdapter
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.credential_guard import RefusalCounter
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV, attempt_mark
+from dev_org.adapters.agents.acp import AcpAdapter
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.credential_guard import RefusalCounter
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV, attempt_mark
 
 if TYPE_CHECKING:
     from pathlib import Path

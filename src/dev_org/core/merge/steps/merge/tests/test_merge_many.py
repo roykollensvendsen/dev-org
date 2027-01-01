@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from dev_org.core.merge import MergePolicy, MergeService, MergeState, PullRequest
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService, MergeState, PullRequest
 
 
 def _pr(number: str, **overrides: object) -> PullRequest:

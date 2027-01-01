@@ -10,13 +10,13 @@ from typing import Any
 import pytest
 from textual.widgets import DataTable
 
-from dev_org.tui.quality import complexity
-from dev_org.tui.quality.screen import Explain, QualityTab
-from dev_org.tui.tests.key_rounds import best_of_rounds
-from dev_org.tui.tests.test_tui_quality_jobs import _open
-from dev_org.tui.tests.test_tui_quality_modules import DOC
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.tui.quality import complexity
+from dev_org.entries.tui.quality.screen import Explain, QualityTab
+from dev_org.entries.tui.tests.key_rounds import best_of_rounds
+from dev_org.entries.tui.tests.test_tui_quality_jobs import _open
+from dev_org.entries.tui.tests.test_tui_quality_modules import DOC
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 #: TUI-17: switching to the view or moving a row costs at most this much of the view's own time.
 LIMIT = 0.1
@@ -94,7 +94,7 @@ def test_a_value_over_the_limit_is_red_and_over_the_ideal_yellow() -> None:
 
 
 def test_the_complexity_pictures_sit_beside_the_demo_with_every_difference_named() -> None:
-    shots = Path(__file__).parents[4] / "docs" / "design" / "tui-demo" / "shots" / "quality"
+    shots = Path(__file__).parents[5] / "docs" / "design" / "tui-demo" / "shots" / "quality"
     page = (shots / "complexity.md").read_text()
     for name in ("demo-complexity.svg", "real-complexity.svg", "real-complexity-explain.svg"):
         assert name in page

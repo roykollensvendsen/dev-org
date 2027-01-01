@@ -15,16 +15,16 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop.run_state import RunState
-from dev_org.core.flow.ready_top_blocker import RULE, UNDO_HINT
-from dev_org.core.labels import READY_LABEL
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch
+from dev_org.core.board.loop.board_loop.run_state import RunState
+from dev_org.core.observe.flow.flow.ready_top_blocker import RULE, UNDO_HINT
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import READY_LABEL
+from dev_org.service.loop.loop_wiring.flow_watch import ready_blocker_watch
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.idle_watch.idle import IdleWatch
+    from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
 
 FIXTURE = Path(__file__).parent / "fixtures" / "flow" / "stall_3606.jsonl"
 LIMIT = timedelta(minutes=15)

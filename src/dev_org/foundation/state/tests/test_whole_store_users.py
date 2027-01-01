@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pathlib
 
-from dev_org.state.tests.test_architecture_store_contracts import SRC, _holders
+from dev_org.foundation.state.tests.test_architecture_store_contracts import SRC, _holders
 
 LIST = pathlib.Path(__file__).parent / "whole_store_users.txt"
 

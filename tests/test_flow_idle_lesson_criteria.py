@@ -13,9 +13,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from dev_org.core.flow.owner_blocker import owner_blocker
-from dev_org.core.idle_watch.idle import IdleWatch
-from dev_org.loop_wiring.stall_facts import unexplained_idle_sink
+from dev_org.core.observe.flow.flow.owner_blocker import owner_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.service.loop.loop_wiring.stall_facts import unexplained_idle_sink
 
 T0 = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
 UNEXPLAINED = "waits on #7"

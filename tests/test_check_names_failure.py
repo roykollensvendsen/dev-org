@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.commands.check import _failure_text
+from dev_org.entries.commands.check import _failure_text
 
 
 def test_a_failed_gate_lists_its_failed_tests_first_and_its_tail() -> None:

@@ -12,10 +12,13 @@ import argparse
 
 from tests.test_board_loop import issue
 
-from dev_org import board_wiring, checkout_staleness, cli, stuck_pr_wiring
-from dev_org.commands import workspace_round
-from dev_org.loop_wiring import merge_pass
-from dev_org.runtime import machine_load
+from dev_org import cli
+from dev_org.adapters.machines.runtime import machine_load
+from dev_org.entries.commands.work import workspace_round
+from dev_org.service.board import stuck_pr_wiring
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import checkout_staleness
+from dev_org.service.loop.loop_wiring import merge_pass
 
 
 def _make_the_machine_busy(monkeypatch) -> None:

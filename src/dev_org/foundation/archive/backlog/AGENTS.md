@@ -1,6 +1,6 @@
 # The backlog module
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -30,4 +30,4 @@ reads them without GitHub (epic #4283).
 
 ## How to run its tests
 
-`uv run python -m pytest src/dev_org/backlog/tests/test_backlog_lookup.py src/dev_org/backlog/tests/test_backlog_backup_write.py src/dev_org/backlog/tests/test_backup_kept_time.py src/dev_org/backlog/tests/test_backlog_fill.py src/dev_org/backlog/tests/test_backlog_close.py src/dev_org/backlog/tests/test_backlog_close_criteria.py src/dev_org/backlog/tests/test_backlog_export.py src/dev_org/backlog/tests/test_backlog_export_history.py src/dev_org/backlog/tests/test_backlog_archive.py src/dev_org/backlog/tests/test_backlog_edit.py src/dev_org/backlog/tests/test_backlog_closed_copy.py src/dev_org/backlog/tests/test_backlog_restore.py src/dev_org/backlog/tests/test_backlog_restore_age.py src/dev_org/backlog/tests/test_join_small.py tests/test_backlog_differences.py`
+`uv run python -m pytest src/dev_org/foundation/archive/backlog/tests/test_backlog_lookup.py src/dev_org/foundation/archive/backlog/tests/test_backlog_backup_write.py src/dev_org/foundation/archive/backlog/tests/test_backup_kept_time.py src/dev_org/foundation/archive/backlog/tests/test_backlog_fill.py src/dev_org/foundation/archive/backlog/tests/test_backlog_close.py src/dev_org/foundation/archive/backlog/tests/test_backlog_close_criteria.py src/dev_org/foundation/archive/backlog/tests/test_backlog_export.py src/dev_org/foundation/archive/backlog/tests/test_backlog_export_history.py src/dev_org/foundation/archive/backlog/tests/test_backlog_archive.py src/dev_org/foundation/archive/backlog/tests/test_backlog_edit.py src/dev_org/foundation/archive/backlog/tests/test_backlog_closed_copy.py src/dev_org/foundation/archive/backlog/tests/test_backlog_restore.py src/dev_org/foundation/archive/backlog/tests/test_backlog_restore_age.py src/dev_org/foundation/archive/backlog/tests/test_join_small.py tests/test_backlog_differences.py`

@@ -2,7 +2,7 @@
 
 Nothing here reads the board, the trace or the process table; every function
 takes the facts it draws. The marks and colours come from
-:mod:`dev_org.cli_view`, the vocabulary every view shares (CLI-R14-CLI-R20).
+:mod:`dev_org.entries.cli.cli_view`, the vocabulary every view shares (CLI-R14-CLI-R20).
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_view
-from dev_org.commands.status.health_gather import (
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands.status.health_gather import (
     ChainStatus,
     HoldingClaim,
     MergePass,
@@ -24,7 +24,7 @@ from dev_org.commands.status.health_gather import (
 )
 
 if TYPE_CHECKING:
-    from dev_org.core.status_door import BoardIssue
+    from dev_org.core.board.issues.status_door import BoardIssue
 
 #: The most sessions and holding claims one screen shows: the report fits
 #: ~80x24, so a backlog of stale views and hanging claims is counted, then

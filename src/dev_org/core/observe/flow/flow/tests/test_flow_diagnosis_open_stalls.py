@@ -15,14 +15,14 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from dev_org.core.flow.diagnosis import Diagnosis, Finding, diagnose
-from dev_org.core.flow.merge_side_findings import broken_rules
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.stall import watch as stall_watch
-from dev_org.trace_records.trace import read_trace
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding, diagnose
+from dev_org.core.observe.flow.flow.merge_side_findings import broken_rules
+from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.foundation.state.trace_records.trace import read_trace
 
 #: Cut from dev-org's own trace of 18 December: the merge passes and the attempts of the window.
-TRACE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "trace_2026-12-18_rate_drop.jsonl"
+TRACE = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "trace_2026-12-18_rate_drop.jsonl"
 WINDOW = timedelta(hours=2)
 
 #: How a merge pass that day named a PR whose update on main hit a conflict.

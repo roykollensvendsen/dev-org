@@ -21,13 +21,13 @@ import contextlib
 import hashlib
 from typing import TYPE_CHECKING
 
-from dev_org.core.branches import is_delivery_branch, issue_number_from_branch
-from dev_org.core.labels import STOPPED_LABEL
+from dev_org.model.names.branches import is_delivery_branch, issue_number_from_branch
+from dev_org.model.names.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.merge.model import PullRequest
+    from dev_org.core.merge.steps.merge.model import PullRequest
 
     Record = Callable[[str, dict[str, object], str], None]
 

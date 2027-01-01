@@ -1,6 +1,6 @@
 """The hub's record store is opened in one place (issue #4219).
 
-Every caller takes the store from ``dev_org.hub_store``: these tests pin the
+Every caller takes the store from ``dev_org.service.hosts.hub_store``: these tests pin the
 opener's three answers with a fake connect, and that the four callers open the
 store through it rather than connecting themselves.
 """
@@ -13,15 +13,24 @@ import pathlib
 import psycopg
 import pytest
 
-from dev_org import hub_store
-from dev_org.state.pg.pg_store import PostgresStore
+from dev_org.foundation.state.pg.pg_store import PostgresStore
+from dev_org.service.hosts import hub_store
 
-SOURCE = pathlib.Path(__file__).resolve().parents[4] / "src" / "dev_org"
+SOURCE = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
 
 #: The callers that once opened the store each in their own way.
-CALLERS = ("commands/durable_store.py", "service.py", "steer/__init__.py", "sinks/records.py")
+CALLERS = (
+    "entries/cli/durable_store.py",
+    "service/loop/service.py",
+    "service/delivery/steer/__init__.py",
+    "service/journal/sinks/records.py",
+)
 #: The lower callers, which keep no way of their own to reach the database.
-LOWER = ("commands/durable_store.py", "steer/__init__.py", "sinks/records.py")
+LOWER = (
+    "entries/cli/durable_store.py",
+    "service/delivery/steer/__init__.py",
+    "service/journal/sinks/records.py",
+)
 
 
 class _FakeStore:
@@ -95,13 +104,13 @@ def _opens_itself(path: str) -> bool:
 
 def test_every_caller_opens_the_store_through_the_one_opener() -> None:
     """The four callers import the opener and neither connect nor build the store."""
-    assert [p for p in CALLERS if "dev_org.hub_store.open_hub_store" not in _imports(p)] == []
+    assert [p for p in CALLERS if "dev_org.service.hosts.hub_store.open_hub_store" not in _imports(p)] == []
     assert [p for p in CALLERS if _opens_itself(p)] == []
 
 
 def test_the_lower_callers_import_neither_the_driver_nor_the_store() -> None:
     """Steer, the sink and the command door no longer import psycopg or PostgresStore."""
-    concrete = {"psycopg", "dev_org.state.pg.pg_store.PostgresStore"}
+    concrete = {"psycopg", "dev_org.foundation.state.pg.pg_store.PostgresStore"}
     assert [p for p in LOWER if _imports(p) & concrete] == []
 
 

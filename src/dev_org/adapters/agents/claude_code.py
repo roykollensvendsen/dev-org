@@ -39,34 +39,39 @@ from claude_agent_sdk import (
     get_session_messages,
 )
 
-from dev_org.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first, for_folder
-from dev_org.agents.claude_code_stream import transcript_events
-from dev_org.agents.claude_code_window import CLAUDE_CODE_WINDOW, SpendingWindow
-from dev_org.agents.claude_model import reported_model
-from dev_org.agents.claude_stderr import StderrTail
-from dev_org.agents.credential_guard import RefusalCounter
-from dev_org.agents.credential_reads import (
+from dev_org.adapters.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first, for_folder
+from dev_org.adapters.agents.claude_code_stream import transcript_events
+from dev_org.adapters.agents.claude_code_window import CLAUDE_CODE_WINDOW, SpendingWindow
+from dev_org.adapters.agents.claude_model import reported_model
+from dev_org.adapters.agents.claude_stderr import StderrTail
+from dev_org.adapters.agents.credential_guard import RefusalCounter
+from dev_org.adapters.agents.credential_reads import (
     CREDENTIAL_FILES,
     command_reads_credential,
     is_credential_path,
     read_targets,
 )
-from dev_org.agents.delivery_tmp import delivery_tmp, with_delivery_tmp
-from dev_org.agents.python_env import scrub_python_env
-from dev_org.agents.report_place import ReportPlace, workspace_live
-from dev_org.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
-from dev_org.agents.stop_guard import StopGuard, budget_seconds
-from dev_org.agents.test_scope import AFFECTED_TESTS_RULE
-from dev_org.agents.turn_limit import TurnLimit
-from dev_org.core.adapter_contracts.engine import Capabilities, EngineError, SessionUsage, attempt_mark
-from dev_org.state import forms
+from dev_org.adapters.agents.delivery_tmp import delivery_tmp, with_delivery_tmp
+from dev_org.adapters.agents.python_env import scrub_python_env
+from dev_org.adapters.agents.report_place import ReportPlace, workspace_live
+from dev_org.adapters.agents.report_shape import REPORT_REMINDER, REPORT_SHAPE
+from dev_org.adapters.agents.stop_guard import StopGuard, budget_seconds
+from dev_org.adapters.agents.test_scope import AFFECTED_TESTS_RULE
+from dev_org.adapters.agents.turn_limit import TurnLimit
+from dev_org.foundation.state import forms
+from dev_org.model.contracts.adapter_contracts.engine import (
+    Capabilities,
+    EngineError,
+    SessionUsage,
+    attempt_mark,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
 
     from claude_agent_sdk.types import PermissionResultAllow, PermissionResultDeny
 
-    from dev_org.state.models import Attempt, Checkpoint, Event, Task
+    from dev_org.foundation.state.models import Attempt, Checkpoint, Event, Task
 
 #: The pinned engine/adapter version pair (section 4.1: registered together).
 CLAUDE_CODE_VERSION = "2.1.331"

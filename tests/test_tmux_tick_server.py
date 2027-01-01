@@ -12,9 +12,9 @@ import ast
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.tmux import DEVORG_TMUX_SERVER, TmuxSessions
-from dev_org.loop_wiring import tmux as loop_tmux
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.run.sessions.tmux import DEVORG_TMUX_SERVER, TmuxSessions
+from dev_org.service.loop.loop_wiring import tmux as loop_tmux
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 _SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
 #: The modules that build a tmux service which opens or closes delivery windows.
-_WINDOW_OPENERS = ("loop_wiring/tmux.py", "tmux_view.py")
+_WINDOW_OPENERS = ("service/loop/loop_wiring/tmux.py", "service/loop/tmux_view.py")
 
 #: The keywords that mark a service built to lay windows, not only to ask a question.
 _LAYING = {"window_commands", "view_command"}

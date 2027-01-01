@@ -1,6 +1,6 @@
 """The tests a delivery runs on its own machine before CI runs the rest (issue #3211).
 
-CI's rule (:mod:`dev_org.core.delivery.check_tests`) names the tests a
+CI's rule (:mod:`dev_org.core.delivery.steps.delivery.check_tests`) names the tests a
 change needs, and asks for the whole suite whenever it is unsure. The whole
 suite under the load of several lanes took most of a delivery's 30 minutes,
 while CI runs it again on every push anyway. So where the rule asks for the
@@ -20,8 +20,8 @@ import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from dev_org.core import import_reach
-from dev_org.core.delivery import check_tests
+from dev_org.core.delivery.checks import import_reach
+from dev_org.core.delivery.steps.delivery import check_tests
 
 if TYPE_CHECKING:
     import pathlib
@@ -41,10 +41,10 @@ GUARDS = (
     "tests/test_architecture.py",
     "tests/test_manifest.py",
     "tests/test_english_only.py",
-    "src/dev_org/core/delivery/tests/test_durations_cover_the_suite.py",
-    "src/dev_org/core/quality/tests/test_quality_ratchet.py",
+    "src/dev_org/core/delivery/steps/delivery/tests/test_durations_cover_the_suite.py",
+    "src/dev_org/core/observe/quality/quality/tests/test_quality_ratchet.py",
     "tests/test_every_git_call_has_a_time_limit.py",
-    "src/dev_org/core/quality/tests/test_folder_size.py",
+    "src/dev_org/core/observe/quality/quality/tests/test_folder_size.py",
 )
 
 #: Changed files that can affect every test. The whole suite does not fit in a
@@ -105,25 +105,28 @@ def module_list_tests(paths: Sequence[str], root: pathlib.Path) -> tuple[str, ..
         shared = (root / "tests").glob("test_*_module_tests.py")
         found = [*shared, *(root / "src").rglob("test_*_module_tests.py")]
         return tuple(sorted(test.relative_to(root).as_posix() for test in found))
-    names = {_top_module(path) for path in paths} - {""}
+    folders = {folder for path in paths for folder in _module_folders(path)}
     # A module's list test lies in tests/ or, since epic #5765, in the module's own tests/ folder.
     named = (
         place
-        for name in names
+        for folder in folders
         for place in (
-            f"tests/test_{name}_module_tests.py",
-            f"src/dev_org/{name}/tests/test_{name}_module_tests.py",
+            f"tests/test_{folder.name}_module_tests.py",
+            f"{folder}/tests/test_{folder.name}_module_tests.py",
         )
     )
     return tuple(sorted(test for test in named if (root / test).is_file()))
 
 
-def _top_module(path: str) -> str:
-    """The folder under ``src/dev_org/`` a changed file sits in; empty for any other file."""
+def _module_folders(path: str) -> list[PurePosixPath]:
+    """Each folder under ``src/dev_org/`` a changed file sits in; empty for any other file.
+
+    The layer folders nest a module below its layer and domain (ADR-DEV-047).
+    """
     parts = PurePosixPath(path).parts
-    if parts[:2] != ("src", "dev_org") or not parts[3:]:
-        return ""
-    return parts[2]
+    if parts[:2] != ("src", "dev_org"):
+        return []
+    return [PurePosixPath(*parts[:end]) for end in range(3, len(parts))]
 
 
 def with_red(tests: Sequence[str], red_files: Iterable[str]) -> tuple[str, ...]:

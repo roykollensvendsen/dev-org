@@ -18,8 +18,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, TYPE_DELIVERY_LABEL
-from dev_org.core.stall.lesson import FAILURES, LABEL, LessonBoard, record_safely
+from dev_org.core.observe.watch.stall.lesson import FAILURES, LABEL, LessonBoard, record_safely
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, TYPE_DELIVERY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

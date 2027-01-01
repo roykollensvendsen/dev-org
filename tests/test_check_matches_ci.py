@@ -18,8 +18,8 @@ import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import check
-from dev_org.core.module_tests import CHOSEN_TESTS_ENV
+from dev_org.core.delivery.checks.module_tests import CHOSEN_TESTS_ENV
+from dev_org.entries.commands import check
 
 if TYPE_CHECKING:
     import pytest

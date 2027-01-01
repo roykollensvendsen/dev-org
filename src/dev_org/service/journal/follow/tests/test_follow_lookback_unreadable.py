@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import cli, cli_errors, service
-from dev_org.follow import watch
-from dev_org.state.forms import LOG_DIR_ENV
+from dev_org import cli
+from dev_org.foundation.state.forms import LOG_DIR_ENV
+from dev_org.service.journal.follow import watch
+from dev_org.service.loop import cli_errors, service
 
 if TYPE_CHECKING:
     from pathlib import Path

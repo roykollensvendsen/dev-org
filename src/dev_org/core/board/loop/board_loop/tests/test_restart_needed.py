@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.commands import upgrade
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.hub_upgrade import RESTART_OWNER_ENV
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.run.machines.hub_upgrade import RESTART_OWNER_ENV
+from dev_org.entries.commands import upgrade
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     import pathlib

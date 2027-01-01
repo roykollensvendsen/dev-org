@@ -9,9 +9,10 @@ owner's decision, so it is a note, never a missing check.
 
 from __future__ import annotations
 
-from dev_org import service, settings
-from dev_org.commands.doctor.checks import Row
-from dev_org.core.board_loop.out_of_credit import empty_engines
+from dev_org.core.board.loop.board_loop.out_of_credit import empty_engines
+from dev_org.entries.commands.doctor.checks import Row
+from dev_org.service import settings
+from dev_org.service.loop import service
 
 
 def credit_note() -> Row | None:

@@ -12,21 +12,23 @@ import pathlib
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, get_protocol_members
 
-from dev_org import mcp, quality_reading, rest
-from dev_org.core.quality import history
-from dev_org.mcp.server import McpServer
-from dev_org.mcp.service import McpService
-from dev_org.policy import PolicyEngine
-from dev_org.rest.service import RestRecords, RestService
-from dev_org.service import EntryRecords
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore, Store
+from dev_org.core.observe.quality.quality import history
+from dev_org.entries.api import mcp, rest
+from dev_org.entries.api.mcp.server import McpServer
+from dev_org.entries.api.mcp.service import McpService
+from dev_org.entries.api.rest.service import RestRecords, RestService
+from dev_org.foundation.policy import PolicyEngine
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore, Store
+from dev_org.service.journal import quality_reading
+from dev_org.service.loop.service import EntryRecords
 
 if TYPE_CHECKING:
     import pytest
 
 FOLDERS = [pathlib.Path(str(entry.__file__)).parent for entry in (rest, mcp)]
-SRC = FOLDERS[0].parent
+#: The package root, three folders above an entry folder: entries/api/rest (ADR-DEV-047).
+SRC = FOLDERS[0].parents[2]
 #: A person who may look but has no mandate to change anything.
 OBSERVER = {
     "actor_id": "human-1",
@@ -67,9 +69,12 @@ def _names(node: ast.AST) -> list[str]:
 def test_no_file_of_either_entry_folder_names_the_whole_store() -> None:
     """Every file is read, so a new one beside the service is held to the rule too."""
     files = [path for folder in FOLDERS for path in sorted(folder.rglob("*.py"))]
-    assert {"rest/service.py", "rest/socket_server.py", "mcp/service.py", "mcp/server.py"} <= {
-        path.relative_to(SRC).as_posix() for path in files
-    }
+    assert {
+        "entries/api/rest/service.py",
+        "entries/api/rest/socket_server.py",
+        "entries/api/mcp/service.py",
+        "entries/api/mcp/server.py",
+    } <= {path.relative_to(SRC).as_posix() for path in files}
     for path in files:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         assert not any("Store" in _names(node) for node in ast.walk(tree)), path
@@ -92,7 +97,7 @@ def test_the_quality_count_finds_no_entry_file_even_with_none_excused(
     adapter = quality_reading.adapter_for(SRC.parents[1])
     entries = [path for path in adapter.files(SRC) if path.parent in FOLDERS]
     facts = [adapter.read(SRC, path) for path in entries]
-    assert {"rest/service.py", "mcp/service.py"} <= {fact.path for fact in facts}
+    assert {"entries/api/rest/service.py", "entries/api/mcp/service.py"} <= {fact.path for fact in facts}
     assert history.whole_store(facts) == []
 
 

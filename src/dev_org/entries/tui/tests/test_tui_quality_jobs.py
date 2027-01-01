@@ -9,13 +9,13 @@ from typing import Any
 import pytest
 from textual.widgets import DataTable
 
-from dev_org.tui import screens
-from dev_org.tui.quality import jobs as quality_jobs
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.tests.key_rounds import best_of_rounds
-from dev_org.tui.tests.test_tui_quality_modules import DOC, LIMIT
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.entries.tui import screens
+from dev_org.entries.tui.quality import jobs as quality_jobs
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.tests.key_rounds import best_of_rounds
+from dev_org.entries.tui.tests.test_tui_quality_modules import DOC, LIMIT
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
 
 
 def to_view(view: str) -> tuple[str, ...]:
@@ -89,7 +89,7 @@ def test_the_responsibility_view_folds_a_module_into_its_groups() -> None:
 
 def test_a_job_sentence_with_an_and_is_marked() -> None:
     mixed = {
-        "module": "core.activation",
+        "module": "core.generation.switch.activation",
         "layer": "core",
         "lines": 900,
         "extra_jobs": 2,
@@ -102,7 +102,10 @@ def test_a_job_sentence_with_an_and_is_marked() -> None:
         "part_files": [],
         "reason_files": [],
         "big_files": [
-            {"file": "core/activation.py", "job_groups": [{"lines": 120, "names": ["roll", "swap"]}]}
+            {
+                "file": "core/generation/switch/activation.py",
+                "job_groups": [{"lines": 120, "names": ["roll", "swap"]}],
+            }
         ],
     }
     cells = quality_jobs.cells(mixed)
@@ -117,7 +120,7 @@ def test_a_job_sentence_with_an_and_is_marked() -> None:
     assert unsaid[8].plain == "not written down"
     # A large file's groups fold out in the file's colour, with their lines.
     ((key, row),) = quality_jobs.groups(mixed)
-    assert key.startswith("core.activation/f")
+    assert key.startswith("core.generation.switch.activation/f")
     assert str(row[0].style) == quality_jobs.IN_FILE
     assert row[2].plain == "120"
     assert quality_jobs.fold(frozenset({"a"}), "a/p0") == frozenset()

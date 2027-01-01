@@ -12,7 +12,7 @@ import pathlib
 
 import pytest
 
-from dev_org.core.spec_surface import parse_rule_inventory, read_surface, surface_path
+from dev_org.core.plan.spec.spec_surface import parse_rule_inventory, read_surface, surface_path
 
 ROOT = pathlib.Path(__file__).parent.parent
 

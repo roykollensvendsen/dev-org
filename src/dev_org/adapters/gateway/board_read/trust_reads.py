@@ -13,12 +13,12 @@ import json
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.board_holds import DEVORG_LOGINS
-from dev_org.core.labels import READY_LABEL
+from dev_org.model.board.board_holds import DEVORG_LOGINS
+from dev_org.model.names.labels import READY_LABEL
 
 if TYPE_CHECKING:
-    from dev_org.core.adapter_contracts.gateway import GhRunner
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
+    from dev_org.model.contracts.adapter_contracts.gateway import GhRunner
 
 #: The most ready issues one call asks about; more ready issues take more calls.
 TRUST_LIMIT = 100

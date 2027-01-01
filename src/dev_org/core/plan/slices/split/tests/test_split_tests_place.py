@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 HERE = Path(__file__).parent
-ROOT = HERE.parents[4]
+ROOT = HERE.parents[6]
 MOVED = (
     "test_split_proposal.py",
     "test_split_proposal_rules.py",
@@ -16,7 +16,7 @@ MOVED = (
     "test_split_module_uses.py",
 )
 #: The bounded proposal test reads the board loop, so it lies with the flow tests.
-BOUNDED = HERE.parents[1] / "flow" / "tests" / "test_split_proposal_bounded.py"
+BOUNDED = HERE.parents[3] / "observe" / "flow" / "flow" / "tests" / "test_split_proposal_bounded.py"
 #: A test in the shared folder whose name starts so belongs in this folder.
 PREFIXES = ("test_split_proposal", "test_split_render", "test_split_carry")
 

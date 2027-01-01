@@ -18,19 +18,22 @@ from tests.rented_room import BROKEN, MAKES_A_COMMIT, RentedRoom
 from tests.test_limits import _wire_delivery_entry
 from tests.test_sandbox_engine import _Board, _engine, _Git
 
-from dev_org import board_wiring, cli, delivery_wiring, hub_facts, settings
-from dev_org.agents.sandbox import room as sandbox_room
-from dev_org.agents.sandbox import trajrl_adapter
-from dev_org.agents.sandbox.engine import RoomFiles
-from dev_org.attempts import trajrl_place
-from dev_org.commands import deliver_guard
-from dev_org.core.delivery import DeliveryError, DeliveryRunner, make_policy
-from dev_org.gateway.service import GatewayService, OperationJournal
-from dev_org.providers.sandbox_io import FakeSandbox
-from dev_org.sinks import loop_journal
-from dev_org.state import forms
-from dev_org.state.models import Attempt, Task
-from dev_org.state.operation_journal import PostgresOperationJournal
+from dev_org import cli
+from dev_org.adapters.agents.sandbox import room as sandbox_room
+from dev_org.adapters.agents.sandbox import trajrl_adapter
+from dev_org.adapters.agents.sandbox.engine import RoomFiles
+from dev_org.adapters.gateway.service import GatewayService, OperationJournal
+from dev_org.adapters.machines.providers.sandbox_io import FakeSandbox
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner, make_policy
+from dev_org.entries.commands.deliver import deliver_guard
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.models import Attempt, Task
+from dev_org.foundation.state.operation_journal import PostgresOperationJournal
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.delivery.attempts import trajrl_place
+from dev_org.service.hosts import board_wiring, hub_facts
+from dev_org.service.journal.sinks import loop_journal
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -211,7 +214,7 @@ def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> _Rig:
         made.local_engines.append(object())
         return made.local_engines[-1]
 
-    monkeypatch.setattr("dev_org.engine_facts.opencode_adapter", lambda: local_engine)
+    monkeypatch.setattr("dev_org.service.delivery.engine_facts.opencode_adapter", lambda: local_engine)
     monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path)
     monkeypatch.setenv("DEVORG_CONFIG_DIR", str(tmp_path / ".config" / "dev-org"))
     monkeypatch.setattr(delivery_wiring, "DeliveryRunner", Runner)
@@ -609,7 +612,9 @@ def test_a_delivery_told_to_stop_still_ends_its_machine(rig: _Rig) -> None:
 
 def test_naming_the_rented_place_loads_no_engines_own_library() -> None:
     """Every command loads this module at its start, so a big library here slows them all."""
-    asked = "import sys, dev_org.attempts.trajrl_place; print('claude_agent_sdk' in sys.modules)"
+    asked = (
+        "import sys, dev_org.service.delivery.attempts.trajrl_place; print('claude_agent_sdk' in sys.modules)"
+    )
     done = subprocess.run([sys.executable, "-c", asked], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "False"
 

@@ -11,9 +11,9 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_loop.policy import failure_hub_check
-from dev_org.core.delivery_error import DeliveryRefusedError
-from dev_org.core.hub_checks import Check
+from dev_org.core.board.loop.board_loop.policy import failure_hub_check
+from dev_org.model.contracts.delivery_error import DeliveryRefusedError
+from dev_org.model.machines.hub_checks import Check
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

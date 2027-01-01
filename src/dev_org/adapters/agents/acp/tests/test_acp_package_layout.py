@@ -10,12 +10,12 @@ from __future__ import annotations
 import ast
 import pathlib
 
-import dev_org.agents.acp as acp_package
-from dev_org.agents.acp import adapter as acp_adapter
+import dev_org.adapters.agents.acp as acp_package
+from dev_org.adapters.agents.acp import adapter as acp_adapter
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
-ACP = ROOT / "src" / "dev_org" / "agents" / "acp"
-FORBIDDEN = ("dev_org.agents.acp.adapter", "dev_org.agents.acp.variants")
+ROOT = pathlib.Path(__file__).resolve().parents[6]
+ACP = ROOT / "src" / "dev_org" / "adapters" / "agents" / "acp"
+FORBIDDEN = ("dev_org.adapters.agents.acp.adapter", "dev_org.adapters.agents.acp.variants")
 
 
 def client_imports(text: str) -> list[str]:
@@ -27,7 +27,7 @@ def client_imports(text: str) -> list[str]:
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
             if node.level:
-                base = "dev_org.agents.acp" + (f".{base}" if base else "")
+                base = "dev_org.adapters.agents.acp" + (f".{base}" if base else "")
             found.append(base)
             found.extend(f"{base}.{alias.name}" for alias in node.names)
     return found
@@ -45,11 +45,11 @@ def test_the_acp_client_file_does_not_import_the_adapter() -> None:
 
 def test_the_guard_catches_an_adapter_import_in_any_form() -> None:
     """The check itself fails on each way the client could reach the adapter."""
-    assert forbidden_in("from dev_org.agents.acp.adapter import AcpAdapter\n")
-    assert forbidden_in("from dev_org.agents.acp import variants\n")
+    assert forbidden_in("from dev_org.adapters.agents.acp.adapter import AcpAdapter\n")
+    assert forbidden_in("from dev_org.adapters.agents.acp import variants\n")
     assert forbidden_in("from .adapter import AcpAdapter\n")
-    assert forbidden_in("import dev_org.agents.acp.variants\n")
-    assert not forbidden_in("from dev_org.agents.retry_count import RetryCounting\n")
+    assert forbidden_in("import dev_org.adapters.agents.acp.variants\n")
+    assert not forbidden_in("from dev_org.adapters.agents.retry_count import RetryCounting\n")
 
 
 def test_the_finishing_environment_and_directive_steps_live_beside_the_adapter() -> None:
@@ -61,8 +61,8 @@ def test_the_finishing_environment_and_directive_steps_live_beside_the_adapter()
     adapter = (ACP / "adapter.py").read_text()
     assert len(adapter.splitlines()) < 800
     assert "def _leftover_message" not in adapter
-    assert "from dev_org.agents import engine_finish as finish" in adapter
-    assert "from dev_org.agents.acp import directive, environment" in adapter
+    assert "from dev_org.adapters.agents import engine_finish as finish" in adapter
+    assert "from dev_org.adapters.agents.acp import directive, environment" in adapter
 
 
 def test_the_engine_process_and_scratch_steps_live_beside_the_adapter() -> None:

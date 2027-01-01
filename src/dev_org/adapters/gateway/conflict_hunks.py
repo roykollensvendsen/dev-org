@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.gateway.github_dir import _git as _run
+from dev_org.adapters.gateway.github_dir import _git as _run
 
 if TYPE_CHECKING:
     import subprocess

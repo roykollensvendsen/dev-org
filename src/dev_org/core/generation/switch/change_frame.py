@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from dev_org.policy.engine import Rule
+    from dev_org.foundation.policy.engine import Rule
 
 #: The risk classes a change may carry. Unknown or ambiguous classes are
 #: quarantined (section 9.1).

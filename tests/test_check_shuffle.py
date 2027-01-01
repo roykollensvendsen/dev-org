@@ -16,9 +16,10 @@ from typing import TYPE_CHECKING
 import pytest
 from _nested_run import plain_env
 
-from dev_org import board_wiring, cli
-from dev_org.cli_shell import CliError
-from dev_org.commands import check
+from dev_org import cli
+from dev_org.entries.cli.cli_shell import CliError
+from dev_org.entries.commands import check
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import argparse

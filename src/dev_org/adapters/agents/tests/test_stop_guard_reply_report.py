@@ -9,9 +9,9 @@ import subprocess
 import time
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast
 
-from dev_org.agents.claude_code import ClaudeCodeAdapter
-from dev_org.agents.stop_guard import StopGuard, report_in_reply
-from dev_org.state.models import Attempt, Task
+from dev_org.adapters.agents.claude_code import ClaudeCodeAdapter
+from dev_org.adapters.agents.stop_guard import StopGuard, report_in_reply
+from dev_org.foundation.state.models import Attempt, Task
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator

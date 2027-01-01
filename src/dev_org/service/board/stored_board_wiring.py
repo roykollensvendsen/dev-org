@@ -1,10 +1,10 @@
 """Let the loop's look pick from the stored tasks when GitHub cannot be read (issue #4301).
 
-The board read in :mod:`dev_org.board_wiring` falls back only to the kept copy
+The board read in :mod:`dev_org.service.hosts.board_wiring` falls back only to the kept copy
 of the last good read. The work command's look reads through
 :func:`fetch_open_issues` here instead, which then asks the hub's stored
 backlog graph (epic #4283) and leaves the decision to
-:mod:`dev_org.core.backlog_fallback`. It sits apart from ``board_wiring`` so the
+:mod:`dev_org.core.board.store.backlog_fallback`. It sits apart from ``board_wiring`` so the
 many readers of that module do not lean on the store and the backlog rules.
 ``dev-org next`` reads through :func:`read_open_issues`, the same choice, so it
 names what the loop would pick and when the stored copy was made (issue #5734).
@@ -19,19 +19,19 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, hub_store
-from dev_org.core.backlog_fallback import Emit, stored_board
-from dev_org.core.backlog_graph.graph import BacklogCircleError, BacklogGraph
-from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.stored_board import STORED_NOTICE, open_issues, stored_edges
-from dev_org.core.task_diff_days import last_agreed_from_trace
-from dev_org.state import forms, trace_file
+from dev_org.core.board.issues.backlog_graph.graph import BacklogCircleError, BacklogGraph
+from dev_org.core.board.store.backlog_fallback import Emit, stored_board
+from dev_org.core.board.store.stored_board import STORED_NOTICE, open_issues, stored_edges
+from dev_org.core.board.store.task_diff_days import last_agreed_from_trace
+from dev_org.foundation.state import forms, trace_file
+from dev_org.model.contracts.delivery_error import DeliveryError
+from dev_org.service.hosts import board_wiring, hub_store
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.state.models import BacklogTask
+    from dev_org.foundation.state.models import BacklogTask
+    from dev_org.model.board.board import BoardIssue
 
 __all__ = [
     "STORED_NOTICE",

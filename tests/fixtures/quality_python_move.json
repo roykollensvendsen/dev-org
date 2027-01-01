@@ -20,7 +20,7 @@
       "cc_mean": 3,
       "coverage": null,
       "extra_jobs": 0,
-      "files": 2,
+      "files": 1,
       "files_over_800": 0,
       "functions": 1,
       "functions_over_80": 0,
@@ -34,7 +34,7 @@
       },
       "in_pain": 0,
       "layer": "state",
-      "lines": 13,
+      "lines": 12,
       "lines_in_big_files": 0,
       "modules": 1,
       "modules_in_cycles": 0,
@@ -114,10 +114,10 @@
       "args": 2,
       "body": 6,
       "cc": 3,
-      "file": "state/store.py",
+      "file": "foundation/state/store.py",
       "flags": 1,
       "length": 7,
-      "module": "state",
+      "module": "foundation.state",
       "name": "add"
     },
     {
@@ -339,7 +339,7 @@
       "distance": 1.0,
       "fan_in": 1,
       "fan_out": 0,
-      "files": 2,
+      "files": 1,
       "files_over_800": 0,
       "functions": 1,
       "functions_over_80": 0,
@@ -359,7 +359,7 @@
           "by_changes": [],
           "by_imports": [
             [
-              "state/store.py"
+              "foundation/state/store.py"
             ]
           ],
           "by_variables": []
@@ -368,9 +368,9 @@
         "mixed_words": []
       },
       "layer": "state",
-      "lines": 13,
+      "lines": 12,
       "lines_in_big_files": 0,
-      "module": "state",
+      "module": "foundation.state",
       "noqa": 0,
       "over_10": 0,
       "over_20": 0,
@@ -390,10 +390,10 @@
       "args": 2,
       "body": 6,
       "cc": 3,
-      "file": "state/store.py",
+      "file": "foundation/state/store.py",
       "flags": 1,
       "length": 7,
-      "module": "state",
+      "module": "foundation.state",
       "name": "add"
     },
     {
@@ -461,7 +461,7 @@
     "coupling_points": 0,
     "coverage": null,
     "extra_jobs": 0,
-    "files": 5,
+    "files": 4,
     "files_over_800": 0,
     "functions": 4,
     "functions_over_80": 0,
@@ -473,7 +473,7 @@
       "responsibility": "A",
       "size": "A"
     },
-    "lines": 33,
+    "lines": 32,
     "lines_in_big_files": 0,
     "module_cycles": [],
     "modules": 4,
@@ -517,10 +517,10 @@
       "args": 2,
       "body": 6,
       "cc": 3,
-      "file": "state/store.py",
+      "file": "foundation/state/store.py",
       "flags": 1,
       "length": 7,
-      "module": "state",
+      "module": "foundation.state",
       "name": "add"
     },
     {

@@ -15,12 +15,13 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from dev_org import delivery_wiring, look_wiring
-from dev_org.core.board_states import IssueFacts, now_of, redated
-from dev_org.gateway.board_dir import BoardDirAdapter
-from dev_org.gateway.clock import CLOCK_ENV, Clock
-from dev_org.gateway.tests.test_seams import seam
-from dev_org.loop_control import start as loop_start
+from dev_org.adapters.gateway.board_dir import BoardDirAdapter
+from dev_org.adapters.gateway.clock import CLOCK_ENV, Clock
+from dev_org.adapters.gateway.tests.test_seams import seam
+from dev_org.model.board.board_states import IssueFacts, now_of, redated
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.loop.loop_control import start as loop_start
 
 if TYPE_CHECKING:
     import types

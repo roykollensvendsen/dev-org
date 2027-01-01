@@ -10,11 +10,11 @@
 # allowed.
 
 [module]
-name = "dev_org.providers"
+name = "dev_org.adapters.machines.providers"
 uses = [
-    "dev_org.core.machines_door",
-    "dev_org.git_run",
-    "dev_org.state.operation_journal",
+    "dev_org.model.machines.machines_door",
+    "dev_org.foundation.support.git_run",
+    "dev_org.foundation.state.operation_journal",
 ]
 
 # Who looks after the rented machines: read by dev-org who and the delivery brief.

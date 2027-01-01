@@ -8,10 +8,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import needs
-from dev_org.core import merge_pass, stall_memory
-from dev_org.core.stall import watch as stall_watch
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.merge.gate import merge_pass
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.entries.commands import needs
 
 T0 = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 
@@ -125,7 +126,7 @@ def test_running_attempt_on_an_open_issue_never_breaks_the_rule(tmp_path: Path) 
 
 def test_merge_pass_runs_the_watch(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """The real merge pass hook calls the watch with the pass's snapshots."""
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "s.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     events: list[str] = []
     service = SimpleNamespace(
@@ -141,7 +142,7 @@ def test_merge_pass_runs_the_watch(tmp_path: Path, monkeypatch) -> None:  # type
 
 def test_merge_pass_without_event_sink_still_watches(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """A merge service with no event sink keeps the stall memory and does not fail."""
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "s.json")
     monkeypatch.setattr(merge_pass, "LIKENESS_STATE_PATH", tmp_path / "likeness.json")
     service = SimpleNamespace(run_once=lambda _s: SimpleNamespace(reason="nothing to merge"))
     reason = stall_watch.watched_pass([{"number": 9, "checks": "FAILURE"}], object(), service.run_once, None)
@@ -159,7 +160,7 @@ def test_needs_lists_open_stalls(tmp_path: Path, monkeypatch) -> None:  # type: 
         lambda *_: None,
         path,
     )
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", path)
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", path)
     lines = needs.stall_lines(stall_memory.open_stalls(T0 + timedelta(minutes=30)))
     assert lines == ["STALLED 1", "PR #1573  stalled: red and not handed back, 30 min"]
 
@@ -236,7 +237,7 @@ def test_red_draft_pr_is_not_a_red_ready_pr() -> None:
 
 def test_watch_error_never_stops_the_pass(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """A sink that raises inside the watch still leaves the pass's reason, and no PR is touched."""
-    monkeypatch.setattr("dev_org.core.stall_memory.STATE_PATH", tmp_path / "s.json")
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.STATE_PATH", tmp_path / "s.json")
     snaps = [
         {"number": 1187, "checks": "SUCCESS", "mergeable": "CONFLICTING"},
         {"number": 1597, "checks": "SUCCESS", "auto_merge_armed": True},
@@ -295,14 +296,14 @@ def _fixed(**extra: object) -> dict[str, object]:
 
 def test_fixed_pr_waiting_for_its_reviewer_stalls_after_two_hours(tmp_path: Path) -> None:
     """The stall names the reviewer, the files the PR holds and the issues it blocks."""
-    snap = _fixed(changed_paths=["src/dev_org/core/ci_hold.py"], blocks=[4938])
+    snap = _fixed(changed_paths=["src/dev_org/core/merge/gate/ci_hold.py"], blocks=[4938])
     events = _replay([(0, [snap]), (119, [snap]), (121, [snap])], tmp_path / "s.json")
     stalls = [p for e, p in events if e == "flow.stalled"]
     assert [p["rule"] for p in stalls] == [stall_watch.REREVIEW_OVERDUE]
     assert stalls[0]["subject"] == "PR #4679"
     detail = str(stalls[0]["detail"])
     assert "supervisor" in detail
-    assert "src/dev_org/core/ci_hold.py" in detail
+    assert "src/dev_org/core/merge/gate/ci_hold.py" in detail
     assert "#4938" in detail
 
 

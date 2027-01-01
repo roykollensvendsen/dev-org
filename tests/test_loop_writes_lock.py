@@ -16,23 +16,27 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import board_wiring, cli, loop_control, stuck_pr_wiring
-from dev_org.commands import work
-from dev_org.core import hub_checks, loop_handover, loop_lock
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import parse_limits
-from dev_org.state import generations
+from dev_org import cli
+from dev_org.core.board.loop import loop_handover, loop_lock
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import parse_limits
+from dev_org.entries.commands import work
+from dev_org.foundation.state import generations
+from dev_org.model.machines import hub_checks
+from dev_org.service.board import stuck_pr_wiring
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: A loop process of the version it is given, which runs until its input closes.
 _LOOP = """
 import sys
-from dev_org.commands import work
-from dev_org.state import generations
+from dev_org.entries.commands import work
+from dev_org.foundation.state import generations
 
 def run():
     print("running", flush=True)

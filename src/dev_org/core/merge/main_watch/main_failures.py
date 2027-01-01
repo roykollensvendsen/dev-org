@@ -11,12 +11,12 @@ import dataclasses
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.job_log import failed_tests_in
+from dev_org.model.results.job_log import failed_tests_in
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
-    from dev_org.core.main_runs import MainRun
+    from dev_org.model.results.main_runs import MainRun
 
 _COLOUR = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 

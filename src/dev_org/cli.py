@@ -1,8 +1,8 @@
 """Command line for dev-org.
 
 The parser and dispatch are the CLI's only responsibility. Each command's
-argument handling lives in its own module under :mod:`dev_org.commands`, and
-the use cases those commands drive live in :mod:`dev_org.service` (issue
+argument handling lives in its own module under :mod:`dev_org.entries.commands`, and
+the use cases those commands drive live in :mod:`dev_org.service.loop.service` (issue
 t-GH-267). This module is the composition root that binds the two, and it
 keeps the historical ``dev_org.cli`` names importable for callers and tests.
 """
@@ -19,114 +19,114 @@ import types
 from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 from dev_org import _version as _ver
-from dev_org import board_wiring as _board_wiring
-from dev_org import cli_shell
-from dev_org import delivery_wiring as _delivery_wiring
-from dev_org import engine_facts as _engine_facts
-from dev_org import look_wiring as _look_wiring
-from dev_org import service as _service
-from dev_org.command_options import COMMAND_OPTIONS, Option
-from dev_org.command_positionals import POSITIONALS
-from dev_org.commands import answer as _answer
-from dev_org.commands import api as _api
-from dev_org.commands import approve as _approve
-from dev_org.commands import attach as _attach
-from dev_org.commands import audit as _audit
-from dev_org.commands import backlog_history as _backlog_history
-from dev_org.commands import backup as _backup
-from dev_org.commands import check as _check
-from dev_org.commands import commands as _commands
-from dev_org.commands import compare as _compare
-from dev_org.commands import completion as _completion
-from dev_org.commands import cooperate as _cooperate
-from dev_org.commands import coverage as _coverage
-from dev_org.commands import deliver as _deliver
-from dev_org.commands import deploy as _deploy
-from dev_org.commands import diagnose as _diagnose
-from dev_org.commands import docs_owners as _docs_owners
-from dev_org.commands import doctor as _doctor
-from dev_org.commands import epics_file as _epics_file
-from dev_org.commands import flow as _flow
-from dev_org.commands import follow as _follow
-from dev_org.commands import graph as _graph
-from dev_org.commands import health as _health
-from dev_org.commands import help as _help
-from dev_org.commands import inbox as _inbox
-from dev_org.commands import init as _init
-from dev_org.commands import interrupt as _interrupt
-from dev_org.commands import issue_check as _issue_check
-from dev_org.commands import issue_edit as _issue_edit
-from dev_org.commands import iteration_wiring as _iteration_wiring
-from dev_org.commands import knowledge as _knowledge
-from dev_org.commands import lessons as _lessons
-from dev_org.commands import log as _log
-from dev_org.commands import login as _login
-from dev_org.commands import lookup as _lookup
-from dev_org.commands import losses as _losses
-from dev_org.commands import merge as _merge
-from dev_org.commands import message as _message
-from dev_org.commands import model as _model
-from dev_org.commands import modules as _modules
-from dev_org.commands import move as _move
-from dev_org.commands import needs as _needs
-from dev_org.commands import next as _next
-from dev_org.commands import node as _node
-from dev_org.commands import places as _places
-from dev_org.commands import project as _project
-from dev_org.commands import quality as _quality
-from dev_org.commands import ready_check as _ready_check
-from dev_org.commands import reconstruct as _reconstruct
-from dev_org.commands import restart as _restart
-from dev_org.commands import roles as _roles
-from dev_org.commands import sandbox as _sandbox
-from dev_org.commands import scenario as _scenario
-from dev_org.commands import send as _send
-from dev_org.commands import session as _session
-from dev_org.commands import sessions as _sessions
-from dev_org.commands import set_aside as _set_aside
-from dev_org.commands import show as _show
-from dev_org.commands import spec_check as _spec_check
-from dev_org.commands import start as _start
-from dev_org.commands import stats as _stats
-from dev_org.commands import status as _status
-from dev_org.commands import steer as _steer
-from dev_org.commands import stop as _stop
-from dev_org.commands import tests_owners as _tests_owners
-from dev_org.commands import thread as _thread
-from dev_org.commands import tmux as _tmux
-from dev_org.commands import transcript as _transcript
-from dev_org.commands import update as _update
-from dev_org.commands import upgrade as _upgrade
-from dev_org.commands import who as _who
-from dev_org.commands import wiring as _wiring
-from dev_org.commands import work as _work
-from dev_org.commands import workload as _workload
-from dev_org.commands.flow_lessons import FlowLessonParts
-from dev_org.commands.learning_wiring import LearningParts
-from dev_org.commands.merge import MergeParts, PullRequestReader
-from dev_org.commands.work_groom import GroomParts
-from dev_org.completion import COMMAND_HELP
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.core.merge import make_merge_policy
-from dev_org.loop_wiring import merge_gateway as _merge_gateway
-from dev_org.loop_wiring.groom_split import SPLIT_STEPS, TimedHolds
-from dev_org.loop_wiring.kept_partial import GitKeptPartial
-from dev_org.loop_wiring.stopped_step import BoardStopped
-from dev_org.loop_wiring.timed_gateway import TimedGateway
-from dev_org.loop_wiring.trace_lines import TraceLines
-from dev_org.policy.owner_only import COMMAND_CLASSES
-from dev_org.sinks.engine_refusal import journal_engine_refusal
-from dev_org.tui import command as _top
+from dev_org.core.merge.steps.merge import make_merge_policy
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli.command_options import COMMAND_OPTIONS, Option
+from dev_org.entries.cli.command_positionals import POSITIONALS
+from dev_org.entries.cli.completion import COMMAND_HELP
+from dev_org.entries.cli.learning_wiring import LearningParts
+from dev_org.entries.commands import answer as _answer
+from dev_org.entries.commands import api as _api
+from dev_org.entries.commands import approve as _approve
+from dev_org.entries.commands import attach as _attach
+from dev_org.entries.commands import audit as _audit
+from dev_org.entries.commands import backlog_history as _backlog_history
+from dev_org.entries.commands import backup as _backup
+from dev_org.entries.commands import check as _check
+from dev_org.entries.commands import commands as _commands
+from dev_org.entries.commands import compare as _compare
+from dev_org.entries.commands import completion as _completion
+from dev_org.entries.commands import cooperate as _cooperate
+from dev_org.entries.commands import coverage as _coverage
+from dev_org.entries.commands import deliver as _deliver
+from dev_org.entries.commands import deploy as _deploy
+from dev_org.entries.commands import diagnose as _diagnose
+from dev_org.entries.commands import docs_owners as _docs_owners
+from dev_org.entries.commands import doctor as _doctor
+from dev_org.entries.commands import epics_file as _epics_file
+from dev_org.entries.commands import flow as _flow
+from dev_org.entries.commands import follow as _follow
+from dev_org.entries.commands import graph as _graph
+from dev_org.entries.commands import health as _health
+from dev_org.entries.commands import help as _help
+from dev_org.entries.commands import inbox as _inbox
+from dev_org.entries.commands import init as _init
+from dev_org.entries.commands import interrupt as _interrupt
+from dev_org.entries.commands import issue_check as _issue_check
+from dev_org.entries.commands import issue_edit as _issue_edit
+from dev_org.entries.commands import knowledge as _knowledge
+from dev_org.entries.commands import lessons as _lessons
+from dev_org.entries.commands import log as _log
+from dev_org.entries.commands import login as _login
+from dev_org.entries.commands import lookup as _lookup
+from dev_org.entries.commands import losses as _losses
+from dev_org.entries.commands import merge as _merge
+from dev_org.entries.commands import message as _message
+from dev_org.entries.commands import model as _model
+from dev_org.entries.commands import modules as _modules
+from dev_org.entries.commands import move as _move
+from dev_org.entries.commands import needs as _needs
+from dev_org.entries.commands import next as _next
+from dev_org.entries.commands import node as _node
+from dev_org.entries.commands import places as _places
+from dev_org.entries.commands import project as _project
+from dev_org.entries.commands import quality as _quality
+from dev_org.entries.commands import ready_check as _ready_check
+from dev_org.entries.commands import reconstruct as _reconstruct
+from dev_org.entries.commands import restart as _restart
+from dev_org.entries.commands import roles as _roles
+from dev_org.entries.commands import sandbox as _sandbox
+from dev_org.entries.commands import scenario as _scenario
+from dev_org.entries.commands import send as _send
+from dev_org.entries.commands import session as _session
+from dev_org.entries.commands import sessions as _sessions
+from dev_org.entries.commands import set_aside as _set_aside
+from dev_org.entries.commands import show as _show
+from dev_org.entries.commands import spec_check as _spec_check
+from dev_org.entries.commands import start as _start
+from dev_org.entries.commands import stats as _stats
+from dev_org.entries.commands import status as _status
+from dev_org.entries.commands import steer as _steer
+from dev_org.entries.commands import stop as _stop
+from dev_org.entries.commands import tests_owners as _tests_owners
+from dev_org.entries.commands import thread as _thread
+from dev_org.entries.commands import tmux as _tmux
+from dev_org.entries.commands import transcript as _transcript
+from dev_org.entries.commands import update as _update
+from dev_org.entries.commands import upgrade as _upgrade
+from dev_org.entries.commands import who as _who
+from dev_org.entries.commands import wiring as _wiring
+from dev_org.entries.commands import work as _work
+from dev_org.entries.commands import workload as _workload
+from dev_org.entries.commands.flow.flow_lessons import FlowLessonParts
+from dev_org.entries.commands.iteration import iteration_wiring as _iteration_wiring
+from dev_org.entries.commands.merge import MergeParts, PullRequestReader
+from dev_org.entries.commands.work.work_groom import GroomParts
+from dev_org.entries.tui import command as _top
+from dev_org.foundation.policy.owner_only import COMMAND_CLASSES
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
+from dev_org.service.board import look_wiring as _look_wiring
+from dev_org.service.delivery import delivery_wiring as _delivery_wiring
+from dev_org.service.delivery import engine_facts as _engine_facts
+from dev_org.service.hosts import board_wiring as _board_wiring
+from dev_org.service.journal.sinks.engine_refusal import journal_engine_refusal
+from dev_org.service.loop import service as _service
+from dev_org.service.loop.loop_wiring import merge_gateway as _merge_gateway
+from dev_org.service.loop.loop_wiring.groom_split import SPLIT_STEPS, TimedHolds
+from dev_org.service.loop.loop_wiring.kept_partial import GitKeptPartial
+from dev_org.service.loop.loop_wiring.stopped_step import BoardStopped
+from dev_org.service.loop.loop_wiring.timed_gateway import TimedGateway
+from dev_org.service.loop.loop_wiring.trace_lines import TraceLines
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from dev_org.commands.learning_wiring import LessonHost
-    from dev_org.commands.work_groom import GroomedBoard
-    from dev_org.core.merge import MergeGateway
-    from dev_org.core.merge_door import MergeFront
-    from dev_org.core.stopped_groom import ReadStopped, WriteStopped
+    from dev_org.core.merge.gate.merge_door import MergeFront
+    from dev_org.core.merge.steps.merge import MergeGateway
+    from dev_org.core.plan.groom.stopped_groom import ReadStopped, WriteStopped
+    from dev_org.entries.cli.learning_wiring import LessonHost
+    from dev_org.entries.commands.work.work_groom import GroomedBoard
 
 #: The command ``dev-org`` runs when it is typed alone (CLI-R2).
 DEFAULT_COMMAND = "status"
@@ -354,7 +354,7 @@ _OWNERS = (_service, _delivery_wiring)
 def _reexport_service() -> None:
     """Keep the historical ``dev_org.cli`` helper surface importable.
 
-    The use cases moved to :mod:`dev_org.service`; callers and tests still
+    The use cases moved to :mod:`dev_org.service.loop.service`; callers and tests still
     reach them as ``dev_org.cli.<name>``. Copy the service names that do not
     collide with this module's own parser/dispatch names.
     """
@@ -429,7 +429,7 @@ class _Parser(argparse.ArgumentParser):
 
     argparse's own error ends the process with a two-line usage message on
     stderr. A typed-wrong command is one of the six answers (CLI-R6), so it
-    is raised as :class:`~dev_org.cli_shell.CliError` and rendered like every
+    is raised as :class:`~dev_org.entries.cli.cli_shell.CliError` and rendered like every
     other error. An unknown command also names the nearest one, as CLI-E13
     shows. A command's page prints its parts in the CLI-R29 order.
     """
@@ -592,7 +592,7 @@ def main(argv: list[str] | None = None) -> int:
 class _CliCompatModule(types.ModuleType):
     """Forward writes to the historical ``dev_org.cli`` helper surface.
 
-    The use cases moved to :mod:`dev_org.service` (issue t-GH-267), but
+    The use cases moved to :mod:`dev_org.service.loop.service` (issue t-GH-267), but
     callers and tests patch helpers on ``dev_org.cli``. A write or delete of a
     name the service or the delivery wiring owns is mirrored there, so the command modules, which
     call the service, see the patched helper. The CLI module itself remains

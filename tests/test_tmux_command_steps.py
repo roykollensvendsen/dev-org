@@ -13,10 +13,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org import cli, cli_view, service, settings, tmux_view
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import tmux
-from dev_org.core.work_view import WorkView
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.board.issues.work_view import WorkView
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import tmux
+from dev_org.service import settings
+from dev_org.service.loop import service, tmux_view
 
 _NONE = "dev-org tmux: no deliveries in flight right now.\n"
 

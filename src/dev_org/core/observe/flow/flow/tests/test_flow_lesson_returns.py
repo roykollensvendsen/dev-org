@@ -13,13 +13,13 @@ from typing import Any
 
 import pytest
 
-from dev_org.core.flow import response as flow_response
-from dev_org.core.flow.diagnosis import Diagnosis, Finding
-from dev_org.core.flow.lesson_returns import RETURN_MARKER, ReturnsBoard
-from dev_org.core.flow.rate import DROPPED
-from dev_org.core.flow.response import FlowResponse, Response
-from dev_org.core.issue_diagnosis import IssueDiagnosis
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.core.delivery.failures.issue_diagnosis import IssueDiagnosis
+from dev_org.core.observe.flow.flow import response as flow_response
+from dev_org.core.observe.flow.flow.diagnosis import Diagnosis, Finding
+from dev_org.core.observe.flow.flow.lesson_returns import RETURN_MARKER, ReturnsBoard
+from dev_org.core.observe.flow.flow.rate import DROPPED
+from dev_org.core.observe.flow.flow.response import FlowResponse, Response
 
 #: When issue #4171 and issue #4382 were filed, from the falls their bodies name.
 FIRST = datetime(2026, 12, 25, 10, 3, tzinfo=UTC)

@@ -22,23 +22,23 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.providers.attestation.amd import (
+from dev_org.adapters.machines.providers.attestation.amd import (
     ARK_FINGERPRINTS,
     KDS,
     KDS_VLEK,
     ask_report_script,
     fetch,
 )
-from dev_org.providers.attestation.amd import (
+from dev_org.adapters.machines.providers.attestation.amd import (
     parse as parse_amd,
 )
-from dev_org.providers.attestation.amd import (
+from dev_org.adapters.machines.providers.attestation.amd import (
     verify as verify_amd,
 )
-from dev_org.providers.attestation.common import AttestationError, VerificationLevel
-from dev_org.providers.attestation.intel_tdx import parse as parse_tdx
-from dev_org.providers.attestation.intel_tdx import verify_quote
-from dev_org.providers.attestation.nvidia import verify_gpu
+from dev_org.adapters.machines.providers.attestation.common import AttestationError, VerificationLevel
+from dev_org.adapters.machines.providers.attestation.intel_tdx import parse as parse_tdx
+from dev_org.adapters.machines.providers.attestation.intel_tdx import verify_quote
+from dev_org.adapters.machines.providers.attestation.nvidia import verify_gpu
 
 if TYPE_CHECKING:
     from collections.abc import Callable

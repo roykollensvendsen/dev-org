@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.state.outside_inbox import SCHEMA, InboxEntry, InboxFile, keep_outside
+from dev_org.foundation.state.outside_inbox import SCHEMA, InboxEntry, InboxFile, keep_outside
 
 if TYPE_CHECKING:
     import pathlib

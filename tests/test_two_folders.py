@@ -13,9 +13,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.commands.doctor import checks as doctor
-from dev_org.core import delivery
-from dev_org.state import forms
+from dev_org.core.delivery.steps import delivery
+from dev_org.entries.commands.doctor import checks as doctor
+from dev_org.foundation.state import forms
 
 
 def test_default_worktrees_root_lies_under_the_state_folder(monkeypatch) -> None:

@@ -11,14 +11,14 @@ import dataclasses
 
 from tests.test_ci_handback import FakeGitHub
 
-from dev_org.commands import work
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.ci_handback import CI_EVENT, CI_HEADING, CiHandback, review_or_ci
-from dev_org.core.labels import NEEDS_HUMAN_LABEL
-from dev_org.core.review_retry import UNREADABLE_EVENT, ReviewRetry, skipped_payload
-from dev_org.gateway.github_ci_handback import give_up_on, red_run_source
-from dev_org.gateway.github_sent_back import asking_on
+from dev_org.adapters.gateway.github_ci_handback import give_up_on, red_run_source
+from dev_org.adapters.gateway.github_sent_back import asking_on
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.ci.ci_handback import CI_EVENT, CI_HEADING, CiHandback, review_or_ci
+from dev_org.core.merge.gate.review_retry import UNREADABLE_EVENT, ReviewRetry, skipped_payload
+from dev_org.entries.commands import work
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL
 
 Events = list[tuple[str, dict[str, object]]]
 

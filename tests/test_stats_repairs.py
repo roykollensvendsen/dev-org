@@ -9,9 +9,10 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.commands import stats, stats_github, stats_repairs
-from dev_org.state import forms
+from dev_org.entries.commands import stats
+from dev_org.entries.commands.stats import stats_github, stats_repairs
+from dev_org.foundation.state import forms
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -1,6 +1,6 @@
 # The views module
 
-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above
+Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above
 it. You should not need much more of the repository.
 
 ## What it is for
@@ -31,12 +31,12 @@ how to read the log or talk to tmux. That is the caller's job.
 - `windows.py`: the delivery window with its layout and give-way order, the
   overview, and the status line (TMUX-R5 to TMUX-R19).
 
-Callers import the log page from `dev_org.core.views.log_view`, its only
+Callers import the log page from `dev_org.core.observe.views.views.log_view`, its only
 address (issue #2248).
 
 ## What it may use
 
-- `dev_org.core.log`, for the record shape, the word catalogue and the
+- `dev_org.core.observe.log.log`, for the record shape, the word catalogue and the
   usage lines.
 
 Nothing else in dev-org may be imported here: [module.toml](module.toml)
@@ -52,7 +52,7 @@ The views offer others `views@1`, written in
 
 <!-- not run: the suite runs these test files and checks itself -->
 ```
-uv run pytest src/dev_org/core/log/tests/test_log.py tests/test_tmux.py src/dev_org/core/views/tests/test_tmux_views.py
-uv run ruff check src/dev_org/core/views
-uv run mypy src/dev_org/core/views
+uv run pytest src/dev_org/core/observe/log/log/tests/test_log.py tests/test_tmux.py src/dev_org/core/observe/views/views/tests/test_tmux_views.py
+uv run ruff check src/dev_org/core/observe/views/views
+uv run mypy src/dev_org/core/observe/views/views
 ```

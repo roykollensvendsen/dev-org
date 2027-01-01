@@ -24,20 +24,23 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_cli_status import STORY_NEXT
 
-from dev_org import board_wiring, cli, cli_view, loop_control, service
-from dev_org.backlog import closed_pulls
-from dev_org.commands import health as health_command
-from dev_org.commands import log as log_command
-from dev_org.commands import next as next_command
-from dev_org.commands import show as show_command
-from dev_org.commands.status import show_gather
-from dev_org.core.board import BoardIssue
-from dev_org.core.log import make_record
-from dev_org.sinks import records
-from dev_org.sinks.records import log_store
-from dev_org.state.models import Attempt, Event, Task
-from dev_org.state.store import InMemoryStore
-from dev_org.stored_board_wiring import BoardRead
+from dev_org import cli
+from dev_org.core.observe.log.log import make_record
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import health as health_command
+from dev_org.entries.commands import log as log_command
+from dev_org.entries.commands import next as next_command
+from dev_org.entries.commands import show as show_command
+from dev_org.entries.commands.status import show_gather
+from dev_org.foundation.archive.backlog import closed_pulls
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.board.stored_board_wiring import BoardRead
+from dev_org.service.hosts import board_wiring
+from dev_org.service.journal.sinks import records
+from dev_org.service.journal.sinks.records import log_store
+from dev_org.service.loop import loop_control, service
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

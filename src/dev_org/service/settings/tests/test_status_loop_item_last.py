@@ -14,8 +14,9 @@ from datetime import timedelta
 import pytest
 from tests.test_cli_status import NOW, _needs_block, _run_status, _stall_row, _write_trace, story_env
 
-from dev_org import cli_view, settings
-from dev_org.commands import status as status_module
+from dev_org.entries.cli import cli_view
+from dev_org.entries.commands import status as status_module
+from dev_org.service import settings
 
 __all__ = ["story_env"]
 

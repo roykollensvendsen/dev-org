@@ -7,9 +7,9 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org import cli
-from dev_org.commands.outside_inbox import inbox_lines
-from dev_org.state import forms
-from dev_org.state.outside_inbox import SCHEMA, InboxEntry, InboxFile
+from dev_org.entries.commands.inbox.outside_inbox import inbox_lines
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.outside_inbox import SCHEMA, InboxEntry, InboxFile
 
 if TYPE_CHECKING:
     import pytest

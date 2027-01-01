@@ -1,6 +1,6 @@
 """The real loop's reader of a delivery's last sign of life (DEL-R18, issue #5477).
 
-The core's :class:`~dev_org.core.board_loop.quiet_lanes.QuietWatch` asks
+The core's :class:`~dev_org.core.board.loop.board_loop.quiet_lanes.QuietWatch` asks
 when each running delivery last showed a sign of life. Here that is read from
 the trace's tail: the issue's newest event that is a sign of life, as the
 vocabulary names it. The quiet record itself, the operator's words and the
@@ -14,15 +14,15 @@ import json
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org.commands import silence_wiring
-from dev_org.core import status_door
-from dev_org.core.board_loop.quiet_lanes import LastSign, QuietWatch
+from dev_org.core.board.issues import status_door
+from dev_org.core.board.loop.board_loop.quiet_lanes import LastSign, QuietWatch
+from dev_org.entries.commands.work import silence_wiring
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.board_loop import BoardLoop
+    from dev_org.core.board.loop.board_loop import BoardLoop
+    from dev_org.model.board.board import BoardIssue
 
 #: How much of the trace's tail is read for an issue's last sign of life.
 TAIL_BYTES = 4_000_000

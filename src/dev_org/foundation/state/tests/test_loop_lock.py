@@ -10,8 +10,8 @@ process (DEL-R36). A candidate's temporary home, whose two folders of DEL-R28
 are moved by ``XDG_STATE_HOME`` (GEN-R44), must never be in the way of the
 parent's lock (GEN-R31, GEN-R33).
 
-The lock and the forms live under :mod:`dev_org.core.loop_lock` and
-:mod:`dev_org.state.forms`; the start refusal and the stop command route
+The lock and the forms live under :mod:`dev_org.core.board.loop.loop_lock` and
+:mod:`dev_org.foundation.state.forms`; the start refusal and the stop command route
 through them (commands/start.py, commands/stop.py, loop_start.start_once).
 """
 
@@ -20,12 +20,13 @@ from __future__ import annotations
 import os
 from datetime import UTC, datetime
 
-from dev_org import delivery_wiring, look_wiring
-from dev_org.core import loop_lock
-from dev_org.core.loop_lock import LoopLock
-from dev_org.loop_control import start as loop_start
-from dev_org.state import forms
-from dev_org.state.generations import generation_of_version
+from dev_org.core.board.loop import loop_lock
+from dev_org.core.board.loop.loop_lock import LoopLock
+from dev_org.foundation.state import forms
+from dev_org.foundation.state.generations import generation_of_version
+from dev_org.service.board import look_wiring
+from dev_org.service.delivery import delivery_wiring
+from dev_org.service.loop.loop_control import start as loop_start
 
 # -- GEN-R36: the one loop lock, one file, and it names the version
 

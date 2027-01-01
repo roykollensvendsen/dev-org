@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core import budget
-from dev_org.core.budget import Budget, BudgetError, parse_budget
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.generation.build import budget
+from dev_org.core.generation.build.budget import Budget, BudgetError, parse_budget
 
 _USD_150 = Decimal("150.00")
 

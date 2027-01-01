@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.tui.tests import complexity_door
+from dev_org.entries.tui.tests import complexity_door
 
 DOOR = pathlib.Path(complexity_door.__file__)
 
@@ -41,15 +41,15 @@ MOVED = (
 
 def test_the_seven_moved_view_tests_measure_through_the_helper() -> None:
     imports = {name: _imported_modules(DOOR.parent / name) for name in MOVED}
-    helper, adapter = "dev_org.tui.tests.complexity_door", "dev_org.agents.quality_python"
+    helper, adapter = "dev_org.entries.tui.tests.complexity_door", "dev_org.adapters.agents.quality_python"
     assert [name for name, modules in imports.items() if helper not in modules] == []
     assert [name for name, modules in imports.items() if adapter in modules] == []
 
 
 def test_the_helper_imports_no_agents_module() -> None:
     modules = _imported_modules(DOOR)
-    assert "dev_org.quality_reading" in modules
-    assert not [name for name in modules if name.startswith("dev_org.agents")]
+    assert "dev_org.service.journal.quality_reading" in modules
+    assert not [name for name in modules if name.startswith("dev_org.adapters.agents")]
 
 
 def test_the_helper_counts_as_dev_org_quality_counts() -> None:

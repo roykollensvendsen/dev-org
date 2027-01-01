@@ -33,8 +33,8 @@ _load("check_shortcuts")
 check_layer_shortcuts = _load("check_layer_shortcuts")
 
 #: A command that goes through the front door, and one that reaches past it into the core.
-ON_MAIN = "from dev_org import service\nfrom dev_org.core import merge\n"
-COMMAND = Path("src") / "dev_org" / "commands" / "ship.py"
+ON_MAIN = "from dev_org.service.loop import service\nfrom dev_org.core.merge.steps import merge\n"
+COMMAND = Path("src") / "dev_org" / "entries" / "commands" / "ship.py"
 #: Who commits in the throwaway repository, with no hook of the developer's own.
 GIT_SETTINGS = ("-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null")
 
@@ -65,14 +65,18 @@ def _warned(repo: Path, capsys: pytest.CaptureFixture[str]) -> list[str]:
 def test_a_new_interface_to_adapter_import_gets_one_line_naming_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    repo = _branch(tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.gateway.github import client\n")
+    repo = _branch(
+        tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.adapters.gateway.github import client\n"
+    )
     assert _warned(repo, capsys) == [f"commands -> gateway: 0 -> 1 shortcut(s); new: {COMMAND.as_posix()}:4"]
 
 
 def test_a_branch_that_adds_no_shortcut_prints_nothing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    repo = _branch(tmp_path, "# moved down\n" + ON_MAIN + "from dev_org import service as again\n")
+    repo = _branch(
+        tmp_path, "# moved down\n" + ON_MAIN + "from dev_org.service.loop import service as again\n"
+    )
     assert _warned(repo, capsys) == []
 
 
@@ -89,7 +93,7 @@ def _pr_body_step() -> str:
 
 
 def test_the_pull_request_body_job_turns_a_rise_into_a_warning_annotation(tmp_path: Path) -> None:
-    repo = _branch(tmp_path, ON_MAIN + "from dev_org.gateway.github import client\n")
+    repo = _branch(tmp_path, ON_MAIN + "from dev_org.adapters.gateway.github import client\n")
     _git(repo, "update-ref", "refs/remotes/origin/main", "main")
     (repo / "scripts").symlink_to(SCRIPTS)
     env = {**os.environ, "BASE_REF": "main", "PYTHONPATH": str(SCRIPTS.parent / "src")}
@@ -104,6 +108,6 @@ def test_the_pull_request_body_job_turns_a_rise_into_a_warning_annotation(tmp_pa
 def test_the_core_reaching_into_an_adapter_counts_as_its_own_pair() -> None:
     profile = check_layer_shortcuts.quality_profile.CLEAN
     found = check_layer_shortcuts.file_shortcuts(
-        "src/dev_org/core/merge/step.py", "from dev_org.agents import acp\n", profile
+        "src/dev_org/core/merge/steps/merge/step.py", "from dev_org.adapters.agents import acp\n", profile
     )
-    assert found == [("src/dev_org/core/merge/step.py", 1, ("core", "agents"))]
+    assert found == [("src/dev_org/core/merge/steps/merge/step.py", 1, ("core", "agents"))]

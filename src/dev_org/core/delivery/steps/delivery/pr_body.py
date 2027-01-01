@@ -23,34 +23,42 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from dev_org.core import issue_line
-from dev_org.core.checks_handback import NARROWED
-from dev_org.core.delivery import late_checks
-from dev_org.core.delivery.closing_report import closing_part
-from dev_org.core.delivery.completion import unwired_complete, unwired_refs_line, unwired_state_line
-from dev_org.core.delivery.errors import DeliveryError
-from dev_org.core.delivery.file_drift import drift_lines, issue_expected_files, untouched_named_line
-from dev_org.core.delivery.open_issue_words import kept_open
-from dev_org.core.delivery.scope_mismatch import untouched_lines
-from dev_org.core.delivery.title_words import fits_intent, title_in_details
-from dev_org.core.delivery.tried import split_results, tried_block
-from dev_org.core.delivery.unwired import (
+from dev_org.core.delivery.checks.checks_handback import NARROWED
+from dev_org.core.delivery.steps.delivery import late_checks
+from dev_org.core.delivery.steps.delivery.closing_report import closing_part
+from dev_org.core.delivery.steps.delivery.completion import (
+    unwired_complete,
+    unwired_refs_line,
+    unwired_state_line,
+)
+from dev_org.core.delivery.steps.delivery.errors import DeliveryError
+from dev_org.core.delivery.steps.delivery.file_drift import (
+    drift_lines,
+    issue_expected_files,
+    untouched_named_line,
+)
+from dev_org.core.delivery.steps.delivery.open_issue_words import kept_open
+from dev_org.core.delivery.steps.delivery.scope_mismatch import untouched_lines
+from dev_org.core.delivery.steps.delivery.title_words import fits_intent, title_in_details
+from dev_org.core.delivery.steps.delivery.tried import split_results, tried_block
+from dev_org.core.delivery.steps.delivery.unwired import (
     file_unwired_followup,
     unimported_modules,
     unimported_sentences,
     wired_in_line,
 )
-from dev_org.core.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutcome
-from dev_org.core.log import claimed_line
-from dev_org.core.red_runs import waits_for_main_lines
-from dev_org.core.slice_parser import TRY_HEADING, try_command
-from dev_org.core.verdicts import ci_waiting_line
+from dev_org.core.observe.log.log import claimed_line
+from dev_org.model.board import issue_line
+from dev_org.model.board.lifecycle import OUTCOME_PARTIAL, OUTCOME_STOPPED, AttemptOutcome
+from dev_org.model.results.red_runs import waits_for_main_lines
+from dev_org.model.results.verdicts import ci_waiting_line
+from dev_org.model.slices.slice_parser import TRY_HEADING, try_command
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from dev_org.core.delivery.engine_report import EngineReport
-    from dev_org.state.models import Attempt, Task
+    from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
+    from dev_org.foundation.state.models import Attempt, Task
 
 #: The operator's zone, in which the body's written-when line reads a time
 #: (GIT-R12): a time reads HH:MM and the zone, CET or CEST.

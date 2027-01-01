@@ -13,20 +13,21 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.branches import (
+from dev_org.adapters.gateway.once_claims import state_claims
+from dev_org.model.names.branches import (
     is_delivery_branch,
     is_diagnosis_branch,
     is_own_branch,
     issue_number_from_branch,
 )
-from dev_org.core.labels import (
+from dev_org.model.names.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
     PARTIAL_LABEL,
     PRIORITY_LABELS,
     READY_LABEL,
 )
-from dev_org.core.red_runs import (
+from dev_org.model.results.red_runs import (
     OWNER_NOTE,
     RedRun,
     give_up_comment,
@@ -34,13 +35,12 @@ from dev_org.core.red_runs import (
     red_run,
     relief_comment,
 )
-from dev_org.core.rework_comments import Comment, comments_brief
-from dev_org.gateway.once_claims import state_claims
+from dev_org.model.results.rework_comments import Comment, comments_brief
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 class CiReader(Protocol):

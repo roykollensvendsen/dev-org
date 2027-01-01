@@ -6,18 +6,18 @@
 # any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.agents.acp"
+name = "dev_org.adapters.agents.acp"
 uses = [
-    "dev_org.agents.brief",
-    "dev_org.agents.engine_finish",
-    "dev_org.agents.python_env",
-    "dev_org.agents.report_shape",
-    "dev_org.agents.retry_count",
-    "dev_org.agents.session_steer",
-    "dev_org.agents.stop_guard",
-    "dev_org.agents.test_scope",
-    "dev_org.core.adapter_contracts",
-    "dev_org.state",
+    "dev_org.adapters.agents.brief",
+    "dev_org.adapters.agents.engine_finish",
+    "dev_org.adapters.agents.python_env",
+    "dev_org.adapters.agents.report_shape",
+    "dev_org.adapters.agents.retry_count",
+    "dev_org.adapters.agents.session_steer",
+    "dev_org.adapters.agents.stop_guard",
+    "dev_org.adapters.agents.test_scope",
+    "dev_org.model.contracts.adapter_contracts",
+    "dev_org.foundation.state",
 ]
 
 # Who looks after the code that drives an engine: read by dev-org who and the

@@ -12,13 +12,13 @@ from typing import Any
 
 from textual.widgets import DataTable, Static, TabbedContent
 
-from dev_org.commands.upkeep import build, read_from
-from dev_org.tui import screens, upkeep
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.upkeep import Runs, UpkeepTab
-from dev_org.tui.world import World
+from dev_org.entries.cli.upkeep import build, read_from
+from dev_org.entries.tui import screens, upkeep
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.upkeep import Runs, UpkeepTab
+from dev_org.entries.tui.world import World
 
-DEMO = Path(__file__).resolve().parents[4] / "docs" / "design" / "tui-demo"
+DEMO = Path(__file__).resolve().parents[5] / "docs" / "design" / "tui-demo"
 NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 
 

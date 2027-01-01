@@ -13,13 +13,13 @@ import pathlib
 import subprocess
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[5] / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[7] / "scripts"))
 
 import sync_help_copies as help_copies
 
-from dev_org.core.delivery_upkeep.generators import DRAWN_ON_MAIN, GENERATORS
+from dev_org.core.delivery.attempts.delivery_upkeep.generators import DRAWN_ON_MAIN, GENERATORS
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 _PAGE = "# Graph\n\n```console\n$ dev-org graph --help\nusage: old\n\n$ dev-org graph\nleft alone\n```\n"
 _CLI = "import sys\n\n\ndef main():\n    print('usage: dev-org ' + ' '.join(sys.argv[1:]))\n    return 0\n"
 

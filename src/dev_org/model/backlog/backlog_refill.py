@@ -20,12 +20,12 @@ from collections.abc import Callable, Iterable, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 
-from dev_org.core.board import BoardIssue, eligible, slice_reasons
-from dev_org.core.board_files import expected_files, lane_files
-from dev_org.core.decision_hold import epic_body, hold_reason
-from dev_org.core.labels import TYPE_DELIVERY_LABEL
-from dev_org.core.refill_titles import title_repeat
-from dev_org.core.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX, parse_body
+from dev_org.model.backlog.decision_hold import epic_body, hold_reason
+from dev_org.model.backlog.refill_titles import title_repeat
+from dev_org.model.board.board import BoardIssue, eligible, slice_reasons
+from dev_org.model.board.board_files import expected_files, lane_files
+from dev_org.model.names.labels import TYPE_DELIVERY_LABEL
+from dev_org.model.slices.slice_parser import CRITERIA_MAX, FILES_MAX, TITLE_MAX, parse_body
 
 #: How many free ready issues the stock holds per lane.
 STOCK_PER_LANE = 2

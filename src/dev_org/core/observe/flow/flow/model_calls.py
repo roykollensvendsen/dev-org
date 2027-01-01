@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from dev_org.core.model_failures import UNKNOWN_MODEL, is_own_ending
+from dev_org.model.results.model_failures import UNKNOWN_MODEL, is_own_ending
 
 #: The finding kind for attempts a failed model call ended.
 MODEL_CALLS_FAIL = "model-calls-fail"

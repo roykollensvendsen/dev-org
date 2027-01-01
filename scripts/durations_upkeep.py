@@ -22,8 +22,8 @@ from collections.abc import Callable, Sequence
 
 import ci_durations
 
-from dev_org.gh_token import run_gh
-from dev_org.git_run import run_git
+from dev_org.foundation.support.gh_token import run_gh
+from dev_org.foundation.support.git_run import run_git
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 #: The branch CI's own job pushes to as well, so the two never open a second pull request.

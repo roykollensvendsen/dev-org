@@ -1,6 +1,6 @@
 # ADR-DEV-033: The merge gate runs the whole test suite
 
-How it is enforced: `src/dev_org/core/merge/tests/test_merge_gates.py` and `tests/test_ci_split.py`.
+How it is enforced: `src/dev_org/core/merge/steps/merge/tests/test_merge_gates.py` and `tests/test_ci_split.py`.
 
 ## Status
 
@@ -15,7 +15,7 @@ only gate. That gate must therefore be sound against the whole codebase, and
 soundness cannot come from guessing which tests a change touches.
 
 The concrete scar: issue #647's failures came from
-`src/dev_org/agents/tests/test_agent_adapter_contract.py`, a file a "tests the change seems to
+`src/dev_org/adapters/agents/tests/test_agent_adapter_contract.py`, a file a "tests the change seems to
 touch" selection would have skipped. The change moved how a delivery attempt's
 folders and checks are built; the failure surfaced in the engine contract that
 shares that machinery. No diff-to-test map kept that file in scope, because the

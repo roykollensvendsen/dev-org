@@ -11,10 +11,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.delivery.tests.test_pr_body_refused import CHECKED
-from dev_org.core.delivery.tests.test_unwired_followup import WIRED_REPORT, _Board
-from dev_org.core.delivery.unwired import UNWIRED_EVENT, unimported_modules
-from dev_org.core.lifecycle import attempt_outcome
+from dev_org.core.delivery.steps.delivery.tests.test_pr_body_refused import CHECKED
+from dev_org.core.delivery.steps.delivery.tests.test_unwired_followup import WIRED_REPORT, _Board
+from dev_org.core.delivery.steps.delivery.unwired import UNWIRED_EVENT, unimported_modules
+from dev_org.model.board.lifecycle import attempt_outcome
 
 if TYPE_CHECKING:
     import pathlib
@@ -93,18 +93,22 @@ def test_an_imported_new_module_files_nothing(tmp_path: pathlib.Path) -> None:
 
 def test_an_entry_point_the_issue_names_is_not_reported(tmp_path: pathlib.Path) -> None:
     """AC2: a command and a module a ``module.toml`` provides, named in expected files, are not reported."""
-    toml = '[module]\nprovides = [{ contract = "g", names = ["dev_org.gateway.port"] }]\n'
+    toml = '[module]\nprovides = [{ contract = "g", names = ["dev_org.adapters.gateway.port"] }]\n'
     root = _tree(
         tmp_path,
         {
-            "src/dev_org/commands/refill.py": "def main() -> None: ...\n",
-            "src/dev_org/gateway/port.py": "class Port: ...\n",
-            "src/dev_org/gateway/module.toml": toml,
+            "src/dev_org/entries/commands/refill.py": "def main() -> None: ...\n",
+            "src/dev_org/adapters/gateway/port.py": "class Port: ...\n",
+            "src/dev_org/adapters/gateway/module.toml": toml,
             "src/dev_org/core/loose.py": "Z = 3\n",
         },
     )
-    added = ["src/dev_org/commands/refill.py", "src/dev_org/gateway/port.py", "src/dev_org/core/loose.py"]
-    expected = ["src/dev_org/commands/refill.py", "src/dev_org/gateway/port.py"]
+    added = [
+        "src/dev_org/entries/commands/refill.py",
+        "src/dev_org/adapters/gateway/port.py",
+        "src/dev_org/core/loose.py",
+    ]
+    expected = ["src/dev_org/entries/commands/refill.py", "src/dev_org/adapters/gateway/port.py"]
 
     assert unimported_modules(root, added, expected) == ("src/dev_org/core/loose.py",)
-    assert unimported_modules(root, added[:1], ()) == ("src/dev_org/commands/refill.py",)
+    assert unimported_modules(root, added[:1], ()) == ("src/dev_org/entries/commands/refill.py",)

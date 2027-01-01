@@ -8,12 +8,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import quality_refresh
-from dev_org.commands.merge_step_wiring import QUALITY_HISTORY
-from dev_org.core.quality import ci_coverage
-from dev_org.core.quality import history as quality_history
-from dev_org.core.quality import measure as quality
-from dev_org.state import forms
+from dev_org.core.observe.quality.quality import ci_coverage
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.cli import quality_refresh
+from dev_org.entries.commands.merge.merge_step_wiring import QUALITY_HISTORY
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -209,5 +209,5 @@ def test_the_quality_history_reaches_the_child_process_whole() -> None:
         QUALITY_HISTORY.kept_or_measured,
         QUALITY_HISTORY.record_in_history,
     )
-    assert [step.__module__ for step in steps] == ["dev_org.commands.quality"] * 3
+    assert [step.__module__ for step in steps] == ["dev_org.entries.commands.quality"] * 3
     assert all(step.__qualname__ == step.__name__ for step in steps)

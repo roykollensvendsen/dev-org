@@ -1,6 +1,6 @@
 """The printed log page: one event, one line, four columns, at any width.
 
-The store holds records (:mod:`dev_org.core.log`); this module turns them
+The store holds records (:mod:`dev_org.core.observe.log.log`); this module turns them
 into the page the operator reads (LOG-R10 to LOG-R23):
 
 - Every event is one line of at most 80 columns in four columns with two
@@ -46,13 +46,13 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.log import (
+from dev_org.core.observe.log.log import (
     LogRecord,
     usage_line,
     used_line,
     word_for,
 )
-from dev_org.core.views.issue_state import (
+from dev_org.core.observe.views.views.issue_state import (
     MARKS,
     alarm,
     issue_mark,

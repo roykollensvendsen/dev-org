@@ -18,8 +18,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from dev_org.core import NodeLeaseService, TaskLifecycle
-from dev_org.state.models import Task
-from dev_org.state.store import InMemoryStore
+from dev_org.foundation.state.models import Task
+from dev_org.foundation.state.store import InMemoryStore
 
 
 class FakeClock:

@@ -10,16 +10,16 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import cli_shell
-from dev_org.agents import quality_python
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import quality as command
-from dev_org.core.adapter_contracts.language import Unit
-from dev_org.core.quality import jobs as quality_jobs
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
+from dev_org.adapters.agents import quality_python
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import jobs as quality_jobs
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import quality as command
+from dev_org.model.contracts.adapter_contracts.language import Unit
 
-CORE_A = """from dev_org.state import thing
+CORE_A = """from dev_org.foundation.state import thing
 
 
 def f(x):
@@ -34,9 +34,9 @@ def f(x):
 def _checkout(tmp_path: Path) -> Path:
     """A tiny dev_org tree: state imports cli, cli imports core.a, core.a imports state."""
     root = tmp_path / "src" / "dev_org"
-    (root / "state").mkdir(parents=True)
+    (root / "foundation" / "state").mkdir(parents=True)
     (root / "core").mkdir()
-    (root / "state" / "__init__.py").write_text("from dev_org import cli\n")
+    (root / "foundation" / "state" / "__init__.py").write_text("from dev_org import cli\n")
     (root / "core" / "__init__.py").write_text("")
     (root / "core" / "a.py").write_text(CORE_A)
     (root / "cli.py").write_text("from dev_org.core import a\n")
@@ -64,16 +64,16 @@ def test_measure_gives_modules_layers_and_system(tmp_path: Path) -> None:
     cov = {"src/dev_org/core/a.py": {"summary": {"num_statements": 10, "covered_lines": 8}}}
     doc = quality.measure(root, cov, adapter=PythonAdapter())
     mods = {m["module"]: m for m in doc["modules"]}
-    assert sorted(mods) == ["cli", "core.__init__", "core.a", "state"]
+    assert sorted(mods) == ["cli", "core.__init__", "core.a", "foundation.state"]
     assert mods["core.a"]["layer"] == "core"
     assert (mods["core.a"]["cc_max"], mods["core.a"]["lines"], mods["core.a"]["coverage"]) == (4, 9, 80.0)
-    assert mods["state"]["upward_imports"] == 1
-    assert mods["state"]["in_cycle"]
+    assert mods["foundation.state"]["upward_imports"] == 1
+    assert mods["foundation.state"]["in_cycle"]
     assert not mods["core.__init__"]["in_cycle"]
     assert (mods["cli"]["fan_in"], mods["cli"]["fan_out"]) == (1, 1)
     assert [row["layer"] for row in doc["layers"]] == ["state", "core", "commands"]
     system = doc["system"]
-    assert system["module_cycles"] == [["cli", "core.a", "state"]]
+    assert system["module_cycles"] == [["cli", "core.a", "foundation.state"]]
     assert (system["upward_imports"], system["modules_in_cycles"], system["coverage"]) == (1, 3, 80.0)
     # three of four modules in one cycle reach far: propagation cost gives E, the old score C (issue #4150)
     assert system["coupling_points"] == 4
@@ -132,7 +132,7 @@ def test_record_keeps_the_whole_document_once(
     kept = quality.kept_document(folder, head)
     assert kept is not None
     assert (kept["schema"], kept["commit"]) == ("dev-org.quality.v1", head)
-    assert {m["module"] for m in kept["modules"]} == {"cli", "core.__init__", "core.a", "state"}
+    assert {m["module"] for m in kept["modules"]} == {"cli", "core.__init__", "core.a", "foundation.state"}
     assert quality.kept_document(folder) == kept
 
 
@@ -165,19 +165,21 @@ def test_a_module_in_the_zone_is_painful_only_when_it_changes_often(
 
 def _layered_checkout(tmp_path: Path) -> Path:
     """A core with a map-placed log, merge and board loop, two modules in a cycle, and a labels helper."""
-    core = tmp_path / "src" / "dev_org" / "core"
+    package = tmp_path / "src" / "dev_org"
     files = {
-        "labels.py": "",
-        "log/__init__.py": "",
-        "log/store.py": "import json\n\nfrom dev_org.core.merge import gate\n",
-        "merge.py": "from dev_org.core import labels, left\n",
-        "left.py": "from dev_org.core import right\n",
-        "right.py": "from dev_org.core import left\n",
-        "board_loop.py": "from dev_org.core import log, merge\n",
-        "report.py": "\n\ndef text():\n    from dev_org.core import board_loop\n",
+        "model/names/labels.py": "",
+        "core/observe/log/log/__init__.py": "",
+        "core/observe/log/log/store.py": "import json\n\nfrom dev_org.core.merge.steps.merge import gate\n",
+        "core/merge/steps/merge.py": "from dev_org.core import left\nfrom dev_org.model.names import labels\n",
+        "core/left.py": "from dev_org.core import right\n",
+        "core/right.py": "from dev_org.core import left\n",
+        "core/board/loop/board_loop.py": (
+            "from dev_org.core.merge.steps import merge\nfrom dev_org.core.observe.log import log\n"
+        ),
+        "core/observe/report/report.py": "\n\ndef text():\n    from dev_org.core.board.loop import board_loop\n",
     }
     for name, text in files.items():
-        path = core / name
+        path = package / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     return tmp_path
@@ -197,10 +199,10 @@ def test_sublevels_are_printed_from_the_bottom_up(
     assert lines[:6] == [
         "layer core: 6 modules in 5 sub-levels, from the bottom up",
         "sub-level 0 (2): core.left, core.right",
-        "sub-level 1 (1): core.merge",
-        "sub-level 2 (1): core.log",
-        "sub-level 3 (1): core.board_loop",
-        "sub-level 4 (1): core.report",
+        "sub-level 1 (1): core.merge.steps.merge",
+        "sub-level 2 (1): core.observe.log.log",
+        "sub-level 3 (1): core.board.loop.board_loop",
+        "sub-level 4 (1): core.observe.report.report",
     ]
 
 
@@ -210,8 +212,8 @@ def test_sublevels_list_each_import_up_the_map_s_order(
     monkeypatch.chdir(_layered_checkout(tmp_path))
     assert _sublevels(capsys, as_json=False).splitlines()[6:] == [
         "imports that point up the module map's order: 2",
-        "  core/log/store.py:3 imports core.merge",
-        "  core/report.py:4 imports core.board_loop",
+        "  core/observe/log/log/store.py:3 imports core.merge.steps.merge",
+        "  core/observe/report/report.py:4 imports core.board.loop.board_loop",
         "not checked, the module map's order does not name them: 2 of 6 modules",
     ]
 
@@ -224,14 +226,14 @@ def test_sublevels_and_upward_imports_of_a_sample_tree(
     assert (found["schema"], found["layer"]) == ("dev-org.quality-sublevels.v1", "core")
     assert found["sublevels"] == [
         ["core.left", "core.right"],
-        ["core.merge"],
-        ["core.log"],
-        ["core.board_loop"],
-        ["core.report"],
+        ["core.merge.steps.merge"],
+        ["core.observe.log.log"],
+        ["core.board.loop.board_loop"],
+        ["core.observe.report.report"],
     ]
     assert [(e["file"], e["line"], e["to"]) for e in found["upward"]] == [
-        ("core/log/store.py", 3, "core.merge"),
-        ("core/report.py", 4, "core.board_loop"),
+        ("core/observe/log/log/store.py", 3, "core.merge.steps.merge"),
+        ("core/observe/report/report.py", 4, "core.board.loop.board_loop"),
     ]
     assert found["unplaced"] == ["core.left", "core.right"]
 
@@ -253,7 +255,11 @@ def test_the_kept_document_carries_the_sublevels_the_tab_shows(
         [["core.left", "core.right"]],
     )
     # merge is imported by log and board_loop, so it is the most used module of its sub-level.
-    assert core["levels"][1] == {"level": 1, "modules": ["core.merge"], "users": {"core.merge": 2}}
+    assert core["levels"][1] == {
+        "level": 1,
+        "modules": ["core.merge.steps.merge"],
+        "users": {"core.merge.steps.merge": 2},
+    }
 
 
 def test_sublevels_of_an_unknown_layer_name_the_real_ones(
@@ -266,7 +272,7 @@ def test_sublevels_of_an_unknown_layer_name_the_real_ones(
 
 
 def test_the_map_s_order_names_modules_that_exist() -> None:
-    source = Path(quality.__file__).parents[2]
+    source = Path(quality.__file__).parents[4]
     for layer, groups in quality_profile.CLEAN.sublevels.items():
         for module in (m for group in groups for m in group):
             assert (source / module.replace(".", "/")).is_dir(), module
@@ -301,33 +307,38 @@ def test_kept_documents_are_pruned_oldest_first(tmp_path: Path) -> None:
 def test_a_command_importing_the_gateway_is_one_shortcut(tmp_path: Path) -> None:
     root = tmp_path / "src" / "dev_org"
     files = {
-        "commands/__init__.py": "",
-        "commands/ship.py": "from dev_org.gateway import github\n",
-        "commands/look.py": "from dev_org import service\n",
+        "entries/commands/__init__.py": "",
+        "entries/commands/ship.py": "from dev_org.adapters.gateway import github\n",
+        "entries/commands/look.py": "from dev_org.service.loop import service\n",
         "core/__init__.py": "",
-        "core/plan.py": "from dev_org.agents import protocol\n",
-        "gateway/__init__.py": "",
-        "gateway/github.py": "",
-        "agents/__init__.py": "",
-        "agents/protocol.py": "",
-        "service.py": "",
+        "core/plan.py": "from dev_org.adapters.agents import protocol\n",
+        "adapters/gateway/__init__.py": "",
+        "adapters/gateway/github.py": "",
+        "adapters/agents/__init__.py": "",
+        "adapters/agents/protocol.py": "",
+        "service/loop/service.py": "",
     }
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
     doc = quality.measure(root, None, adapter=PythonAdapter())
     mods = {m["module"]: m for m in doc["modules"]}
-    assert mods["commands.ship"]["shortcut_lines"] == [
-        {"file": "commands/ship.py", "line": 1, "name": "gateway.github", "to": "gateway"}
+    assert mods["entries.commands.ship"]["shortcut_lines"] == [
+        {
+            "file": "entries/commands/ship.py",
+            "line": 1,
+            "name": "adapters.gateway.github",
+            "to": "adapters.gateway",
+        }
     ]
-    assert mods["commands.look"]["shortcut_lines"] == []
+    assert mods["entries.commands.look"]["shortcut_lines"] == []
     assert mods["core.plan"]["shortcut_lines"] == []
     assert doc["system"]["shortcuts"] == 1
 
 
 #: The quality document of the tree below, kept from before the measures used the graph library (issue #4265).
 KEPT_DOCUMENT = (
-    (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "quality_document_with_a_cycle.json"
+    (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "quality_document_with_a_cycle.json"
 )
 
 
@@ -338,7 +349,7 @@ def _document_with_a_cycle(tmp_path: Path) -> dict[str, object]:
     (root / "tools" / "__init__.py").write_text("")
     (root / "tools" / "x.py").write_text("from dev_org.tools import y\nfrom dev_org import cli\n")
     (root / "tools" / "y.py").write_text("")
-    (root / "tools" / "z.py").write_text("from dev_org.state import thing\n")
+    (root / "tools" / "z.py").write_text("from dev_org.foundation.state import thing\n")
     adapter = PythonAdapter()
     paths = adapter.files(root)
     units = {
@@ -347,7 +358,7 @@ def _document_with_a_cycle(tmp_path: Path) -> dict[str, object]:
     }
     commits = [{"tools/x.py", "tools/y.py"}, {"tools/x.py", "tools/y.py"}, {"tools/z.py"}]
     inputs = quality_jobs.JobInputs([adapter.read(root, p) for p in paths], units, commits)
-    doc = quality.measure(root, None, adapter=adapter, changes={"tools": 3, "state": 1})
+    doc = quality.measure(root, None, adapter=adapter, changes={"tools": 3, "foundation.state": 1})
     return quality_jobs.attach(doc, quality_jobs.module_jobs(inputs))
 
 

@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING, NoReturn
 import pytest
 
 from dev_org.cli import build_parser
-from dev_org.commands import scenario as scenario_cmd
-from dev_org.commands import scenario_run
-from dev_org.core.scenario_history import append_run
-from dev_org.state import forms
+from dev_org.core.generation.scenarios.scenario_history import append_run
+from dev_org.entries.commands import scenario as scenario_cmd
+from dev_org.entries.commands.scenario import scenario_run
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     import pathlib

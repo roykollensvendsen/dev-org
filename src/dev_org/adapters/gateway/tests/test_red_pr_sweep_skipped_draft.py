@@ -20,16 +20,16 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org.core.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT, _red_payload
-from dev_org.core.ready_on_ci_round import WaitingDrafts
-from dev_org.core.red_pr_sweep import DRAFTED_EVENT, RedPrSweep, noting
-from dev_org.core.red_runs import RedRun
-from dev_org.gateway.github_ci_handback import still_red_drafted_on
+from dev_org.adapters.gateway.github_ci_handback import still_red_drafted_on
+from dev_org.core.merge.ci.ci_handback import FAILED_AGAIN_EVENT, RERUN_EVENT, _red_payload
+from dev_org.core.merge.ci.red_pr_sweep import DRAFTED_EVENT, RedPrSweep, noting
+from dev_org.core.merge.drafts.ready_on_ci_round import WaitingDrafts
+from dev_org.model.results.red_runs import RedRun
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.gateway.github_ci_handback import CiReader
+    from dev_org.adapters.gateway.github_ci_handback import CiReader
 
 
 def _at(text: str) -> datetime:

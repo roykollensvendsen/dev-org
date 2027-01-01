@@ -1,6 +1,6 @@
 """The journal sinks take only the record contracts they use (epic #2917).
 
-``dev_org.state.store.Store`` is the contract for every kind of stored record
+``dev_org.foundation.state.store.Store`` is the contract for every kind of stored record
 (tasks, attempts, events, sessions and the rest). The sinks turn loop, delivery
 and merge events into journal records, and they write only events, with the
 issues and attempts those events are attributed to. Each part that touches a
@@ -18,15 +18,15 @@ import pathlib
 import re
 from typing import TYPE_CHECKING, Any, get_protocol_members
 
-from dev_org.sinks import record_builders, records
-from dev_org.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
-from dev_org.state.tests.test_architecture_store import new_holders
-from dev_org.state.tests.test_architecture_store_contracts import SRC
+from dev_org.foundation.state.store import AttemptStore, EventStore, InMemoryStore, TaskStore
+from dev_org.foundation.state.tests.test_architecture_store import new_holders
+from dev_org.foundation.state.tests.test_architecture_store_contracts import SRC
+from dev_org.service.journal.sinks import record_builders, records
 
 if TYPE_CHECKING:
     from types import ModuleType
 
-FOLDER = SRC / "sinks"
+FOLDER = SRC / "service" / "journal" / "sinks"
 #: The whole record contract; a concrete store that keeps every kind (issue #3039) is not counted.
 WHOLE_STORE = re.compile(r"\bStore\b")
 #: The per-record contracts a sink may take (epic #2917: never a whole store).
@@ -67,7 +67,12 @@ def _state_imports(module: ModuleType) -> list[set[str]]:
         {alias.name for alias in node.names}
         for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom)
-        and (node.module or "") in ("dev_org.state", "dev_org.state.store", "dev_org.state.trace_file")
+        and (node.module or "")
+        in (
+            "dev_org.foundation.state",
+            "dev_org.foundation.state.store",
+            "dev_org.foundation.state.trace_file",
+        )
     ]
 
 
@@ -89,15 +94,17 @@ def test_no_sinks_file_names_the_whole_store() -> None:
 
 def test_the_whole_store_measure_counts_no_sink_file() -> None:
     """The daily ``whole_store`` count for the sinks module stays empty (epic #2917)."""
-    refused = [line for line in new_holders(SRC, allowed=()) if line.startswith("sinks/")]
+    refused = [line for line in new_holders(SRC, allowed=()) if line.startswith("service/journal/sinks/")]
     assert refused == []
 
 
 def test_a_new_whole_store_in_the_sinks_folder_is_found(tmp_path: pathlib.Path) -> None:
     """A made-up sink file that slips back to the whole contract is caught by the guard."""
-    (tmp_path / "narrow.py").write_text("from dev_org.state.store import TaskStore\n", encoding="utf-8")
+    (tmp_path / "narrow.py").write_text(
+        "from dev_org.foundation.state.store import TaskStore\n", encoding="utf-8"
+    )
     (tmp_path / "wide.py").write_text(
-        '"""Wide."""\n\nfrom dev_org.state.store import Store\n', encoding="utf-8"
+        '"""Wide."""\n\nfrom dev_org.foundation.state.store import Store\n', encoding="utf-8"
     )
     assert _whole_store_lines(tmp_path) == {"wide.py": [3]}
 
@@ -105,22 +112,25 @@ def test_a_new_whole_store_in_the_sinks_folder_is_found(tmp_path: pathlib.Path) 
 #: The sinks' own files that take a record contract, each of which must stay off the whole one.
 _NAMED_FILES = ("records.py", "record_builders.py", "loop_journal.py")
 #: A type-only import of the whole contract, which the measure counts too.
-_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.state.store import Store\n"
+_TYPED_WHOLE_STORE = "\nif TYPE_CHECKING:\n    from dev_org.foundation.state.store import Store\n"
 
 
 def test_the_measure_refuses_a_type_only_whole_store_in_each_sink_file(tmp_path: pathlib.Path) -> None:
     """The real sink files pass the measure as they are, and each fails it with a type-only ``Store``."""
     copied = tmp_path / "dev_org"
-    (copied / "sinks").mkdir(parents=True)
+    sinks = copied / "service" / "journal" / "sinks"
+    sinks.mkdir(parents=True)
     for name in _NAMED_FILES:
-        (copied / "sinks" / name).write_text((FOLDER / name).read_text(encoding="utf-8"), encoding="utf-8")
+        (sinks / name).write_text((FOLDER / name).read_text(encoding="utf-8"), encoding="utf-8")
     assert new_holders(copied, allowed=()) == []
 
     for name in _NAMED_FILES:
-        path = copied / "sinks" / name
+        path = sinks / name
         path.write_text(path.read_text(encoding="utf-8") + _TYPED_WHOLE_STORE, encoding="utf-8")
     refused = new_holders(copied, allowed=())
-    assert [line.split(":")[0] for line in refused] == sorted(f"sinks/{name}" for name in _NAMED_FILES)
+    assert [line.split(":")[0] for line in refused] == sorted(
+        f"service/journal/sinks/{name}" for name in _NAMED_FILES
+    )
 
 
 def test_the_sinks_import_only_the_record_contracts_they_use() -> None:

@@ -12,7 +12,7 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org.state.outside_inbox import AcceptedBodies, InboxEntry, InboxFile
+from dev_org.foundation.state.outside_inbox import AcceptedBodies, InboxEntry, InboxFile
 
 if TYPE_CHECKING:
     import argparse

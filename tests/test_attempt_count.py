@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dev_org.core.attempt_count import (
+from dev_org.model.results.attempt_count import (
     attempt_number,
     counts_as_failure,
     failed_since_success,

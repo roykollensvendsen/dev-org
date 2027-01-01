@@ -19,14 +19,14 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
-from dev_org.core.repeat_guard import STEPS, Attempt, RepeatGuard, attempt_from_record, normalise
+from dev_org.core.board.loop.repeat_guard import STEPS, Attempt, RepeatGuard, attempt_from_record, normalise
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.board_loop.loop import BoardLoop
+    from dev_org.core.board.loop.board_loop.loop import BoardLoop
+    from dev_org.model.board.board import BoardIssue
 
     #: The loop's event sink: an event type and its payload.
     Sink = Callable[[str, dict[str, object]], None]

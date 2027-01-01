@@ -16,16 +16,16 @@ import json
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.core import ready_on_ci_round
-from dev_org.core.carry_over import MAX_FAILING_TESTS
-from dev_org.core.ci_reason_lines import MOST_LINES
-from dev_org.core.junit_results import failures
-from dev_org.core.verdicts import SKIPPED_HERE
+from dev_org.core.delivery.attempts.carry_over import MAX_FAILING_TESTS
+from dev_org.core.merge.ci.ci_reason_lines import MOST_LINES
+from dev_org.core.merge.drafts import ready_on_ci_round
+from dev_org.model.results.junit_results import failures
+from dev_org.model.results.verdicts import SKIPPED_HERE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.lifecycle import AttemptOutcome
+    from dev_org.model.board.lifecycle import AttemptOutcome
 
 
 def _record_path(git: Callable[..., str], branch: str) -> pathlib.Path:

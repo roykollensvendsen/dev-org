@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import re
 
-from dev_org.core.log import LogError, make_record
-from dev_org.sinks.record_builders import LOGGED_PROJECT, refusal_detail
-from dev_org.sinks.records import log_store
+from dev_org.core.observe.log.log import LogError, make_record
+from dev_org.service.journal.sinks.record_builders import LOGGED_PROJECT, refusal_detail
+from dev_org.service.journal.sinks.records import log_store
 
 #: The reason code and its words on the log page: the operator runs it instead.
 REASON = "needs_operator"

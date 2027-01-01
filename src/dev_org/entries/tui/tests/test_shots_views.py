@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING, Any
 
 from rich.console import Console
 
-from dev_org.tui import shots, shots_demo, shots_views
-from dev_org.tui.quality import complexity as quality_complexity
-from dev_org.tui.quality import coupling_trend, propagation_trend
-from dev_org.tui.quality import screen as quality_screen
-from dev_org.tui.quality.screen import QualityTab
+from dev_org.entries.tui import shots, shots_demo, shots_views
+from dev_org.entries.tui.quality import complexity as quality_complexity
+from dev_org.entries.tui.quality import coupling_trend, propagation_trend
+from dev_org.entries.tui.quality import screen as quality_screen
+from dev_org.entries.tui.quality.screen import QualityTab
 
 if TYPE_CHECKING:
     import pytest

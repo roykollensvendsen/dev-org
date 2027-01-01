@@ -21,14 +21,14 @@ The owner decided this on 25 December 2026:
 
 Read on main at commit `2faf7b1`.
 
-- `BoardAdapter` in `core/adapter_contracts/board.py` is one contract for all
+- `BoardAdapter` in `model/contracts/adapter_contracts/board.py` is one contract for all
   trackers. GitHub and local files fit it. The Redmine adapter works on a
   store in memory, not on a real server. There is none for Linear.
 - The loop reads the open GitHub issues at each look and picks from them.
 - PostgreSQL keeps the dependency graph, filled from the issue texts.
-- `Task` in `state/models.py` has an own ID, title, priority, status,
+- `Task` in `foundation/state/models.py` has an own ID, title, priority, status,
   criteria and dependencies. It has no text and one external ID.
-- `gateway/migration.py` has an export format, `dev-org.work.v1`, and an
+- `adapters/gateway/migration.py` has an export format, `dev-org.work.v1`, and an
   import that shows what it would do first. No command uses them. The format
   holds title, status, priority, labels and text, but not dependencies.
 
@@ -54,7 +54,7 @@ criteria, priority, status, labels and its numbers in the trackers. An arrow
 says that one task waits for another, and an epic is a node its parts belong
 to. A circle is refused and named.
 
-PostgreSQL stores the nodes and arrows. The graph library in `dev_org.graph`
+PostgreSQL stores the nodes and arrows. The graph library in `dev_org.foundation.support.graph`
 answers the questions about them: what comes first, what waits for what, and
 what a change reaches. It stores nothing and knows nothing about tasks. The
 backlog's own rules lie in a layer on top: link two tasks, split one, and

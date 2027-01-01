@@ -14,9 +14,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import delivery_wiring, engine_choice, engine_facts, service, settings
-from dev_org.agents import engine_settings
-from dev_org.commands import work
+from dev_org.adapters.agents import engine_settings
+from dev_org.entries.commands import work
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring, engine_choice, engine_facts
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     import pathlib

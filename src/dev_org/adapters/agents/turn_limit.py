@@ -13,7 +13,7 @@ import asyncio
 import time
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import DeliveryPartialError
+from dev_org.model.contracts.adapter_contracts.engine import DeliveryPartialError
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine

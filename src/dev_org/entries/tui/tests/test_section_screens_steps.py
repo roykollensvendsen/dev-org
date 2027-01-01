@@ -15,11 +15,11 @@ from typing import Any
 from rich.text import Text
 from textual.widgets import DataTable, Static
 
-from dev_org.tui import sections
-from dev_org.tui.sections import FollowScreen, MachinesScreen, PlacesScreen
-from dev_org.tui.tests.complexity_door import complexity
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import BLUE, GREEN, RED, Hub, Machine, Session, World, ref
+from dev_org.entries.tui import sections
+from dev_org.entries.tui.sections import FollowScreen, MachinesScreen, PlacesScreen
+from dev_org.entries.tui.tests.complexity_door import complexity
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import BLUE, GREEN, RED, Hub, Machine, Session, World, ref
 
 NARROW, WIDE = 80, 160
 COLOURS = {BLUE: "blue", GREEN: "green", RED: "red"}

@@ -24,12 +24,12 @@ if TYPE_CHECKING:
     import pathlib
 
 from dev_org import cli
-from dev_org.core.log import LOG_DIR_ENV, FileLogStore
-from dev_org.gateway.board_dir import BOARD_DIR_ENV
-from dev_org.gateway.clock import CLOCK_ENV
-from dev_org.gateway.engine_script import SCRIPT_ENV
-from dev_org.gateway.github_dir import GITHUB_DIR_ENV
-from dev_org.state.forms import CONFIG_DIR_ENV, STATE_DIR_ENV
+from dev_org.adapters.gateway.board_dir import BOARD_DIR_ENV
+from dev_org.adapters.gateway.clock import CLOCK_ENV
+from dev_org.adapters.gateway.engine_script import SCRIPT_ENV
+from dev_org.adapters.gateway.github_dir import GITHUB_DIR_ENV
+from dev_org.core.observe.log.log import LOG_DIR_ENV, FileLogStore
+from dev_org.foundation.state.forms import CONFIG_DIR_ENV, STATE_DIR_ENV
 
 DAY = "2026-12-02"
 #: The one command this slice builds, with the story's project as its example.

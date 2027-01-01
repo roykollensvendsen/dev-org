@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.gateway.github import GitHubAdapter
-from dev_org.gateway.github.pulls import PartialTagNotConfirmedError
+from dev_org.adapters.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github.pulls import PartialTagNotConfirmedError
 
 _TAG = "partial/4929/20261227T120000Z"
 _HEAD = "abc123"

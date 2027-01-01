@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core import issue_line, ready_on_ci
-from dev_org.core.delivery.pr_body import PrFacts
-from dev_org.core.delivery.tests.test_pr_body import CHECKS_PASSED, _TitleWriter
-from dev_org.core.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
+from dev_org.core.delivery.steps.delivery.pr_body import PrFacts
+from dev_org.core.delivery.steps.delivery.tests.test_pr_body import CHECKS_PASSED, _TitleWriter
+from dev_org.core.merge.drafts import ready_on_ci
+from dev_org.model.board import issue_line
+from dev_org.model.board.lifecycle import AttemptOutcome, CriterionEvidence, attempt_outcome
 
 CHECKED = CriterionEvidence(n=1, text="It works.", evidence="Checked: `test_it` passed.")
 CLAIMED = CriterionEvidence(n=1, text="It works.", evidence="Claimed: `test_it` passed; the checks did not.")
@@ -164,10 +165,10 @@ def test_an_adopted_late_draft_never_closes_its_issue() -> None:
 
 #: The delivery steps that write or rewrite a pull request's text.
 _DELIVERY_STEPS = (
-    *sorted(Path("src/dev_org/core/delivery").glob("*.py")),
-    Path("src/dev_org/core/ready_on_ci.py"),
-    Path("src/dev_org/core/ready_on_ci_round.py"),
-    Path("src/dev_org/core/stranded_drafts.py"),
+    *sorted(Path("src/dev_org/core/delivery/steps/delivery").glob("*.py")),
+    Path("src/dev_org/core/merge/drafts/ready_on_ci.py"),
+    Path("src/dev_org/core/merge/drafts/ready_on_ci_round.py"),
+    Path("src/dev_org/core/merge/drafts/stranded_drafts.py"),
 )
 _HAND_WRITTEN_LINE = re.compile(r"(?:Closes|Part of) #\{")
 

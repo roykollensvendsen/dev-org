@@ -14,11 +14,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_org import cli, cli_view, loop_control
-from dev_org.commands import durable_store
-from dev_org.commands import next as next_module
-from dev_org.core.board import BoardIssue
-from dev_org.stored_board_wiring import BoardRead
+from dev_org import cli
+from dev_org.entries.cli import cli_view, durable_store
+from dev_org.entries.commands import next as next_module
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.board.stored_board_wiring import BoardRead
+from dev_org.service.loop import loop_control
 
 _NOW = datetime(2026, 12, 2, 9, 31, tzinfo=UTC)
 

@@ -13,10 +13,10 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.adapter_contracts.engine import Capabilities
+from dev_org.model.contracts.adapter_contracts.engine import Capabilities
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, Checkpoint, Event, Task
+    from dev_org.foundation.state.models import Attempt, Checkpoint, Event, Task
 
 
 class OpenCodeHttpAdapter:

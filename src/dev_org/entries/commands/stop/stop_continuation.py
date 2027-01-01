@@ -12,15 +12,15 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Any
 
-from dev_org.attempt_records import is_running, load_attempts, save_attempts
-from dev_org.core.ci_handback import running_continuation
-from dev_org.core.log import FileLogStore
-from dev_org.state import forms
+from dev_org.core.merge.ci.ci_handback import running_continuation
+from dev_org.core.observe.log.log import FileLogStore
+from dev_org.foundation.state import forms
+from dev_org.service.delivery.attempt_records import is_running, load_attempts, save_attempts
 
 if TYPE_CHECKING:
     import pathlib
 
-    from dev_org.core.log import LogRecord
+    from dev_org.core.observe.log.log import LogRecord
 
 
 def _issue_records(number: int, state_dir: pathlib.Path) -> list[LogRecord]:

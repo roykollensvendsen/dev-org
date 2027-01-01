@@ -5,12 +5,12 @@
 # folder's code into any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.core.comments"
+name = "dev_org.core.merge.gate.comments"
 uses = [
-    "dev_org.core.board_holds",
-    "dev_org.core.labels",
-    "dev_org.core.slice_parser",
-    "dev_org.core.verdicts",
+    "dev_org.model.board.board_holds",
+    "dev_org.model.names.labels",
+    "dev_org.model.slices.slice_parser",
+    "dev_org.model.results.verdicts",
 ]
 
 # Who looks after the comment writers: read by dev-org who and the delivery brief.

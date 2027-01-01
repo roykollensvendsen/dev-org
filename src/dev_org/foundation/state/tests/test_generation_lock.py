@@ -11,11 +11,11 @@ import json
 import pathlib
 import re
 
-from dev_org.core.build import build_start
-from dev_org.core.generation_lock import SWITCH, granted_classes, lock_refusal, switch_text
-from dev_org.state.generation_record import text as record
+from dev_org.core.generation.build.build import build_start
+from dev_org.foundation.state.generation_record import text as record
+from dev_org.model.results.generation_lock import SWITCH, granted_classes, lock_refusal, switch_text
 
-SPEC = pathlib.Path(__file__).resolve().parents[4] / "spec" / "generations.md"
+SPEC = pathlib.Path(__file__).resolve().parents[5] / "spec" / "generations.md"
 
 
 class _ReadyBoard:

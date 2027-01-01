@@ -12,8 +12,8 @@ import json
 import sys
 from pathlib import Path
 
-from dev_org import cli_errors
-from dev_org.core import spec_coverage
+from dev_org.model.backlog import spec_coverage
+from dev_org.service.loop import cli_errors
 
 
 def print_touches(spec_path: str, epic_paths: list[str], requirements: list[str], *, as_json: bool) -> int:

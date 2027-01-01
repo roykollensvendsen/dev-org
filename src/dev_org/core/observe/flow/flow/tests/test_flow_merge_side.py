@@ -6,9 +6,9 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from dev_org.commands import diagnose as diagnose_command
-from dev_org.core.flow.diagnosis import diagnose
-from dev_org.core.flow.merge_side import MergeSide, delivery_side, merge_side
+from dev_org.core.observe.flow.flow.diagnosis import diagnose
+from dev_org.core.observe.flow.flow.merge_side import MergeSide, delivery_side, merge_side
+from dev_org.entries.commands import diagnose as diagnose_command
 
 TRACE = Path(__file__).parent / "fixtures" / "flow_2026-12-18.jsonl"
 

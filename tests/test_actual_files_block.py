@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.actual_files_record import record
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_files import lane_files
-from dev_org.core.slice_parser import (
+from dev_org.core.delivery.checks.actual_files_record import record
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.board_files import lane_files
+from dev_org.model.slices.slice_parser import (
     ACTUAL_FILES_END,
     ACTUAL_FILES_START,
     parse_issue,

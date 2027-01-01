@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.log import field_checks, schema
+from dev_org.core.observe.log.log import field_checks, schema
 
-ROOT = Path(__file__).resolve().parents[5]
-FOLDER = ROOT / "src" / "dev_org" / "core" / "log"
-PACKAGE = "dev_org.core.log"
+ROOT = Path(__file__).resolve().parents[7]
+FOLDER = ROOT / "src" / "dev_org" / "core" / "observe" / "log" / "log"
+PACKAGE = "dev_org.core.observe.log.log"
 SCHEMA_LINE_LIMIT = 650
 
 
@@ -86,12 +86,12 @@ def test_a_writer_meets_the_moved_check_and_the_same_error_classes() -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        "import dev_org.core.log.schema",
-        "from dev_org.core.log import schema",
-        "from dev_org.core.log.schema import LogRecord",
+        "import dev_org.core.observe.log.log.schema",
+        "from dev_org.core.observe.log.log import schema",
+        "from dev_org.core.observe.log.log.schema import LogRecord",
         "from . import schema",
         "from .schema import LogRecord",
-        "def late():\n    from dev_org.core.log.schema import LogRecord",
+        "def late():\n    from dev_org.core.observe.log.log.schema import LogRecord",
     ],
 )
 def test_every_way_to_import_the_schema_is_seen(line: str) -> None:

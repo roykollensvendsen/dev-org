@@ -16,10 +16,10 @@ import _pg
 import psycopg
 import pytest
 
-from dev_org.attempts.dispatch import _delivery_lease
-from dev_org.gateway.service import GatewayService
-from dev_org.policy.engine import CREATE_PR, PolicyEngine, Rule
-from dev_org.state import PostgresOperationJournal, PostgresStore
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.foundation.policy.engine import CREATE_PR, PolicyEngine, Rule
+from dev_org.foundation.state import PostgresOperationJournal, PostgresStore
+from dev_org.service.delivery.attempts.dispatch import _delivery_lease
 
 
 @pytest.fixture

@@ -27,7 +27,7 @@ The folder keeps the parts apart (issue #1588): the ``done`` comment
 stands in :mod:`.done`, the ``not-a-slice`` guidance text in
 :mod:`.guidance`, the pull request's in :mod:`.out_of_draft`, and the sentence helpers they all share in
 :mod:`.sentences` (issue #3056), which imports nothing from here. Every
-public name stays importable from ``dev_org.core.comments`` as before.
+public name stays importable from ``dev_org.core.merge.gate.comments`` as before.
 """
 
 from __future__ import annotations
@@ -37,9 +37,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.comments.done import post_done, render_done_comment
-from dev_org.core.comments.guidance import maybe_write_not_a_slice, render_not_a_slice_comment
-from dev_org.core.comments.sentences import (
+from dev_org.core.merge.gate.comments.done import post_done, render_done_comment
+from dev_org.core.merge.gate.comments.guidance import maybe_write_not_a_slice, render_not_a_slice_comment
+from dev_org.core.merge.gate.comments.sentences import (
     MAX_LINE_LENGTH,
     SECONDS_PER_MINUTE,
     as_sentence,
@@ -50,7 +50,7 @@ from dev_org.core.comments.sentences import (
     wrap_paragraph,
     wrap_words,
 )
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence

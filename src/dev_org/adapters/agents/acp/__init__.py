@@ -9,8 +9,8 @@ report in ``reminder`` (issue #2003).
 
 from __future__ import annotations
 
-from dev_org.agents.acp.adapter import OWNER_ENV, AcpAdapter
-from dev_org.agents.acp.variants import (
+from dev_org.adapters.agents.acp.adapter import OWNER_ENV, AcpAdapter
+from dev_org.adapters.agents.acp.variants import (
     HERMES_VERSION,
     OPENCODE_VERSION,
     HermesApcAdapter,

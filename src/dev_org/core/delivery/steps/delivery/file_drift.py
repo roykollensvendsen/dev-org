@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_files import expected_files
+from dev_org.model.board.board_files import expected_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

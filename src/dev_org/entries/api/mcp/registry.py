@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 # The levels are about who may do what, not about MCP, so they live in a lower
 # module the steering module shares; re-exported here by their old names.
-from dev_org.access_levels import AccessLevel, role_access_level
+from dev_org.foundation.support.access_levels import AccessLevel, role_access_level
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

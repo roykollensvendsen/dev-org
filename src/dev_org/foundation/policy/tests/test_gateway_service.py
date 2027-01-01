@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.gateway.service import GatewayService, OperationJournal
-from dev_org.policy.engine import CREATE_PR, MERGE, PUBLISH_BRANCH, PolicyEngine, Rule
+from dev_org.adapters.gateway.service import GatewayService, OperationJournal
+from dev_org.foundation.policy.engine import CREATE_PR, MERGE, PUBLISH_BRANCH, PolicyEngine, Rule
 
 
 class FakeBoard:

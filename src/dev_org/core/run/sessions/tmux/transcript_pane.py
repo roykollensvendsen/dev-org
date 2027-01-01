@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.tmux.names import DEVORG, TmuxResult, as_int, window_target
-from dev_org.core.views import windows
+from dev_org.core.observe.views.views import windows
+from dev_org.core.run.sessions.tmux.names import DEVORG, TmuxResult, as_int, window_target
 
 if TYPE_CHECKING:
     from collections.abc import Callable

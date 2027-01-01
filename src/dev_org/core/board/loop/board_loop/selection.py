@@ -10,30 +10,31 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core import maintainers, stuck_work
-from dev_org.core.board import AttemptText, BoardIssue, held_reason, slice_reasons
-from dev_org.core.board_files import declared_files, held_by_open_prs, held_by_sessions, held_files
-from dev_org.core.board_loop.open_pr_limit import (
+from dev_org.core.board.loop.board_loop.open_pr_limit import (
     StuckPr,
     limit_to_mending,
     not_taken_reason,
     open_pr_count,
     stuck_mends,
 )
-from dev_org.core.board_loop.policy import RETRY_HOLD_LOOKS
-from dev_org.core.board_states import BoardUnreadableError, BoardWriteError
-from dev_org.core.labels import STOPPED_LABEL
-from dev_org.core.limits import DEFAULT_OPEN_PR_LIMIT
-from dev_org.core.review_retry import ReviewRetry, skipped_payload
-from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
+from dev_org.core.board.loop.board_loop.policy import RETRY_HOLD_LOOKS
+from dev_org.core.board.loop.limits import DEFAULT_OPEN_PR_LIMIT
+from dev_org.core.board.loop.unpicked_reason import retry_hold_reason, started_reason
+from dev_org.core.merge.gate.review_retry import ReviewRetry, skipped_payload
+from dev_org.core.plan.modules import maintainers
+from dev_org.model.board import stuck_work
+from dev_org.model.board.board import AttemptText, BoardIssue, held_reason, slice_reasons
+from dev_org.model.board.board_files import declared_files, held_by_open_prs, held_by_sessions, held_files
+from dev_org.model.board.board_states import BoardUnreadableError, BoardWriteError
+from dev_org.model.names.labels import STOPPED_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-    from dev_org.core.board_loop.engine_lanes import EngineLanes
-    from dev_org.core.board_loop.label_writes import PendingLabelWrites
-    from dev_org.core.board_loop.without_pr import DeliveredPrs
-    from dev_org.core.stuck_pr import StuckHandbacks
+    from dev_org.core.board.loop.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board.loop.board_loop.label_writes import PendingLabelWrites
+    from dev_org.core.board.loop.board_loop.without_pr import DeliveredPrs
+    from dev_org.core.merge.gate.stuck_pr import StuckHandbacks
 
 
 class IssueSelection:

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.log.schema import PAUSE_WORDS
+from dev_org.core.observe.log.log.schema import PAUSE_WORDS
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

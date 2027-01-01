@@ -13,7 +13,7 @@ from datetime import UTC, datetime, tzinfo
 
 from rich.text import Text
 
-from dev_org.tui.world import at, ref
+from dev_org.entries.tui.world import at, ref
 
 #: One row of the follow list: time, mark, who, where, what happened.
 Row = tuple[str, str, Text, Text, str]

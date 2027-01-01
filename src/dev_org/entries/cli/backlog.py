@@ -29,22 +29,24 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org import board_wiring, cli_errors, cli_shell, hub_repo, hub_store
-from dev_org.backlog import export as backlog_export
-from dev_org.backlog import lookup
-from dev_org.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
-from dev_org.commands import durable_store
-from dev_org.core.task_diff import task_diff
-from dev_org.core.task_diff_days import agreed_since_from_trace
+from dev_org.core.board.store.task_diff import task_diff
+from dev_org.core.board.store.task_diff_days import agreed_since_from_trace
+from dev_org.entries.cli import cli_shell, durable_store
+from dev_org.foundation.archive.backlog import export as backlog_export
+from dev_org.foundation.archive.backlog import lookup
+from dev_org.foundation.archive.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import board_wiring, hub_store
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-    from dev_org.backlog.edit import IssueBoard
-    from dev_org.core.board import BoardIssue
-    from dev_org.state.models import BacklogTask
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.archive.backlog.edit import IssueBoard
+    from dev_org.foundation.state.models import BacklogTask
+    from dev_org.foundation.state.store import BacklogStore
+    from dev_org.model.board.board import BoardIssue
 
     #: Finds the entry for a number, or raises the command's error for it.
     Finder = Callable[[int], tuple[dict[str, Any], lookup.Backup]]

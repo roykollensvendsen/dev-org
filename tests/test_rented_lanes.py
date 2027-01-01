@@ -15,14 +15,17 @@ import pytest
 from tests import test_trajrl_place
 from tests.test_board_loop import issue
 
-from dev_org import cli, delivery_wiring, settings
-from dev_org.commands import engine_lanes_wiring, rented_lanes, rented_places, work
-from dev_org.commands import places as places_view
-from dev_org.commands import status as status_view
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import parse_limits
-from dev_org.runtime.places import Places
-from dev_org.trace_records import rented_rows
+from dev_org import cli
+from dev_org.adapters.machines.runtime.places import Places
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import parse_limits
+from dev_org.entries.commands import places as places_view
+from dev_org.entries.commands import status as status_view
+from dev_org.entries.commands import work
+from dev_org.entries.commands.work import engine_lanes_wiring, rented_lanes, rented_places
+from dev_org.foundation.state.trace_records import rented_rows
+from dev_org.service import settings
+from dev_org.service.delivery import delivery_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -156,9 +159,9 @@ def test_places_shows_the_lanes_asked_for_those_running_and_their_machines(
     _ask_lanes()
     starts: list[dict[str, object]] = []
     vars(rig)["started"] = starts
-    seam = "dev_org.delivery_wiring.record_session_start"
+    seam = "dev_org.service.delivery.delivery_wiring.record_session_start"
     monkeypatch.setattr(seam, lambda start, **_: starts.append(start))
-    monkeypatch.setattr("dev_org.delivery_wiring.apply_tmux_view", lambda **_: None)
+    monkeypatch.setattr("dev_org.service.delivery.delivery_wiring.apply_tmux_view", lambda **_: None)
     seen: list[list[str]] = []
     real = test_trajrl_place.trajrl_place.PaidSandbox.end
 

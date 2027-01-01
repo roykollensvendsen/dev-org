@@ -18,8 +18,8 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from dev_org.core.slice_parser import parse_slice
-from dev_org.gateway.migration import WORK_V1
+from dev_org.adapters.gateway.migration import WORK_V1
+from dev_org.model.slices.slice_parser import parse_slice
 
 #: The local states that count as a closed issue, in lower case.
 _CLOSED = frozenset({"done", "closed"})

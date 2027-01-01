@@ -1,6 +1,6 @@
 """Hand the loop's other machines and their lanes to node work (issue #3551).
 
-It reads the settings and asks ``dev_org.machines_choice``, which picks the
+It reads the settings and asks ``dev_org.service.hosts.machines_choice``, which picks the
 adapters behind the core's machines door, for the machines they name and the
 lanes on them (issue #3532). ``node_work.with_nodes`` knows only what they offer.
 """
@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org import settings
-from dev_org.commands import node_work
-from dev_org.machines_choice import lanes_running, other_machines
+from dev_org.entries.commands.work import node_work
+from dev_org.service import settings
+from dev_org.service.hosts.machines_choice import lanes_running, other_machines
 
 if TYPE_CHECKING:
     from collections.abc import Callable

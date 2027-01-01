@@ -1,7 +1,7 @@
 """Wire the coupling drafts into the idle groom round of ``dev-org work`` (issue #4205).
 
 The core decides when an import is worth an issue and what it says
-(:mod:`dev_org.core.coupling_drafts`). This seam hands it what only a
+(:mod:`dev_org.core.plan.groom.coupling_drafts`). This seam hands it what only a
 command can reach: the ranked imports of the newest kept quality document,
 a small file in the state folder that counts the day's drafts, and the
 GitHub board, opened at the first filing. The round never measures: reading
@@ -17,16 +17,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.commands.quality import documents_of
-from dev_org.core import quality_door as quality
-from dev_org.core.coupling_drafts import CouplingDrafter, Ranking, draft_coupling_issue
-from dev_org.state import forms
+from dev_org.core.observe.quality import quality_door as quality
+from dev_org.core.plan.groom.coupling_drafts import CouplingDrafter, Ranking, draft_coupling_issue
+from dev_org.entries.commands.quality import documents_of
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.coupling_drafts import DraftBoard, Emit
+    from dev_org.core.plan.groom.coupling_drafts import DraftBoard, Emit
+    from dev_org.model.board.board import BoardIssue
 
 #: The file in the state folder that keeps the imports drafted on each day.
 DAYS_FILE = "coupling-drafts.json"

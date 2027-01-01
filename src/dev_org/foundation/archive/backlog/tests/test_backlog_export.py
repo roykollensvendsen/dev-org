@@ -2,7 +2,7 @@
 
 Step 7 of the own-backlog plan (epic #4283): every task can be exported and
 imported into an empty dev-org, so the backlog survives the loss of a tracker
-or a machine. ``dev_org.backlog.export`` writes the stored tasks, with their
+or a machine. ``dev_org.foundation.archive.backlog.export`` writes the stored tasks, with their
 dependencies and state, to one versioned document, and imports such a document
 back into an empty store; a non-empty store is refused and left unchanged.
 """
@@ -15,15 +15,15 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.backlog import export as backlog_export
-from dev_org.gateway import migration
-from dev_org.state import InMemoryStore
-from dev_org.state.models import BacklogTask
+from dev_org.adapters.gateway import migration
+from dev_org.foundation.archive.backlog import export as backlog_export
+from dev_org.foundation.state import InMemoryStore
+from dev_org.foundation.state.models import BacklogTask
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.store import BacklogStore
 
 DAY = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 

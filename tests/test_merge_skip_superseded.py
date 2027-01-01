@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import merge_pass
-from dev_org.core.merge_pass import Checkout, update_skipping_superseded
+from dev_org.core.merge.gate import merge_pass
+from dev_org.core.merge.gate.merge_pass import Checkout, update_skipping_superseded
 
 if TYPE_CHECKING:
     from pathlib import Path

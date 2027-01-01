@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import paths
-from dev_org.core.quality.profile import Profile, from_table
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import paths
+from dev_org.core.observe.quality.quality.profile import Profile, from_table
 
 if TYPE_CHECKING:
     from pathlib import Path

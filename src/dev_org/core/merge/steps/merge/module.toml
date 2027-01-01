@@ -2,39 +2,39 @@
 # status, pull request, policy, state and store it decides about, how a
 # conflicted pull request is repaired, and the service that arms merges.
 # partial_release.py releases a stale partial draft for the service; it uses
-# dev_org.core.green_draft and dev_org.core.ready_on_ci_round (issue #2079).
+# dev_org.core.merge.drafts.green_draft and dev_org.core.merge.drafts.ready_on_ci_round (issue #2079).
 # arm_every.py names when a conflicted PR is picked again with
-# dev_org.core.rebase_wait (issue #3414).
-# conflict_give_up.py reads the delivery limit from dev_org.core.sent_back,
+# dev_org.core.merge.gate.rebase_wait (issue #3414).
+# conflict_give_up.py reads the delivery limit from dev_org.model.results.sent_back,
 # which the ready pull request guard shares (issue #3409).
-# merged_record.py writes each merge's merged comment with dev_org.core.comments (issue #5544).
-# review_ask.py tells the owner the risk class with dev_org.core.risk (issue #2975).
+# merged_record.py writes each merge's merged comment with dev_org.core.merge.gate.comments (issue #5544).
+# review_ask.py tells the owner the risk class with dev_org.core.merge.gate.risk (issue #2975).
 # From the state layer it reads only the folder paths in forms, never the
 # record store (issue #3231, epic #2917).
 # tests/test_architecture.py refuses an import from this folder's code into
 # any dev_org module not listed under uses.
 
 [module]
-name = "dev_org.core.merge"
+name = "dev_org.core.merge.steps.merge"
 uses = [
-    "dev_org.core.adapter_contracts",
-    "dev_org.core.board",
-    "dev_org.core.board_files",
-    "dev_org.core.branches",
-    "dev_org.core.ci_rerun",
-    "dev_org.core.comments",
-    "dev_org.core.dead_draft",
-    "dev_org.core.green_draft",
-    "dev_org.core.labels",
-    "dev_org.core.merge_pass",
-    "dev_org.core.ready_on_ci_round",
-    "dev_org.core.rebase_wait",
-    "dev_org.core.review_facts",
-    "dev_org.core.risk",
-    "dev_org.core.sent_back",
-    "dev_org.core.stale_review",
-    "dev_org.policy.engine",
-    "dev_org.state.forms",
+    "dev_org.model.contracts.adapter_contracts",
+    "dev_org.model.board.board",
+    "dev_org.model.board.board_files",
+    "dev_org.model.names.branches",
+    "dev_org.core.merge.ci.ci_rerun",
+    "dev_org.core.merge.gate.comments",
+    "dev_org.core.merge.drafts.dead_draft",
+    "dev_org.core.merge.drafts.green_draft",
+    "dev_org.model.names.labels",
+    "dev_org.core.merge.gate.merge_pass",
+    "dev_org.core.merge.drafts.ready_on_ci_round",
+    "dev_org.core.merge.gate.rebase_wait",
+    "dev_org.core.merge.gate.review_facts",
+    "dev_org.core.merge.gate.risk",
+    "dev_org.model.results.sent_back",
+    "dev_org.core.merge.gate.stale_review",
+    "dev_org.foundation.policy.engine",
+    "dev_org.foundation.state.forms",
 ]
 
 [maintainers]

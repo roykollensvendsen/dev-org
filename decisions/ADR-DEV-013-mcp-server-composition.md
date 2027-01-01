@@ -79,7 +79,7 @@ second consumer.
 
 ## Related
 
-- `src/dev_org/mcp/` (the server), `src/dev_org/core/queue_insight.py` (the
+- `src/dev_org/mcp/` (the server), `src/dev_org/core/board/loop/queue_insight.py` (the
   insight use case it composes).
 - `src/dev_org/cli.py` (the composition-root precedent).
 - `decisions/ADR-DEV-011` (placement follows responsibility) and

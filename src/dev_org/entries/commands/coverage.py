@@ -20,13 +20,15 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell, hub_repo
-from dev_org.core import requirement_coverage, requirement_epics
+from dev_org.core.plan.spec import requirement_coverage, requirement_epics
+from dev_org.entries.cli import cli_shell
+from dev_org.foundation.support import hub_repo
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import argparse
 
-    from dev_org.core.adapter_contracts.board import BoardAdapter
+    from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 
 
 def coverage(args: argparse.Namespace) -> int:

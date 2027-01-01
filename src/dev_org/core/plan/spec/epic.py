@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.comments import format_absolute_time, marker_for
+from dev_org.core.merge.gate.comments import format_absolute_time, marker_for
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence

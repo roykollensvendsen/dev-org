@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import quality_backfill
-from dev_org.commands import quality as quality_cmd
-from dev_org.core.quality import history as quality_history
-from dev_org.state import forms
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.entries.commands import quality as quality_cmd
+from dev_org.foundation.state import forms
+from dev_org.service.journal import quality_backfill
 
 if TYPE_CHECKING:
     from collections.abc import Callable

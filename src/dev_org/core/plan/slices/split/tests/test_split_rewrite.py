@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dev_org.core.slice_parser import parse_slice
-from dev_org.core.split.rewrite import criteria_numbers_text, moved_line, rewrite_after_split
+from dev_org.core.plan.slices.split.rewrite import criteria_numbers_text, moved_line, rewrite_after_split
+from dev_org.model.slices.slice_parser import parse_slice
 
 BODY = (
     "## Why\n\nToo large.\n\n"

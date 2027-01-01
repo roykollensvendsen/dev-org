@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.gateway.github import rebase_taking_main
-from dev_org.gateway.github.import_join import join_import_conflicts
+from dev_org.adapters.gateway.github import rebase_taking_main
+from dev_org.adapters.gateway.github.import_join import join_import_conflicts
 
 if TYPE_CHECKING:
     import pathlib

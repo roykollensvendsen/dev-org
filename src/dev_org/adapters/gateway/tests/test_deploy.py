@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import inspect
 
-from dev_org import cli, host_choice
-from dev_org.commands import deploy
-from dev_org.core.adapter_contracts import host as contract
-from dev_org.core.quality import profile
-from dev_org.gateway import ssh_host
-from dev_org.gateway.ssh_host import Ran, SshHost
+from dev_org import cli
+from dev_org.adapters.gateway import ssh_host
+from dev_org.adapters.gateway.ssh_host import Ran, SshHost
+from dev_org.core.observe.quality.quality import profile
+from dev_org.entries.commands import deploy
+from dev_org.model.contracts.adapter_contracts import host as contract
+from dev_org.service.hosts import host_choice
 
 
 def test_the_core_defines_the_machine_and_the_service_layer_picks_ssh(tmp_path, monkeypatch):
     """Issue #3596 AC1: run a script, copy a file, and each result; ``host_choice`` picks SSH."""
-    assert profile.CLEAN.layer_of("core.adapter_contracts") == "core-common"
-    assert profile.CLEAN.members["host_choice"] == "service"
-    assert "dev_org.gateway" not in inspect.getsource(contract)
+    assert profile.CLEAN.layer_of("model.contracts.adapter_contracts") == "core-common"
+    assert profile.CLEAN.members["service.hosts.host_choice"] == "service"
+    assert "dev_org.adapters.gateway" not in inspect.getsource(contract)
     assert deploy.remote_machine is host_choice.remote_machine
 
     fake = FakeSsh()

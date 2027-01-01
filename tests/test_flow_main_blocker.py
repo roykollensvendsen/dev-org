@@ -10,9 +10,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.idle_watch.idle import IdleWatch, grouped
-from dev_org.state.models import Event
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch, grouped
+from dev_org.foundation.state.models import Event
 
 SPELL = Path(__file__).parent / "data" / "idle_spells" / "3606_waits_on_3325.jsonl"
 

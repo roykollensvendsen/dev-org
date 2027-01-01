@@ -11,9 +11,13 @@ from __future__ import annotations
 import ast
 import inspect
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core.delivery import merge_event
-from dev_org.core.delivery.merge_event import REVIEW_RULES, refused_by, review_mandate_amendment
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.delivery.steps.delivery import merge_event
+from dev_org.core.delivery.steps.delivery.merge_event import (
+    REVIEW_RULES,
+    refused_by,
+    review_mandate_amendment,
+)
 
 COMPLEXITY_LIMIT = 10
 

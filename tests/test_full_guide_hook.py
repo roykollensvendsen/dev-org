@@ -14,11 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.board_files import EXPERT_LIMIT
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 ROOT = Path(__file__).resolve().parents[1]
-LIMIT_FILE = "src/dev_org/core/board_files.py"
-MODULE_GUIDE = "src/dev_org/tui/AGENTS.md"
+LIMIT_FILE = "src/dev_org/model/board/board_files.py"
+MODULE_GUIDE = "src/dev_org/entries/tui/AGENTS.md"
 
 
 def _git(where: Path, *args: str) -> subprocess.CompletedProcess[str]:

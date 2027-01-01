@@ -19,18 +19,18 @@ import importlib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from dev_org.agents.acp import (
+    from dev_org.adapters.agents.acp import (
         HERMES_VERSION,
         OPENCODE_VERSION,
         AcpAdapter,
         HermesApcAdapter,
         OpenCodeApcAdapter,
     )
-    from dev_org.agents.claude_code import CLAUDE_CODE_VERSION, ClaudeCodeAdapter
-    from dev_org.agents.codex_adapter import CODEX_VERSION, CodexAdapter
-    from dev_org.agents.http_adapter import OpenCodeHttpAdapter
-    from dev_org.agents.sandbox.trajrl_adapter import TrajrlAdapter, TrajrlRun
-    from dev_org.core.adapter_contracts.engine import AgentAdapter, Capabilities
+    from dev_org.adapters.agents.claude_code import CLAUDE_CODE_VERSION, ClaudeCodeAdapter
+    from dev_org.adapters.agents.codex_adapter import CODEX_VERSION, CodexAdapter
+    from dev_org.adapters.agents.http_adapter import OpenCodeHttpAdapter
+    from dev_org.adapters.agents.sandbox.trajrl_adapter import TrajrlAdapter, TrajrlRun
+    from dev_org.model.contracts.adapter_contracts.engine import AgentAdapter, Capabilities
 
 #: Which module holds each name the package offers.
 _HOME = {

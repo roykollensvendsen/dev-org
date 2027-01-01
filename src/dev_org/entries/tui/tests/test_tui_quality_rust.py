@@ -12,22 +12,22 @@ import pytest
 from textual.app import App
 from textual.widgets import DataTable
 
-from dev_org.core.quality import measure as core_quality
-from dev_org.tui import shots, shots_tabs
-from dev_org.tui.quality import hotspots, trend
-from dev_org.tui.quality import modules as quality_modules
-from dev_org.tui.quality import rows as quality_rows
-from dev_org.tui.quality import screen as quality_tab
-from dev_org.tui.quality.screen import QualityTab
-from dev_org.tui.tests.key_rounds import best_of_rounds
-from dev_org.tui.tests.test_top_key_speed import LIMIT
+from dev_org.core.observe.quality.quality import measure as core_quality
+from dev_org.entries.tui import shots, shots_tabs
+from dev_org.entries.tui.quality import hotspots, trend
+from dev_org.entries.tui.quality import modules as quality_modules
+from dev_org.entries.tui.quality import rows as quality_rows
+from dev_org.entries.tui.quality import screen as quality_tab
+from dev_org.entries.tui.quality.screen import QualityTab
+from dev_org.entries.tui.tests.key_rounds import best_of_rounds
+from dev_org.entries.tui.tests.test_top_key_speed import LIMIT
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from textual.app import ComposeResult
 
-FIXTURE = (Path(__file__).resolve().parents[4] / "tests") / "fixtures" / "rust_quality_document.json"
+FIXTURE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "rust_quality_document.json"
 #: Words only dev-org's own Python layers would bring into the tab.
 PYTHON_LAYERS = ("core", "agents", "gateway", "state", "commands", "tui", "follow")
 

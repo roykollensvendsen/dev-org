@@ -12,13 +12,13 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, READY_LABEL
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, READY_LABEL
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 _RECORD = re.compile(r"\bADR-DEV-\d{3}\b")
 _STATUS = re.compile(r"^## Status[ \t]*\n+(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)

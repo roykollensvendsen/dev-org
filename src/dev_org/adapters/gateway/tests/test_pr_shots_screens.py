@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING
 
 from rich.console import Console
 
-from dev_org import settings
-from dev_org.gateway import pr_shots
-from dev_org.gateway.pr_shots import compose, screens, textshot
-from dev_org.gateway.pr_shots.text import BRANCH, HEADING, with_section
+from dev_org.adapters.gateway import pr_shots
+from dev_org.adapters.gateway.pr_shots import compose, screens, textshot
+from dev_org.adapters.gateway.pr_shots.text import BRANCH, HEADING, with_section
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -130,7 +130,7 @@ def test_settings_list_screens_and_dev_org_lists_its_own(
     own = screens.parse(settings.project_screens(settings.OWN_REPO))
     assert [s.name for s in own] == ["terminal view", "dev-org status", "dev-org quality"]
     assert all("{out}" in s.command for s in own)
-    assert own[0].changed_by(["src/dev_org/tui/app.py"])
+    assert own[0].changed_by(["src/dev_org/entries/tui/app.py"])
     assert not own[1].changed_by(["README.md"])
 
 

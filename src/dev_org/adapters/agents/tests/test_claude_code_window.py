@@ -13,9 +13,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dev_org.agents import claude_code
-from dev_org.agents.claude_code_window import CLAUDE_CODE_WINDOW, SpendingWindow
-from dev_org.agents.protocol import EngineError
+from dev_org.adapters.agents import claude_code
+from dev_org.adapters.agents.claude_code_window import CLAUDE_CODE_WINDOW, SpendingWindow
+from dev_org.adapters.agents.protocol import EngineError
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
 

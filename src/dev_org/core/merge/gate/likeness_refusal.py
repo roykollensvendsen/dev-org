@@ -22,8 +22,8 @@ import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
-from dev_org.core.sent_back import LIKENESS_MARK
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.model.results.sent_back import LIKENESS_MARK
 
 if TYPE_CHECKING:
     from collections.abc import Callable

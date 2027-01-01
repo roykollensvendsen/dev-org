@@ -9,7 +9,7 @@ holds), and drops that database again — the real store is never written to.
 The pure helpers (newest dump, dump age) and the check's shape are proven with
 fakes, so they run anywhere. The full round-trip against a real database runs
 only when a PostgreSQL server (a container in the dev workflow) is reachable,
-exactly as ``src/dev_org/state/tests/test_backup.py`` does, and is skipped otherwise.
+exactly as ``src/dev_org/foundation/state/tests/test_backup.py`` does, and is skipped otherwise.
 """
 
 from __future__ import annotations
@@ -27,14 +27,21 @@ import psycopg
 import pytest
 from psycopg import conninfo
 
-from dev_org import cli_shell, settings
-from dev_org.commands import backup as backup_command
-from dev_org.commands import durable_store
-from dev_org.commands.doctor.backup_note import backup_note
-from dev_org.state import BackupService, CheckResult, PostgresStore
-from dev_org.state.backup import STORE_TABLES, BackupError, RestoreResult, copy_row_counts
-from dev_org.state.backup_check import MAX_DUMP_AGE_DAYS, BackupCheck
-from dev_org.state.models import Attempt, CiWaitCondition, Event, KnowledgeRecord, Reservation, Task
+from dev_org.entries.cli import cli_shell, durable_store
+from dev_org.entries.commands import backup as backup_command
+from dev_org.entries.commands.doctor.backup_note import backup_note
+from dev_org.foundation.state import BackupService, CheckResult, PostgresStore
+from dev_org.foundation.state.backup import STORE_TABLES, BackupError, RestoreResult, copy_row_counts
+from dev_org.foundation.state.backup_check import MAX_DUMP_AGE_DAYS, BackupCheck
+from dev_org.foundation.state.models import (
+    Attempt,
+    CiWaitCondition,
+    Event,
+    KnowledgeRecord,
+    Reservation,
+    Task,
+)
+from dev_org.service import settings
 
 #: The container's name and its internal DSN, as in ``src/dev_org/state/tests/test_backup.py``.
 CONTAINER = os.environ.get("DEVORG_PG_CONTAINER", "devorg-pg-test")
@@ -140,10 +147,10 @@ def test_check_restores_into_a_database_of_its_own_and_reads_back_counts(
     dump.write_bytes(b"custom-format dump bytes")
     fresh = "host=localhost dbname=devorg_backupcheck_1_abc user=postgres"
     fake = _FakeRestore(restored=True)
-    monkeypatch.setattr("dev_org.state.backup_check._row_counts", _count_each(3))
-    monkeypatch.setattr("dev_org.state.backup_check._create_disposable_dsn", _fresh_db(fresh))
+    monkeypatch.setattr("dev_org.foundation.state.backup_check._row_counts", _count_each(3))
+    monkeypatch.setattr("dev_org.foundation.state.backup_check._create_disposable_dsn", _fresh_db(fresh))
     dropped: list[str] = []
-    monkeypatch.setattr("dev_org.state.backup_check._drop_disposable_dsn", dropped.append)
+    monkeypatch.setattr("dev_org.foundation.state.backup_check._drop_disposable_dsn", dropped.append)
 
     result = BackupCheck(service=fake).check(dsn="host=localhost dbname=devorg", path=dump)
 
@@ -161,9 +168,9 @@ def test_check_reports_a_failed_restore_without_claiming_ok(
     dump = tmp_path / "store-20261201-000000.dump"
     dump.write_bytes(b"garbage")
     fresh = "host=localhost dbname=devorg_backupcheck_3_abc user=postgres"
-    monkeypatch.setattr("dev_org.state.backup_check._create_disposable_dsn", _fresh_db(fresh))
+    monkeypatch.setattr("dev_org.foundation.state.backup_check._create_disposable_dsn", _fresh_db(fresh))
     dropped: list[str] = []
-    monkeypatch.setattr("dev_org.state.backup_check._drop_disposable_dsn", dropped.append)
+    monkeypatch.setattr("dev_org.foundation.state.backup_check._drop_disposable_dsn", dropped.append)
 
     result = BackupCheck(service=_FakeRestore(restored=False)).check(
         dsn="host=localhost dbname=devorg", path=dump
@@ -181,11 +188,12 @@ def test_check_fails_when_a_table_holds_fewer_rows_than_the_dump(
     """A restored table with fewer rows than the dump holds is a failed check."""
     dump = tmp_path / "store-20261201-000000.dump"
     dump.write_bytes(b"data")
-    monkeypatch.setattr("dev_org.state.backup_check._row_counts", _count_each(2))
+    monkeypatch.setattr("dev_org.foundation.state.backup_check._row_counts", _count_each(2))
     monkeypatch.setattr(
-        "dev_org.state.backup_check._create_disposable_dsn", _fresh_db("dbname=devorg_backupcheck_x")
+        "dev_org.foundation.state.backup_check._create_disposable_dsn",
+        _fresh_db("dbname=devorg_backupcheck_x"),
     )
-    monkeypatch.setattr("dev_org.state.backup_check._drop_disposable_dsn", lambda _dsn: None)
+    monkeypatch.setattr("dev_org.foundation.state.backup_check._drop_disposable_dsn", lambda _dsn: None)
 
     result = BackupCheck(service=_FakeRestore(restored=True, held=3)).check(dsn="dbname=devorg", path=dump)
 
@@ -212,12 +220,14 @@ def test_check_fails_when_a_store_table_is_missing(tmp_path: Path, monkeypatch: 
     dump = tmp_path / "store-20261201-000000.dump"
     dump.write_bytes(b"data")
     fake = _FakeRestore(restored=True)
-    monkeypatch.setattr("dev_org.state.backup_check._row_counts", _count_each(1, missing="devorg_events"))
     monkeypatch.setattr(
-        "dev_org.state.backup_check._create_disposable_dsn",
+        "dev_org.foundation.state.backup_check._row_counts", _count_each(1, missing="devorg_events")
+    )
+    monkeypatch.setattr(
+        "dev_org.foundation.state.backup_check._create_disposable_dsn",
         _fresh_db("host=localhost dbname=devorg_backupcheck_2_abc user=postgres"),
     )
-    monkeypatch.setattr("dev_org.state.backup_check._drop_disposable_dsn", lambda _dsn: None)
+    monkeypatch.setattr("dev_org.foundation.state.backup_check._drop_disposable_dsn", lambda _dsn: None)
 
     result = BackupCheck(service=fake).check(dsn="host=localhost dbname=devorg", path=dump)
 

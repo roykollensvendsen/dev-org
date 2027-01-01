@@ -22,9 +22,11 @@ from typing import TYPE_CHECKING
 import _tmux_leftovers
 import pytest
 
-from dev_org import checkout_staleness, cli, cli_shell
-from dev_org.commands.status import health_gather
-from dev_org.core.tmux import TmuxSessions
+from dev_org import cli
+from dev_org.core.run.sessions.tmux import TmuxSessions
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands.status import health_gather
+from dev_org.service.loop import checkout_staleness
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

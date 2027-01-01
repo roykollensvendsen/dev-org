@@ -16,14 +16,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from dev_org.state.models import BacklogTask
+from dev_org.foundation.state.models import BacklogTask
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
     from datetime import datetime
 
-    from dev_org.state.models import BacklogChange
-    from dev_org.state.store import BacklogStore
+    from dev_org.foundation.state.models import BacklogChange
+    from dev_org.foundation.state.store import BacklogStore
 
 #: The tracker whose number a stored task remembers; keys ``tracker_numbers``.
 TRACKER = "github"

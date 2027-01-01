@@ -13,16 +13,16 @@ import contextlib
 import sys
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors
-from dev_org.commands import durable_store
-from dev_org.commands.answer import say_on_hub
-from dev_org.core.log_door import LogError
-from dev_org.policy.engine import PolicyEngine
-from dev_org.profile import ProfileError, resolve_profile
-from dev_org.rest.service import RestService
-from dev_org.rest.socket_server import LocalApiServer
-from dev_org.sinks.records import log_store
-from dev_org.state import forms
+from dev_org.core.observe.log.log_door import LogError
+from dev_org.entries.api.rest.service import RestService
+from dev_org.entries.api.rest.socket_server import LocalApiServer
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands.answer import say_on_hub
+from dev_org.foundation.policy.engine import PolicyEngine
+from dev_org.foundation.state import forms
+from dev_org.foundation.support.profile import ProfileError, resolve_profile
+from dev_org.service.journal.sinks.records import log_store
+from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse

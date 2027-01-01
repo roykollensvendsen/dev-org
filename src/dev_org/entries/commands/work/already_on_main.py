@@ -1,6 +1,6 @@
 """Join the caller's board to the loop's already-on-main stop (issue #1801).
 
-The core decides (:mod:`dev_org.core.already_on_main`) and the board the
+The core decides (:mod:`dev_org.core.board.loop.already_on_main`) and the board the
 caller chose reads and writes; this seam names only the operations it needs,
 so any board that offers them fits (ADR-DEV-012, issue #3574).
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.already_on_main import AlreadyOnMain, BoardActions, MergedWork
+from dev_org.core.board.loop.already_on_main import AlreadyOnMain, BoardActions, MergedWork
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator

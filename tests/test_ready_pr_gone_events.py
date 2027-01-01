@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.core.ready_pr_guard import DRAFTED_EVENT, GONE_EVENTS
+from dev_org.core.merge.drafts.ready_pr_guard import DRAFTED_EVENT, GONE_EVENTS
 
 _SOURCE = Path(__file__).resolve().parents[1] / "src" / "dev_org"
-_GUARD = _SOURCE / "core" / "ready_pr_guard.py"
+_GUARD = _SOURCE / "core" / "merge" / "drafts" / "ready_pr_guard.py"
 
 
 def _written_elsewhere(event: str) -> bool:

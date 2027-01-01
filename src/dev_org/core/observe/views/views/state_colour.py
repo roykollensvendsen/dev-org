@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import re
 
-from dev_org.core.views.issue_state import MARKS
-from dev_org.core.views.log_view import WORD_COLOURS
+from dev_org.core.observe.views.views.issue_state import MARKS
+from dev_org.core.observe.views.views.log_view import WORD_COLOURS
 
 #: The log word whose colour each state takes (LOG-R14). ``waiting`` and
 #: ``ready`` have none: nothing in them asks to be seen.

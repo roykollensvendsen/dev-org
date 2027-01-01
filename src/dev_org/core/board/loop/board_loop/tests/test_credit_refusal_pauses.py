@@ -16,15 +16,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.commands.credit_wiring import raise_refusal
-from dev_org.core.adapter_contracts.engine import EngineError
-from dev_org.core.attempt_count import counts_as_failure
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.provider_pause import ProviderPause
-from dev_org.core.delivery.tests.test_engine_error import FailingEngine, _runner, workspace
-from dev_org.core.provider_refusal import ProviderRefusedError, provider_refusal
-from dev_org.core.views.needs import refusal_lines
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.provider_pause import ProviderPause
+from dev_org.core.delivery.failures.provider_refusal import ProviderRefusedError, provider_refusal
+from dev_org.core.delivery.steps.delivery.tests.test_engine_error import FailingEngine, _runner, workspace
+from dev_org.core.observe.views.views.needs import refusal_lines
+from dev_org.entries.commands.work.credit_wiring import raise_refusal
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.contracts.adapter_contracts.engine import EngineError
+from dev_org.model.results.attempt_count import counts_as_failure
 
 if TYPE_CHECKING:
     import pathlib

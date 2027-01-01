@@ -16,8 +16,8 @@ worked out here.
 
 from __future__ import annotations
 
-from dev_org.agents.diagnosis_engine import ClaudeCodeDiagnosis
-from dev_org.agents.engine_settings import (
+from dev_org.adapters.agents.diagnosis_engine import ClaudeCodeDiagnosis
+from dev_org.adapters.agents.engine_settings import (
     claude_code_attempts_per_day,
     configured_engine,
     engine_attempts_ledger,
@@ -29,10 +29,10 @@ from dev_org.agents.engine_settings import (
     place_lane_counts,
     record_engine_attempt,
 )
-from dev_org.agents.groom.proposer import GroomProposer, claude_print
-from dev_org.agents.reading_session import ClaudeCodeReader
-from dev_org.agents.registry import EngineBuild, lookup, names, opencode_adapter
-from dev_org.engine_spend import SpendTally, opencode_spend, oslo_day, read_events
+from dev_org.adapters.agents.groom.proposer import GroomProposer, claude_print
+from dev_org.adapters.agents.reading_session import ClaudeCodeReader
+from dev_org.adapters.agents.registry import EngineBuild, lookup, names, opencode_adapter
+from dev_org.service.delivery.engine_spend import SpendTally, opencode_spend, oslo_day, read_events
 
 __all__ = [
     "ClaudeCodeDiagnosis",

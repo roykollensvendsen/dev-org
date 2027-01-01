@@ -2,7 +2,7 @@
 
 This module keeps the one ``devorg`` session in order while the loop runs. What
 a window shows, and how a starting delivery gets its own, is in
-``dev_org.tmux_view``, which the service uses without this folder (issue #4488).
+``dev_org.service.loop.tmux_view``, which the service uses without this folder (issue #4488).
 """
 
 from __future__ import annotations
@@ -12,14 +12,14 @@ import pathlib
 import stat
 import sys
 
-from dev_org import tmux_view
-from dev_org.core import tmux
-from dev_org.core.lead_session import LeadService, LeadStore
-from dev_org.core.tmux import TmuxSessions
-from dev_org.core.tmux.claim import claim_dedicated_session
-from dev_org.core.tmux.names import DEVORG_TMUX_SERVER
-from dev_org.sinks import loop_journal
-from dev_org.state import forms
+from dev_org.core.run.sessions import tmux
+from dev_org.core.run.sessions.lead_session import LeadService, LeadStore
+from dev_org.core.run.sessions.tmux import TmuxSessions
+from dev_org.core.run.sessions.tmux.claim import claim_dedicated_session
+from dev_org.core.run.sessions.tmux.names import DEVORG_TMUX_SERVER
+from dev_org.foundation.state import forms
+from dev_org.service.journal.sinks import loop_journal
+from dev_org.service.loop import tmux_view
 
 
 def _tmux_server_up() -> bool:

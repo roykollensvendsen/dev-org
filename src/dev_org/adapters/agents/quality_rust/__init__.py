@@ -1,13 +1,14 @@
 """The Rust language adapter of the quality measure (issue #3209, epic #3152).
 
 It reads each ``.rs`` file as text into the neutral facts of
-:mod:`dev_org.core.adapter_contracts.language`: the file's lines, every ``fn`` with its
+:mod:`dev_org.model.contracts.adapter_contracts.language`: the file's lines, every ``fn`` with its
 length, body length, complexity and arguments as
-:mod:`dev_org.agents.quality_rust.functions` reads them (issue #3154), every ``struct``, ``enum``
+:mod:`dev_org.adapters.agents.quality_rust.functions` reads them (issue #3154), every ``struct``, ``enum``
 and ``trait`` (a trait counted as abstract), and the imports that stay inside
-the crate as dotted module names, read by :mod:`dev_org.agents.quality_rust.imports`
+the crate as dotted module names, read by :mod:`dev_org.adapters.agents.quality_rust.imports`
 so an import under ``#[cfg(test)]`` is no coupling (issue #3257). Comments and
-string literals are blanked first, in the one way of :func:`dev_org.agents.quality_rust.functions.mask`,
+string literals are blanked first, in the one way of
+:func:`dev_org.adapters.agents.quality_rust.functions.mask`,
 so a brace or a keyword inside them is not counted. A text that cannot be blanked has no types.
 """
 
@@ -16,10 +17,10 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from dev_org.agents.quality_rust.functions import mask, read_functions
-from dev_org.agents.quality_rust.imports import module_path, rust_imports
-from dev_org.core.adapter_contracts.language import ClassFacts, FileFacts
-from dev_org.core.adapter_contracts.move import NO_MOVER, MoveResult
+from dev_org.adapters.agents.quality_rust.functions import mask, read_functions
+from dev_org.adapters.agents.quality_rust.imports import module_path, rust_imports
+from dev_org.model.contracts.adapter_contracts.language import ClassFacts, FileFacts
+from dev_org.model.contracts.adapter_contracts.move import NO_MOVER, MoveResult
 
 if TYPE_CHECKING:
     from pathlib import Path

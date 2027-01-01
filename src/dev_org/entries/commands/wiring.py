@@ -20,11 +20,11 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import types
 
-    from dev_org.commands.flow_lessons import FlowLessonParts
-    from dev_org.commands.learning_wiring import LearningParts
-    from dev_org.commands.merge import MergeParts
-    from dev_org.commands.work_groom import GroomParts
-    from dev_org.loop_control.start import AttemptParts
+    from dev_org.entries.cli.learning_wiring import LearningParts
+    from dev_org.entries.commands.flow.flow_lessons import FlowLessonParts
+    from dev_org.entries.commands.merge import MergeParts
+    from dev_org.entries.commands.work.work_groom import GroomParts
+    from dev_org.service.loop.loop_control.start import AttemptParts
 
 __all__ = [
     "attempt_parts",

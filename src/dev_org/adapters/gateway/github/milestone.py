@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.slice_parser import parse_slice
+from dev_org.model.slices.slice_parser import parse_slice
 
 if TYPE_CHECKING:
     JSON = dict[str, Any]

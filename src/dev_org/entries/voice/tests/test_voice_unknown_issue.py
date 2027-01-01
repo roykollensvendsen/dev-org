@@ -14,11 +14,11 @@ import pathlib
 import shutil
 from typing import Any
 
-from dev_org.voice.look import LookService
-from dev_org.voice.say import SIMULATED_PREFIX, check_say
-from dev_org.voice.steer import SteerService
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.say import SIMULATED_PREFIX, check_say
+from dev_org.entries.voice.steer import SteerService
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 SAY_TEXT = "Keep the currency symbol in front of the amount."
 

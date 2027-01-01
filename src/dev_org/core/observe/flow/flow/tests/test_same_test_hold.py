@@ -5,9 +5,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow import hold_failing_split, same_test_hold
-from dev_org.core.flow.same_test_hold import (
+from dev_org.core.observe.flow.flow import hold_failing_split, same_test_hold
+from dev_org.core.observe.flow.flow.same_test_hold import (
     BODY_START,
     MOVED_EVENT,
     OLD_RULE,
@@ -20,8 +19,9 @@ from dev_org.core.flow.same_test_hold import (
     hold_comment,
     with_failure,
 )
-from dev_org.core.labels import NEEDS_HUMAN_LABEL, STOPPED_LABEL
-from dev_org.loop_wiring.flow_watch import same_test_watches
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, STOPPED_LABEL
+from dev_org.service.loop.loop_wiring.flow_watch import same_test_watches
 
 if TYPE_CHECKING:
     from pathlib import Path

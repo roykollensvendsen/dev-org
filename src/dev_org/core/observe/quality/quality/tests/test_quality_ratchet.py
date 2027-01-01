@@ -5,7 +5,7 @@ the module and the measure. For each module, ``dev-org quality`` counts its
 functions over complexity 10 and 20, its files over 800 lines, its imports
 that point up the layers, and whether it sits in an import cycle. This test
 measures the checkout and the merge-base with main the same way, with
-:func:`dev_org.core.quality.measure`, and fails when any of those numbers
+:func:`dev_org.core.observe.quality.quality.measure`, and fails when any of those numbers
 rose. The bar is always the merge-base, so no record file is shared between
 branches (the reasoning of ADR-DEV-035); an improvement is the next bar.
 The whole system is held as well (issue #4104): its SDP breaks may not rise,
@@ -28,14 +28,14 @@ from typing import Any
 import pytest
 from _main_tip import tip_of
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core.quality import history, ratchet, sublevels
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality.profile import CLEAN, Profile
-from dev_org.state.tests.test_architecture_store_contracts import _line_taking_the_whole_store
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import history, ratchet, sublevels
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality.profile import CLEAN, Profile
+from dev_org.foundation.state.tests.test_architecture_store_contracts import _line_taking_the_whole_store
 
 #: The repository root: the folder above this test file.
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 #: The measured package, relative to the root.
 SCOPE = "src/dev_org"
 #: The names main may have, tried in order, to find where a branch started.
@@ -53,6 +53,18 @@ def base_of(root: pathlib.Path, mainline: tuple[str, ...] = MAINLINES) -> str | 
         if done.returncode == 0 and done.stdout.strip():
             return done.stdout.decode().strip()
     return None
+
+
+#: Why the ratchet passes over the commit of the layer-folder move once (ADR-DEV-047).
+BEFORE_THE_MOVE = (
+    "the base main predates the layer-folder move (ADR-DEV-047): its modules cannot be compared"
+    " name by name with the moved ones, so the ratchet skips this once"
+)
+
+
+def before_the_folder_move(root: pathlib.Path, commit: str) -> bool:
+    """Whether ``commit`` still has the old flat layout: no ``src/dev_org/foundation/`` folder."""
+    return _git(root, "cat-file", "-e", f"{commit}:{SCOPE}/foundation").returncode != 0
 
 
 def moved_modules(root: pathlib.Path, commit: str) -> dict[str, str]:
@@ -157,7 +169,7 @@ def new_module_complexity(
 
 
 #: What a refused upward rise asks for (issue #4882).
-UPWARD_ADVICE = "  place a new module in its layer in src/dev_org/core/quality/profile.py, or cut the import"
+UPWARD_ADVICE = "  place a new module in its layer in src/dev_org/core/observe/quality/quality/profile.py, or cut the import"
 
 
 def _upward(doc: dict[str, Any]) -> list[dict[str, Any]]:
@@ -243,6 +255,10 @@ def _commit(repo: pathlib.Path, files: dict[str, str], message: str) -> None:
     assert _git(repo, "commit", "-q", "-m", message).returncode == 0
 
 
+#: The store's package holds code, as the real one does: an empty init there only groups (ADR-DEV-047).
+INIT = "foundation/state/__init__.py"
+
+
 @pytest.fixture
 def repo(tmp_path: pathlib.Path) -> pathlib.Path:
     """A git repository with main holding a simple ``core.a`` and a ``state`` package."""
@@ -251,7 +267,7 @@ def repo(tmp_path: pathlib.Path) -> pathlib.Path:
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "config", "user.email", "t@example.com")
     _git(repo, "config", "user.name", "t")
-    _commit(repo, {"core/__init__.py": "", "core/a.py": SIMPLE, "state/__init__.py": ""}, "main")
+    _commit(repo, {"core/__init__.py": "", "core/a.py": SIMPLE, INIT: "class Store:\n    pass\n"}, "main")
     return repo
 
 
@@ -267,27 +283,27 @@ def test_a_seeded_worsening_is_refused_naming_module_measure_and_values(
     repo: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
     _git(repo, "checkout", "-q", "-b", "worse")
-    _commit(repo, {"core/a.py": COMPLEX, "state/__init__.py": "from dev_org.core import a\n"}, "worse")
+    _commit(repo, {"core/a.py": COMPLEX, INIT: "from dev_org.core import a\n"}, "worse")
     found = _compare(repo, tmp_path)
     assert ("core.a", "over_10", 0, 1) in found
-    assert ("state", "upward_imports", 0, 1) in found
+    assert ("foundation.state", "upward_imports", 0, 1) in found
     with pytest.raises(AssertionError) as refused:
         check(
             measure_at(repo, "main", tmp_path / "main"),
             quality.measure(repo / SCOPE, adapter=PythonAdapter()),
         )
     assert "module core.a: over_10 rose from 0 to 1" in str(refused.value)
-    assert "module state: upward_imports rose from 0 to 1" in str(refused.value)
+    assert "module foundation.state: upward_imports rose from 0 to 1" in str(refused.value)
 
 
 def test_the_report_names_each_upward_import_by_file_line_target_and_layers(repo: pathlib.Path) -> None:
     """Each module record lists its upward imports, as many as ``upward_imports`` counts (issue #2509)."""
-    _commit(repo, {"state/__init__.py": "import json\n\nfrom dev_org.core import a\n"}, "upward")
+    _commit(repo, {INIT: "import json\n\nfrom dev_org.core import a\n"}, "upward")
     doc = quality.measure(repo / SCOPE, adapter=PythonAdapter())
-    state = next(m for m in doc["modules"] if m["module"] == "state")
+    state = next(m for m in doc["modules"] if m["module"] == "foundation.state")
     assert state["upward_lines"] == [
         {
-            "file": "state/__init__.py",
+            "file": "foundation/state/__init__.py",
             "line": 3,
             "name": "core.a",
             "to": "core.a",
@@ -303,13 +319,13 @@ def test_a_refused_upward_import_names_its_file_line_and_target(
 ) -> None:
     """The ratchet's message says which new import to fix, and leaves out one main already held."""
     held = "from dev_org.core import a\n"
-    _commit(repo, {"state/__init__.py": held}, "main holds one upward import")
+    _commit(repo, {INIT: held}, "main holds one upward import")
     _git(repo, "checkout", "-q", "-b", "upward")
-    _commit(repo, {"state/__init__.py": held + "\n\nimport dev_org.core.b\n"}, "one more")
+    _commit(repo, {INIT: held + "\n\nimport dev_org.core.b\n"}, "one more")
     _commit(repo, {"core/b.py": SIMPLE}, "the imported module")
     message = _refusal(repo, tmp_path)
-    rose = "module state: upward_imports rose from 1 to 2"
-    assert f"{rose} (fix: state/__init__.py:4 imports core.b)" in message
+    rose = "module foundation.state: upward_imports rose from 1 to 2"
+    assert f"{rose} (fix: foundation/state/__init__.py:4 imports core.b)" in message
 
 
 def test_a_new_module_left_out_of_its_layer_is_refused_by_the_system_check(
@@ -438,21 +454,21 @@ def test_a_moved_function_raised_over_twenty_is_named(folder: pathlib.Path, tmp_
 # --- shortcuts from an interface into an adapter (issue #3505) ------------
 
 #: A command module that imports one adapter straight past the core.
-ONE_SHORTCUT = "from dev_org.gateway import hub\n"
+ONE_SHORTCUT = "from dev_org.adapters.gateway import hub\n"
 #: The same module with a second shortcut on line 4.
-TWO_SHORTCUTS = ONE_SHORTCUT + "\n\nfrom dev_org.agents import engine\n"
+TWO_SHORTCUTS = ONE_SHORTCUT + "\n\nfrom dev_org.adapters.agents import engine\n"
 
 
 @pytest.fixture
 def interface(repo: pathlib.Path) -> pathlib.Path:
-    """Main holds a command ``commands.ship`` with one shortcut into the gateway."""
+    """Main holds a command ``entries.commands.ship`` with one shortcut into the gateway."""
     files = {
-        "commands/__init__.py": "",
-        "commands/ship.py": ONE_SHORTCUT,
-        "gateway/__init__.py": "",
-        "gateway/hub.py": SIMPLE,
-        "agents/__init__.py": "",
-        "agents/engine.py": SIMPLE,
+        "entries/commands/__init__.py": "",
+        "entries/commands/ship.py": ONE_SHORTCUT,
+        "adapters/gateway/__init__.py": "",
+        "adapters/gateway/hub.py": SIMPLE,
+        "adapters/agents/__init__.py": "",
+        "adapters/agents/engine.py": SIMPLE,
     }
     _commit(repo, files, "main holds one shortcut")
     return repo
@@ -460,24 +476,24 @@ def interface(repo: pathlib.Path) -> pathlib.Path:
 
 def test_a_new_shortcut_is_refused_with_its_line(interface: pathlib.Path, tmp_path: pathlib.Path) -> None:
     _git(interface, "checkout", "-q", "-b", "shortcut")
-    _commit(interface, {"commands/ship.py": TWO_SHORTCUTS}, "one more shortcut")
-    assert _compare(interface, tmp_path / "cmp") == [("commands.ship", "shortcuts", 1, 2)]
+    _commit(interface, {"entries/commands/ship.py": TWO_SHORTCUTS}, "one more shortcut")
+    assert _compare(interface, tmp_path / "cmp") == [("entries.commands.ship", "shortcuts", 1, 2)]
     message = _refusal(interface, tmp_path / "refused")
-    rose = "module commands.ship: shortcuts rose from 1 to 2"
-    assert f"{rose} (fix: commands/ship.py:4 imports agents)" in message
-    assert "gateway.hub" not in message  # main already held that one
+    rose = "module entries.commands.ship: shortcuts rose from 1 to 2"
+    assert f"{rose} (fix: entries/commands/ship.py:4 imports adapters.agents)" in message
+    assert "adapters.gateway.hub" not in message  # main already held that one
 
 
 def test_a_removed_shortcut_passes(interface: pathlib.Path, tmp_path: pathlib.Path) -> None:
     _git(interface, "checkout", "-q", "-b", "fewer")
-    _commit(interface, {"commands/ship.py": SIMPLE}, "the shortcut is gone")
-    _commit(interface, {"commands/dock.py": ONE_SHORTCUT}, "a new command brings its own shortcut")
+    _commit(interface, {"entries/commands/ship.py": SIMPLE}, "the shortcut is gone")
+    _commit(interface, {"entries/commands/dock.py": ONE_SHORTCUT}, "a new command brings its own shortcut")
     assert _compare(interface, tmp_path / "first") == []  # the new module sets its own bar
     _git(interface, "checkout", "-q", "main")
     _git(interface, "merge", "-q", "--ff-only", "fewer")
     _git(interface, "checkout", "-q", "-b", "back")
-    _commit(interface, {"commands/ship.py": ONE_SHORTCUT}, "the shortcut comes back")
-    assert _compare(interface, tmp_path / "second") == [("commands.ship", "shortcuts", 0, 1)]
+    _commit(interface, {"entries/commands/ship.py": ONE_SHORTCUT}, "the shortcut comes back")
+    assert _compare(interface, tmp_path / "second") == [("entries.commands.ship", "shortcuts", 0, 1)]
 
 
 def test_the_module_map_names_every_measure_the_ratchet_holds() -> None:
@@ -586,8 +602,9 @@ def test_the_module_map_names_the_system_measures_the_ratchet_holds() -> None:
 
 # --- the whole Store (issue #4369) ------------------------------------------
 
-WIDE = '"""Takes it all."""\n\nfrom dev_org.state.store import Store\n'
-NARROW = "from dev_org.state.store import TaskStore\n"
+WIDE = '"""Takes it all."""\n\nfrom dev_org.foundation.state.store import Store\n'
+NARROW = "from dev_org.foundation.state.store import TaskStore\n"
+ROOTS = ("service/loop/service.py", "entries/api/rest/service.py", "entries/api/mcp/service.py")
 
 
 def _whole_store(repo: pathlib.Path, tmp_path: pathlib.Path) -> None:
@@ -611,7 +628,7 @@ def test_keeping_or_lowering_the_whole_store_count_passes(repo: pathlib.Path, tm
     _commit(repo, {"core/old.py": WIDE}, "main holds one holder")
     _git(repo, "checkout", "-q", "-b", "same")
     # The files that join dev-org's parts together, and the store's own, are not counted.
-    joins = {"service.py": WIDE, "rest/service.py": WIDE, "mcp/service.py": WIDE, "state/inner.py": WIDE}
+    joins = {**dict.fromkeys(ROOTS, WIDE), "foundation/state/inner.py": WIDE}
     _commit(repo, {**joins, "core/narrow.py": NARROW}, "composition roots and a narrow file")
     _whole_store(repo, tmp_path / "kept")
     _commit(repo, {"core/old.py": NARROW}, "the holder narrowed")
@@ -634,7 +651,7 @@ def test_composition_roots_taking_the_whole_store_are_no_new_holders(
     repo: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
     _git(repo, "checkout", "-q", "-b", "roots")
-    _commit(repo, {"service.py": WIDE, "rest/service.py": WIDE, "mcp/service.py": WIDE}, "the roots")
+    _commit(repo, dict.fromkeys(ROOTS, WIDE), "the roots")
     assert whole_store_holders(repo / SCOPE) == []
     _whole_store(repo, tmp_path)
 
@@ -661,6 +678,8 @@ def mainline(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, Any], 
     base = base_of(ROOT)
     if base is None:
         pytest.skip("no main to find the branch's base; fetch main to run the quality ratchet")
+    if before_the_folder_move(ROOT, base):
+        pytest.skip(BEFORE_THE_MOVE)
     return measure_at(ROOT, base, tmp_path_factory.mktemp("base")), moved_modules(ROOT, base)
 
 
@@ -686,9 +705,10 @@ def test_the_stop_command_costs_less_coupling_than_with_the_attempts_package(
     """Putting the stop's old import back raises the propagation cost (issue #4489)."""
     old = tmp_path / "dev_org"
     shutil.copytree(ROOT / SCOPE, old, ignore=shutil.ignore_patterns("__pycache__"))
-    stop = old / "commands" / "stop_issue.py"
+    stop = old / "entries" / "commands" / "stop" / "stop_issue.py"
     now = stop.read_text(encoding="utf-8")
-    was = now.replace("from dev_org.attempt_records import", "from dev_org.attempts.records import")
+    delivery = "from dev_org.service.delivery."
+    was = now.replace(f"{delivery}attempt_records import", f"{delivery}attempts.records import")
     assert was != now
     stop.write_text(was, encoding="utf-8")
     before = quality.measure(old, adapter=PythonAdapter())

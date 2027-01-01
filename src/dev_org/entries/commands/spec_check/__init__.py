@@ -26,11 +26,11 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import cli_errors, service
-from dev_org.backlog import lookup
-from dev_org.commands import spec_touches_files
-from dev_org.core import spec_structure, spec_touches
-from dev_org.state import forms
+from dev_org.core.plan.spec import spec_structure, spec_touches
+from dev_org.entries.commands.spec_check import spec_touches_files
+from dev_org.foundation.archive.backlog import lookup
+from dev_org.foundation.state import forms
+from dev_org.service.loop import cli_errors, service
 
 if TYPE_CHECKING:
     import argparse

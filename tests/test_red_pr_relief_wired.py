@@ -11,15 +11,15 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
-from dev_org.core.red_pr_sweep import HANDED_BACK, RELIEVED_EVENT
-from dev_org.loop_wiring import merge_step
+from dev_org.core.merge.ci.red_pr_sweep import HANDED_BACK, RELIEVED_EVENT
+from dev_org.service.loop.loop_wiring import merge_step
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     import pytest
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 _HANDED_BACK_AT = datetime.fromisoformat("2026-12-23T17:40:00+00:00")
 _HEAD = "3390abc0ffee1234"

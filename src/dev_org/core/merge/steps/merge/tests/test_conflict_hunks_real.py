@@ -10,10 +10,10 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.merge import MergePolicy, MergeService
-from dev_org.core.merge.conflict_resolve import ENGINE_STEP, NO_HUNKS, hand_on
-from dev_org.core.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
-from dev_org.gateway.github_sent_back import ConflictReturnMixin
+from dev_org.adapters.gateway.github_sent_back import ConflictReturnMixin
+from dev_org.core.merge.steps.merge import MergePolicy, MergeService
+from dev_org.core.merge.steps.merge.conflict_resolve import ENGINE_STEP, NO_HUNKS, hand_on
+from dev_org.core.merge.steps.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
 
 if TYPE_CHECKING:
     from pathlib import Path

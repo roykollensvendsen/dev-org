@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.gateway.github.client import GitHubClient, _without_credentials
+from dev_org.adapters.gateway.github.client import GitHubClient, _without_credentials
 
 
 def test_the_user_and_secret_of_a_url_are_replaced():

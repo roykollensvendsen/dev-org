@@ -7,17 +7,17 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import scenario_wiring
-from dev_org.gateway.scenario import board, watch
+from dev_org.adapters.gateway.scenario import board, watch
+from dev_org.service.board import scenario_wiring
 
-ROOT = Path(__file__).resolve().parents[4]
-GATEWAY = ROOT / "src" / "dev_org" / "gateway"
-OLD_ADDRESSES = ("dev_org.gateway.scenario_board", "dev_org.gateway.scenario_watch")
+ROOT = Path(__file__).resolve().parents[5]
+GATEWAY = ROOT / "src" / "dev_org" / "adapters" / "gateway"
+OLD_ADDRESSES = ("dev_org.adapters.gateway.scenario_board", "dev_org.adapters.gateway.scenario_watch")
 
 
 def test_the_two_adapters_are_defined_in_the_scenario_folder() -> None:
-    assert board.GhScenarioBoard.__module__ == "dev_org.gateway.scenario.board"
-    assert watch.GhCaseWatch.__module__ == "dev_org.gateway.scenario.watch"
+    assert board.GhScenarioBoard.__module__ == "dev_org.adapters.gateway.scenario.board"
+    assert watch.GhCaseWatch.__module__ == "dev_org.adapters.gateway.scenario.watch"
 
 
 def _imported_from(path: Path) -> set[str]:
@@ -31,8 +31,8 @@ def _imported_from(path: Path) -> set[str]:
 
 def test_the_wiring_builds_the_adapters_from_the_scenario_folder() -> None:
     sources = _imported_from(Path(scenario_wiring.__file__))
-    assert "dev_org.gateway.scenario.board" in sources
-    assert "dev_org.gateway.scenario.watch" in sources
+    assert "dev_org.adapters.gateway.scenario.board" in sources
+    assert "dev_org.adapters.gateway.scenario.watch" in sources
 
 
 def _old_address_users(folder: Path) -> list[str]:
@@ -53,7 +53,7 @@ def test_the_old_addresses_are_gone_and_nothing_imports_them() -> None:
 
 def test_a_patch_on_the_board_module_reaches_the_board(monkeypatch: pytest.MonkeyPatch) -> None:
     """The reset tests patch ``shutil.which`` on the module the board really runs from."""
-    monkeypatch.setattr("dev_org.gateway.scenario.board.shutil.which", lambda _name: None)
+    monkeypatch.setattr("dev_org.adapters.gateway.scenario.board.shutil.which", lambda _name: None)
     with pytest.raises(RuntimeError, match="gh is not installed"):
         board.GhScenarioBoard("owner/test-project")
 

@@ -14,20 +14,20 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import gh_app_run
-from dev_org import service as cli
+from dev_org.service.hosts import gh_app_run
+from dev_org.service.loop import service as cli
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
 #: Calls in these files that deliberately run as the operator's own login.
 OWN_LOGIN = {
     # doctor checks that *your* account may write to the repository.
-    "commands/doctor/checks.py",
+    "entries/commands/doctor/checks.py",
 }
 
 BOARD = [{"number": 5, "title": "a slice", "labels": [], "body": "## Why\n\nNeeded.\n"}]
@@ -107,7 +107,7 @@ def _gh_calls_without_token(source: str, name: str) -> list[str]:
 
 
 def test_loop_and_commands_run_gh_only_through_the_token_helper() -> None:
-    files = [SRC / "service.py", *sorted((SRC / "commands").glob("*.py"))]
+    files = [SRC / "service" / "loop" / "service.py", *sorted((SRC / "entries" / "commands").glob("*.py"))]
     bare = [
         call
         for path in files

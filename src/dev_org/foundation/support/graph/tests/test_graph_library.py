@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.graph import CycleError, Digraph, UnknownNodeError, UnplacedArrowError
+from dev_org.foundation.support.graph import CycleError, Digraph, UnknownNodeError, UnplacedArrowError
 
-SRC = Path(__file__).resolve().parents[4] / "src" / "dev_org"
+SRC = Path(__file__).resolve().parents[6] / "src" / "dev_org"
 DIAMOND = Digraph.of({"top": ["left", "right"], "left": ["base"], "right": ["base"]})
 
 
@@ -147,7 +147,7 @@ def networkx_importers(root: Path) -> list[str]:
     """The files under ``root``, the library's own engine file left out, that import networkx."""
     out = []
     for path in sorted(root.rglob("*.py")):
-        if path == root / "graph" / "_engine.py":
+        if path == root / "foundation" / "support" / "graph" / "_engine.py":
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
@@ -162,15 +162,15 @@ def test_only_the_engine_file_imports_networkx():
 
 
 def test_the_networkx_rule_catches_an_import_elsewhere(tmp_path: Path):
-    for folder in ("graph", "core"):
-        (tmp_path / folder).mkdir()
+    for folder in ("foundation/support/graph", "core"):
+        (tmp_path / folder).mkdir(parents=True)
         (tmp_path / folder / "_engine.py").write_text("from networkx.algorithms import dag\n")
     assert networkx_importers(tmp_path) == ["core/_engine.py"]
 
 
 def test_networkx_is_loaded_at_the_first_question_and_not_before():
     code = (
-        "import sys; from dev_org.graph import Digraph; g = Digraph.of({1: [2]}); "
+        "import sys; from dev_org.foundation.support.graph import Digraph; g = Digraph.of({1: [2]}); "
         "before = 'networkx' in sys.modules; g.order(); print(before, 'networkx' in sys.modules)"
     )
     ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
@@ -179,13 +179,15 @@ def test_networkx_is_loaded_at_the_first_question_and_not_before():
 
 def test_the_library_uses_no_other_part_of_dev_org():
     named = set()
-    for path in (SRC / "graph").rglob("*.py"):
-        if "tests" in path.relative_to(SRC / "graph").parts:
+    for path in (SRC / "foundation" / "support" / "graph").rglob("*.py"):
+        if "tests" in path.relative_to(SRC / "foundation" / "support" / "graph").parts:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             named |= {a.name for a in node.names} if isinstance(node, ast.Import) else set()
             named |= {"." * node.level + (node.module or "")} if isinstance(node, ast.ImportFrom) else set()
-    assert {n for n in named if n.startswith((".", "dev_org"))} == {"dev_org.graph._engine"}
+    assert {n for n in named if n.startswith((".", "dev_org"))} == {
+        "dev_org.foundation.support.graph._engine"
+    }
 
 
 def test_each_change_gives_a_new_graph_and_leaves_the_first_unchanged():

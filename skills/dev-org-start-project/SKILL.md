@@ -50,7 +50,7 @@ set them side by side in the owner's words and ask which holds; never choose.
 ## Stopping and carrying on
 
 Stop for the day after about ten questions, or when the answers get short.
-Keep each answer with `dev_org.state.project_start.record_answer`; never call
+Keep each answer with `dev_org.foundation.state.project_start.record_answer`; never call
 it complete because it *feels* so: look at the boxes. To carry on, begin at
 step 0 and ask `next_question`, which never repeats an answered question.
 

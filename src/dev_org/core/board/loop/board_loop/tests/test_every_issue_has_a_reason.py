@@ -15,10 +15,10 @@ from typing import TYPE_CHECKING
 
 from tests.loop_lanes import wait_for_lanes
 
-from dev_org.core.board import BoardIssue, slice_reasons
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.limits import Places
-from dev_org.core.unpicked_reason import retry_hold_reason, started_reason
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.limits import Places
+from dev_org.core.board.loop.unpicked_reason import retry_hold_reason, started_reason
+from dev_org.model.board.board import BoardIssue, slice_reasons
 
 if TYPE_CHECKING:
     from collections.abc import Callable

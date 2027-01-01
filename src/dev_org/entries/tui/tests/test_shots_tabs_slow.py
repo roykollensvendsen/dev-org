@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from dev_org.tui import shots, shots_tabs
+from dev_org.entries.tui import shots, shots_tabs
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

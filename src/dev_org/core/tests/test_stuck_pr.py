@@ -8,10 +8,10 @@ for over an hour. These tests replay that board through the loop's own look.
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop, stuck_from
-from dev_org.core.board_loop.open_pr_limit import MEND_HEADING, RED_CHECK, StuckPr
-from dev_org.core.stuck_pr import HANDBACK_EVENT, MAX_HANDBACKS, StuckHandbacks
+from dev_org.core.board.loop.board_loop import BoardLoop, stuck_from
+from dev_org.core.board.loop.board_loop.open_pr_limit import MEND_HEADING, RED_CHECK, StuckPr
+from dev_org.core.merge.gate.stuck_pr import HANDBACK_EVENT, MAX_HANDBACKS, StuckHandbacks
+from dev_org.model.board.board import BoardIssue
 
 Events = list[tuple[str, dict[str, object]]]
 

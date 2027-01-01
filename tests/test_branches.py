@@ -9,11 +9,13 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core import branches, delivery, merge
+from dev_org.core.delivery.steps import delivery
+from dev_org.core.merge.steps import merge
+from dev_org.model.names import branches
 
 #: The GitHub adapter is a folder: its pull request and conflict files read the
 #: branch rules, so the check looks at every file in it (issue #1558).
-_GITHUB = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "gateway" / "github"
+_GITHUB = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org" / "adapters" / "gateway" / "github"
 
 
 def test_old_names_are_the_moved_objects() -> None:
@@ -39,6 +41,6 @@ def test_github_adapter_no_longer_imports_the_large_core_files() -> None:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
         if isinstance(node, ast.ImportFrom)
     }
-    assert "dev_org.core.branches" in imported
-    assert "dev_org.core.delivery" not in imported
-    assert "dev_org.core.merge" not in imported
+    assert "dev_org.model.names.branches" in imported
+    assert "dev_org.core.delivery.steps.delivery" not in imported
+    assert "dev_org.core.merge.steps.merge" not in imported

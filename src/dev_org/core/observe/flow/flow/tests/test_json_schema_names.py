@@ -14,14 +14,14 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.commands import losses as losses_command
-from dev_org.commands import set_aside as set_aside_command
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow import fix_effect, losses_daily
-from dev_org.core.set_aside import SET_ASIDE_EVENT
-from dev_org.loop_wiring import flow_watch
+from dev_org.core.observe.flow.flow import fix_effect, losses_daily
+from dev_org.entries.commands import losses as losses_command
+from dev_org.entries.commands import set_aside as set_aside_command
+from dev_org.model.backlog.set_aside import SET_ASIDE_EVENT
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring import flow_watch
 
-LOSSES_TRACE = (Path(__file__).resolve().parents[5] / "tests") / "fixtures" / "flow" / "losses.jsonl"
+LOSSES_TRACE = (Path(__file__).resolve().parents[7] / "tests") / "fixtures" / "flow" / "losses.jsonl"
 NOW = datetime(2026, 12, 26, 12, tzinfo=UTC)
 
 #: What the daily ``flow.losses`` record and ``dev-org losses --json`` share.
@@ -101,7 +101,7 @@ def test_losses_json_names_its_schema_and_the_daily_record_does_not(
 ) -> None:
     """Criterion 1: the command's object gains the name; ``flow.losses`` keeps exactly its fields."""
     trace = _losses_trace(tmp_path)
-    monkeypatch.setattr("dev_org.service.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("dev_org.service.loop.service.CONFIG_DIR", tmp_path)
     assert losses_command.losses(argparse.Namespace(json=True, now=NOW)) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed["schema"] == "dev-org.losses.v1"
@@ -142,8 +142,8 @@ def test_set_aside_json_names_its_schema(
     }
     (tmp_path / "follow.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
     issue = BoardIssue(external_id="GH-1", title="Issue 1", labels=frozenset({"stopped"}))
-    monkeypatch.setattr("dev_org.service.CONFIG_DIR", tmp_path)
-    monkeypatch.setattr("dev_org.board_wiring.fetch_open_issues", lambda _repo: [issue])
+    monkeypatch.setattr("dev_org.service.loop.service.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("dev_org.service.hosts.board_wiring.fetch_open_issues", lambda _repo: [issue])
     assert set_aside_command.set_aside(argparse.Namespace(repo="o/r", json=True, now=NOW)) == 0
     printed = json.loads(capsys.readouterr().out)
     assert printed["schema"] == "dev-org.set-aside.v1"

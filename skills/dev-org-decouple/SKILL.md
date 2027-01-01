@@ -45,7 +45,7 @@ On 26.12 the cost kept falling while the grade fell from C to D: issue #4775
 moved a module out of the service, and the new file had no layer.
 
 A moved or new module gets its layer in the same pull request: add its line
-to the layer map in `src/dev_org/core/quality/profile.py`. Left out, it falls
+to the layer map in `src/dev_org/core/observe/quality/quality/profile.py`. Left out, it falls
 to the bottom layer and every import it takes counts as upward.
 
 ## 2. Pick the cut by what the importer takes

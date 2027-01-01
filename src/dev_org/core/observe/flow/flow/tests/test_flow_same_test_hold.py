@@ -5,9 +5,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from dev_org.core.flow import same_test_hold
-from dev_org.core.flow.same_test_hold import OLD_RULE, RULE, relieved_record, same_test_runs
-from dev_org.core.junit_results import UNKNOWN_TESTS
+from dev_org.core.observe.flow.flow import same_test_hold
+from dev_org.core.observe.flow.flow.same_test_hold import OLD_RULE, RULE, relieved_record, same_test_runs
+from dev_org.model.results.junit_results import UNKNOWN_TESTS
 
 #: The test PR #3457 failed seven times in a row (issue #3526).
 TEST = "tests/test_architecture.py::test_the_list_of_commands_importing_an_adapter_only_shrinks"
@@ -79,9 +79,12 @@ def test_the_relief_payload_names_the_issue_the_test_the_attempts_and_the_rule()
 
 
 def test_the_rule_imports_nothing_outside_the_core_and_the_state() -> None:
+    """The core here is the core and its model, the two folders the old ``dev_org.core`` became."""
     tree = ast.parse(Path(same_test_hold.__file__).read_text(encoding="utf-8"))
     own = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
     own |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     project = {name for name in own if name.startswith("dev_org")}
     assert project
-    assert all(name.startswith(("dev_org.core", "dev_org.state")) for name in project)
+    assert all(
+        name.startswith(("dev_org.core", "dev_org.model", "dev_org.foundation.state")) for name in project
+    )

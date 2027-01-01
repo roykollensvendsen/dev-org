@@ -3,18 +3,35 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 import pathlib
 
-from dev_org import stored_board_wiring
-from dev_org.core import board, dependency_graph, graph_door, stored_board
+from dev_org.core.board.store import stored_board
+from dev_org.core.observe.graph import graph_door
+from dev_org.model.board import board, dependency_graph
+from dev_org.service.board import stored_board_wiring
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-COMMANDS = ("graph", "graph_detail")
-DOOR = "dev_org.core.graph_door"
+COMMANDS = ("graph/__init__", "graph/graph_detail")
+DOOR = "dev_org.core.observe.graph.graph_door"
+
+
+def _submodules(node: ast.ImportFrom) -> list[str]:
+    """The modules a ``from package import x`` names, wherever the layer folders nest them (ADR-DEV-047)."""
+    found = []
+    for alias in node.names:
+        name = f"{node.module}.{alias.name}"
+        try:
+            spec = importlib.util.find_spec(name)
+        except ModuleNotFoundError:
+            spec = None
+        if spec is not None:
+            found.append(name)
+    return found
 
 
 def _tree(name: str) -> ast.Module:
-    return ast.parse((SRC / "commands" / f"{name}.py").read_text(encoding="utf-8"))
+    return ast.parse((SRC / "entries" / "commands" / f"{name}.py").read_text(encoding="utf-8"))
 
 
 def _core_modules(name: str) -> set[str]:
@@ -23,8 +40,8 @@ def _core_modules(name: str) -> set[str]:
     for node in ast.walk(_tree(name)):
         if isinstance(node, ast.Import):
             found |= {alias.name for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module == "dev_org.core":
-            found |= {f"dev_org.core.{alias.name}" for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and _submodules(node):
+            found |= set(_submodules(node))
         elif isinstance(node, ast.ImportFrom) and node.module:
             found.add(node.module)
     return {module for module in found if module.startswith("dev_org.core")}
@@ -42,7 +59,7 @@ def test_graph_commands_import_no_core_module_but_the_door() -> None:
 
 def test_the_door_offers_exactly_what_the_commands_use() -> None:
     """The door offers the names the two commands use, and no others."""
-    used = _door_names("graph") | _door_names("graph_detail")
+    used = _door_names("graph/__init__") | _door_names("graph/graph_detail")
     assert used == set(graph_door.__all__)
 
 
@@ -62,9 +79,9 @@ def test_the_stored_copy_reaches_the_graph_through_the_service_layer() -> None:
 
 def test_the_door_imports_no_adapter() -> None:
     """The door imports only core modules of earlier domains, never an adapter (ADR-DEV-012, ADR-DEV-047)."""
-    tree = ast.parse((SRC / "core" / "graph_door.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SRC / "core" / "observe" / "graph" / "graph_door.py").read_text(encoding="utf-8"))
     modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
     assert {module for module in modules if module != "__future__"} == {
-        "dev_org.core.board",
-        "dev_org.core.dependency_graph",
+        "dev_org.model.board.board",
+        "dev_org.model.board.dependency_graph",
     }

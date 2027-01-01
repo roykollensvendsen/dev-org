@@ -5,7 +5,12 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.core.workspace_prune import KEPT_EVENT, REMOVED_EVENT, PullRequest, WorkspacePrune
+from dev_org.core.delivery.workspace.workspace_prune import (
+    KEPT_EVENT,
+    REMOVED_EVENT,
+    PullRequest,
+    WorkspacePrune,
+)
 
 if TYPE_CHECKING:
     import pathlib

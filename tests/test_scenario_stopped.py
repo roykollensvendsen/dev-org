@@ -15,13 +15,13 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from tests.test_stopped_note_posted import _Board, _Rig
 
-from dev_org.agents.scripted_engine import ScriptedEngine
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.adapters.gateway.scenario.watch import GhCaseWatch
 from dev_org.cli import build_parser
-from dev_org.commands import scenario as scenario_cmd
-from dev_org.commands import scenario_run as run_cmd
-from dev_org.core.comments import AttemptsFailedFacts, render_attempts_failed_comment
-from dev_org.core.delivery import DeliveryError
-from dev_org.gateway.scenario.watch import GhCaseWatch
+from dev_org.core.delivery.steps.delivery import DeliveryError
+from dev_org.core.merge.gate.comments import AttemptsFailedFacts, render_attempts_failed_comment
+from dev_org.entries.commands import scenario as scenario_cmd
+from dev_org.entries.commands.scenario import scenario_run as run_cmd
 
 if TYPE_CHECKING:
     from collections.abc import Callable

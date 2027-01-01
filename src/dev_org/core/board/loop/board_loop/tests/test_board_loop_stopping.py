@@ -5,13 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.board_loop.stopping import StopRequests
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.board.loop.board_loop.stopping import StopRequests
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-FOLDER = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core" / "board_loop"
+FOLDER = Path(__file__).resolve().parents[7] / "src" / "dev_org" / "core" / "board" / "loop" / "board_loop"
 MOVED = ("request_stop", "requested_stop", "_refresh_remote_author", "_stopping", "_stop_source")
 
 

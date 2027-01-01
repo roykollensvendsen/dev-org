@@ -1,5 +1,5 @@
 # The source files that take the whole Store today, one path under src/dev_org per line.
-# Read by src/dev_org/state/tests/test_whole_store_users.py (issue #4928, epic #2917).
+# Read by src/dev_org/foundation/state/tests/test_whole_store_users.py (issue #4928, epic #2917).
 #
 # The list is empty: since issue #3010 no file outside the store's own files
 # is excused. A new user is refused by name and line, and a file that is

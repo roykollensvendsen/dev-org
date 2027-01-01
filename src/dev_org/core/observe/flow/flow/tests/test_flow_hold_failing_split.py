@@ -6,17 +6,17 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_groom import groom_needs
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.hold_failing_split import (
+from dev_org.core.observe.flow.flow.hold_failing_split import (
     FAILURES_IN_A_ROW,
     HoldFailingSplit,
     body_digest,
     failing_splits,
     labels_digest,
 )
-from dev_org.core.idle_watch.idle_relief import check_relieved
-from dev_org.loop_wiring.groom_split import split_hold_watch
+from dev_org.core.observe.watch.idle_watch.idle_relief import check_relieved
+from dev_org.model.backlog.backlog_groom import groom_needs
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.groom_split import split_hold_watch
 
 if TYPE_CHECKING:
     from pathlib import Path

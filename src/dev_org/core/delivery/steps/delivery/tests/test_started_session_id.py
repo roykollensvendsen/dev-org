@@ -15,10 +15,12 @@ from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 
-from dev_org import cli, issued_tokens, session_history_wiring, steer
-from dev_org.agents.acp import subjects
-from dev_org.agents.acp.adapter import AcpAdapter
-from dev_org.state.models import Attempt, Event, Task
+from dev_org import cli
+from dev_org.adapters.agents.acp import subjects
+from dev_org.adapters.agents.acp.adapter import AcpAdapter
+from dev_org.foundation.state.models import Attempt, Event, Task
+from dev_org.foundation.support import issued_tokens
+from dev_org.service.delivery import session_history_wiring, steer
 
 if TYPE_CHECKING:
     import asyncio

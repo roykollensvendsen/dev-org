@@ -12,15 +12,15 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import steer
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.cli_shell import CliError, Exit
-from dev_org.core.quality import measure as quality
-from dev_org.state.models import Event
-from dev_org.steer import _session_record_for_task
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.entries.cli.cli_shell import CliError, Exit
+from dev_org.foundation.state.models import Event
+from dev_org.service.delivery import steer
+from dev_org.service.delivery.steer import _session_record_for_task
 
 #: The measured package, as ``dev-org quality`` measures it.
-PACKAGE = Path(__file__).parents[2]
+PACKAGE = Path(__file__).parents[4]
 
 TASK = "t-GH-1"
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -113,6 +113,6 @@ def test_an_unreadable_log_is_refused_not_empty(monkeypatch: pytest.MonkeyPatch)
 def test_no_function_that_guards_steering_is_too_complex() -> None:
     """The ``steer`` module keeps the limit of 10, measured as ``dev-org quality`` does."""
     doc = quality.measure(PACKAGE, adapter=PythonAdapter())
-    (row,) = [m for m in doc["modules"] if m["module"] == "steer"]
+    (row,) = [m for m in doc["modules"] if m["module"] == "service.delivery.steer"]
     assert row["functions"] > 0
     assert row["complex"]["over_10"] == []

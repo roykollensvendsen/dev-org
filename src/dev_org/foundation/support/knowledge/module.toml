@@ -5,9 +5,9 @@
 # dev_org module not listed under uses.
 
 [module]
-name = "dev_org.knowledge"
+name = "dev_org.foundation.support.knowledge"
 uses = [
-    "dev_org.state.models",
+    "dev_org.foundation.state.models",
 ]
 
 # Who looks after the lessons: read by dev-org who and the delivery brief.

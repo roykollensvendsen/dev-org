@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.backlog_groom import GroomNeed, serve_groom_needs
-from dev_org.core.board import BoardIssue
-from dev_org.core.released_split import named_tests
+from dev_org.model.backlog.backlog_groom import GroomNeed, serve_groom_needs
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.slices.released_split import named_tests
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

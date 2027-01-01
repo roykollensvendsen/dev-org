@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.review_retry import REVIEW_HEADING, Review, ReviewRetry, SentBack, changes_requested
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.merge.gate.review_retry import (
+    REVIEW_HEADING,
+    Review,
+    ReviewRetry,
+    SentBack,
+    changes_requested,
+)
+from dev_org.model.board.board import BoardIssue
 
 BODY = (
     "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] One.\n\n"

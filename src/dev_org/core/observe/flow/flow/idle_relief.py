@@ -21,16 +21,16 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import slice_reasons
-from dev_org.core.flow.last_look import due
-from dev_org.core.flow.relief import idle_record, release_rework_record
-from dev_org.core.labels import NEEDS_SPLIT_LABEL
-from dev_org.core.released_split import for_rework
+from dev_org.core.observe.flow.flow.last_look import due
+from dev_org.core.observe.flow.flow.relief import idle_record, release_rework_record
+from dev_org.model.board.board import slice_reasons
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL
+from dev_org.model.slices.released_split import for_rework
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: The rule named in each ``flow.relieved`` record this relief writes.
 RULE = "sent_back_waits_on_split"

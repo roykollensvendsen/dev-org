@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dev_org.gateway.github import GitHubAdapter
+from dev_org.adapters.gateway.github import GitHubAdapter
 
 
 def test_each_comment_is_read_with_its_authors_login() -> None:

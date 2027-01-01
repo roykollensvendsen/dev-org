@@ -1,6 +1,6 @@
 # ADR-DEV-008: Handover goes through the organization's checkpoint
 
-How it is enforced: `src/dev_org/state/tests/test_handover.py`.
+How it is enforced: `src/dev_org/foundation/state/tests/test_handover.py`.
 
 ## Status
 

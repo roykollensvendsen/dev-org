@@ -15,16 +15,24 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.losses_daily import read_records
-from dev_org.core.flow.rate import read_flow_records
-from dev_org.core.flow.self_questions import EVENTS, Acts, Lesson, Loss, Reads, SelfQuestions, Session
-from dev_org.git_run import run_git
-from dev_org.loop_wiring.flow_lesson import file_lesson
+from dev_org.core.observe.flow.flow.losses_daily import read_records
+from dev_org.core.observe.flow.flow.rate import read_flow_records
+from dev_org.core.observe.flow.flow.self_questions import (
+    EVENTS,
+    Acts,
+    Lesson,
+    Loss,
+    Reads,
+    SelfQuestions,
+    Session,
+)
+from dev_org.foundation.support.git_run import run_git
+from dev_org.service.loop.loop_wiring.flow_lesson import file_lesson
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
     Emit = Callable[[str, dict[str, object]], None]
 

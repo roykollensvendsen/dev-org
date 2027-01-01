@@ -11,14 +11,14 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
-from dev_org.commands import needs as needs_command
-from dev_org.commands.status.render import stall_needs_lines
-from dev_org.tui import command
+from dev_org.entries.commands import needs as needs_command
+from dev_org.entries.commands.status.render import stall_needs_lines
+from dev_org.entries.tui import command
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.commands.status.gather import Overview
+    from dev_org.entries.commands.status.gather import Overview
 
 NOW = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
 
@@ -47,8 +47,8 @@ def _overview(
 
 def _needs_text(monkeypatch: pytest.MonkeyPatch, records: list[dict[str, object]]) -> list[str]:
     """What ``dev-org needs`` prints for ``records``, with an empty stall watch memory."""
-    monkeypatch.setattr("dev_org.core.stall_memory.open_stalls", lambda _now: [])
-    monkeypatch.setattr("dev_org.commands.status.needs_you_lines", lambda _overview: [])
+    monkeypatch.setattr("dev_org.core.observe.watch.stall_memory.open_stalls", lambda _now: [])
+    monkeypatch.setattr("dev_org.entries.commands.status.needs_you_lines", lambda _overview: [])
     return needs_command.needs_lines(_overview(records), [])
 
 

@@ -4,17 +4,17 @@ A carried-out split replaces the old issue's criteria with the ones it
 keeps, adds one line per new slice naming the criteria that moved there
 (BOARD-R30), and, for an umbrella that keeps no part itself, appends the
 ``## Split into`` list. Reading an issue body stays in
-:mod:`dev_org.core.slice_parser`; only the splitter writes one.
+:mod:`dev_org.model.slices.slice_parser`; only the splitter writes one.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.slice_parser import ACCEPTANCE_HEADING, SPLIT_INTO_HEADING
+from dev_org.model.slices.slice_parser import ACCEPTANCE_HEADING, SPLIT_INTO_HEADING
 
 if TYPE_CHECKING:
-    from dev_org.core.slice_parser import Criterion
+    from dev_org.model.slices.slice_parser import Criterion
 
 
 def criteria_numbers_text(numbers: tuple[int, ...]) -> str:

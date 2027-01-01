@@ -16,10 +16,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import delivery_wiring
-from dev_org.commands import work, workspace_round
-from dev_org.core.delivery_upkeep import pytest_slots
-from dev_org.core.delivery_upkeep.pytest_sweep import (
+from dev_org.core.delivery.attempts.delivery_upkeep import pytest_slots
+from dev_org.core.delivery.attempts.delivery_upkeep.pytest_sweep import (
     PYTEST_RUN_MAX_AGE_S,
     TRACE_COPY_MAX_AGE_S,
     PytestSweep,
@@ -27,6 +25,9 @@ from dev_org.core.delivery_upkeep.pytest_sweep import (
     sweep_old_pytest_runs,
     sweep_old_trace_copies,
 )
+from dev_org.entries.commands import work
+from dev_org.entries.commands.work import workspace_round
+from dev_org.service.delivery import delivery_wiring
 
 if TYPE_CHECKING:
     import pathlib

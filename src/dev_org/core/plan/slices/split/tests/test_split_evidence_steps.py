@@ -8,11 +8,11 @@ from typing import Any
 
 import pytest
 
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.core import split_evidence
-from dev_org.core.board import BoardIssue
-from dev_org.core.split import ANSWERED_MARKER, SPLIT_MARKER, SplitFlag
-from dev_org.core.split_evidence import AttemptEnding, flag_split_on_evidence
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.plan.groom import split_evidence
+from dev_org.core.plan.groom.split_evidence import AttemptEnding, flag_split_on_evidence
+from dev_org.core.plan.slices.split import ANSWERED_MARKER, SPLIT_MARKER, SplitFlag
+from dev_org.model.board.board import BoardIssue
 
 _LIMIT = 10
 _READY = frozenset({"type:delivery", "ready"})

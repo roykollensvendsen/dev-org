@@ -16,16 +16,16 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from textual.widgets import DataTable, Static
 
-from dev_org.core import stall_memory
-from dev_org.core.stall import watch as stall_watch
-from dev_org.follow import needs
-from dev_org.tui import command
-from dev_org.tui.top import DevOrgTop
+from dev_org.core.observe.watch import stall_memory
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.entries.tui import command
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.service.journal.follow import needs
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dev_org.tui.world import World
+    from dev_org.entries.tui.world import World
 
 START = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 GREEN = stall_watch.Broken(stall_memory.GREEN_NOT_ARMED, "PR #1701")

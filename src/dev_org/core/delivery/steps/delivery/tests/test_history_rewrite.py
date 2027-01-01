@@ -8,9 +8,9 @@ import re
 import tomllib
 from pathlib import Path
 
-from dev_org.core.delivery import history_rewrite
+from dev_org.core.delivery.steps.delivery import history_rewrite
 
-FOLDER = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "core" / "delivery"
+FOLDER = Path(__file__).resolve().parents[7] / "src" / "dev_org" / "core" / "delivery" / "steps" / "delivery"
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -40,7 +40,7 @@ def test_the_message_rules_run_no_program() -> None:
 def test_every_promised_message_name_is_still_offered() -> None:
     declared = tomllib.loads((FOLDER / "module.toml").read_text(encoding="utf-8"))["module"]["provides"]
     entry = next(item for item in declared if item["contract"] == "commit-message")
-    assert entry["names"] == ["dev_org.core.delivery.messages"]
+    assert entry["names"] == ["dev_org.core.delivery.steps.delivery.messages"]
     module = importlib.import_module(entry["names"][0])
 
     promised = _promised_names((FOLDER / entry["file"]).read_text(encoding="utf-8"), module.__name__)

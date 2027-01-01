@@ -1,9 +1,9 @@
 """Every command reaches the engines through one front door (issue #3864).
 
 The commands imported the engine adapters 26 times when epic #3322 counted
-them. The door ``dev_org.engine_facts`` now gives them the list of engines,
+them. The door ``dev_org.service.delivery.engine_facts`` now gives them the list of engines,
 the chosen engine and its check, all answered by the engine registry, and
-no file under ``commands/`` imports ``dev_org.agents`` any more.
+no file under ``commands/`` imports ``dev_org.adapters.agents`` any more.
 """
 
 from __future__ import annotations
@@ -13,10 +13,10 @@ import ast
 from pathlib import Path
 
 import dev_org
-from dev_org import engine_facts
-from dev_org.agents import engine_settings, registry
+from dev_org.adapters.agents import engine_settings, registry
+from dev_org.service.delivery import engine_facts
 
-COMMANDS = Path(dev_org.__file__).parent / "commands"
+COMMANDS = Path(dev_org.__file__).parent / "entries" / "commands"
 
 
 def _adapter_imports(path: Path) -> list[str]:
@@ -28,7 +28,7 @@ def _adapter_imports(path: Path) -> list[str]:
             found.extend(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             found.append(node.module)
-    return [name for name in found if f"{name}.".startswith("dev_org.agents.")]
+    return [name for name in found if f"{name}.".startswith("dev_org.adapters.agents.")]
 
 
 def test_no_command_imports_the_engine_adapters() -> None:

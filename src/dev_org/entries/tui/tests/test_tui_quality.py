@@ -16,31 +16,31 @@ from textual.app import App, ComposeResult
 from textual.widgets import DataTable, TabbedContent
 from textual.widgets import _data_table as data_table_module
 
-from dev_org.core.quality import deliveries as quality_deliveries
-from dev_org.core.quality import jobs as quality_jobs
-from dev_org.core.quality import measure as core_quality
-from dev_org.follow import module_work
-from dev_org.tui import quality_head, screens
-from dev_org.tui.quality import hotspots
-from dev_org.tui.quality import rows as quality_rows
-from dev_org.tui.quality import screen as quality_tab
-from dev_org.tui.quality.screen import Explain, QualityTab
-from dev_org.tui.quality.table import QualityTable
-from dev_org.tui.tests.complexity_door import python_adapter
-from dev_org.tui.tests.key_rounds import best_of_rounds
-from dev_org.tui.tests.test_top_key_speed import LIMIT
-from dev_org.tui.top import DevOrgTop
-from dev_org.tui.world import World
+from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
+from dev_org.core.observe.quality.quality import jobs as quality_jobs
+from dev_org.core.observe.quality.quality import measure as core_quality
+from dev_org.entries.tui import quality_head, screens
+from dev_org.entries.tui.quality import hotspots
+from dev_org.entries.tui.quality import rows as quality_rows
+from dev_org.entries.tui.quality import screen as quality_tab
+from dev_org.entries.tui.quality.screen import Explain, QualityTab
+from dev_org.entries.tui.quality.table import QualityTable
+from dev_org.entries.tui.tests.complexity_door import python_adapter
+from dev_org.entries.tui.tests.key_rounds import best_of_rounds
+from dev_org.entries.tui.tests.test_top_key_speed import LIMIT
+from dev_org.entries.tui.top import DevOrgTop
+from dev_org.entries.tui.world import World
+from dev_org.service.journal.follow import module_work
 
 if TYPE_CHECKING:
     from rich.text import Text
 
-PACKAGE = Path(__file__).resolve().parents[2]
+PACKAGE = Path(__file__).resolve().parents[3]
 
 
 @functools.cache
 def _measured() -> str:
-    return json.dumps(core_quality.measure(PACKAGE / "tui", adapter=python_adapter()))
+    return json.dumps(core_quality.measure(PACKAGE / "entries" / "tui", adapter=python_adapter()))
 
 
 def _doc() -> dict[str, Any]:
@@ -135,7 +135,7 @@ def test_the_quality_tab_summary_draws_system_and_layers() -> None:
 @pytest.mark.speed
 def test_switching_to_the_quality_tab_and_moving_its_rows_stays_inside_a_fifth_of_a_second() -> None:
     # A larger real document: the commands, some 70 modules, every layer folded out.
-    doc = core_quality.measure(PACKAGE / "commands", adapter=python_adapter())
+    doc = core_quality.measure(PACKAGE / "entries" / "commands", adapter=python_adapter())
     # From the last layer up, Enter folds each layer out and Up reaches the one above it.
     keys = (
         ["tab"] * 5
@@ -340,8 +340,8 @@ def test_the_quality_line_leads_with_the_painful_modules_by_name() -> None:
         "grade": "B",
         "grades": {"coupling": "E"},
         "upward_imports": 7,
-        "zone_of_pain": ["core.board", "runtime", "state"],
-        "painful": ["state", "core.board"],
+        "zone_of_pain": ["model.board.board", "adapters.machines.runtime", "foundation.state"],
+        "painful": ["foundation.state", "model.board.board"],
         "painful_count": 2,
     }
 
@@ -361,7 +361,7 @@ def test_the_quality_line_leads_with_the_painful_modules_by_name() -> None:
             return str(tab.query_one("#quality_why").render())
 
     line = asyncio.run(drawn())
-    assert "2 painful to change (state, core.board), 7 imports up the layers" in line
+    assert "2 painful to change (foundation.state, model.board.board), 7 imports up the layers" in line
     assert line.index("painful") < line.index("3 in the zone of pain")
     assert "0 painful to change, 7 imports" in quality_rows.bottleneck({"system": {**system, "painful": []}})
 

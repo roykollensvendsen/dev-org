@@ -16,13 +16,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.board import BoardIssue, select, slice_reasons
-from dev_org.gateway.github_ci_handback import (
+from dev_org.adapters.gateway.github_ci_handback import (
     DIAGNOSIS_FIX_LABELS,
     diagnosis_fix_title,
     red_diagnosis_to_delivery_on,
 )
-from dev_org.gateway.once_claims import CLAIM_HOLD
+from dev_org.adapters.gateway.once_claims import CLAIM_HOLD
+from dev_org.model.board.board import BoardIssue, select, slice_reasons
 
 if TYPE_CHECKING:
     from collections.abc import Callable

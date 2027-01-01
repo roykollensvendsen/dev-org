@@ -2,29 +2,29 @@
 # stops, drains and restarts the loop. The list is what its code imports today.
 # It never reaches the delivery runner or the gateway.
 # tests/test_architecture.py refuses an import from this folder's code into any
-# dev_org module not listed under uses; dev_org.attempts and dev_org.service
+# dev_org module not listed under uses; dev_org.service.delivery.attempts and dev_org.service.loop.service
 # are never among them, because the callers hand their parts in.
 
 [module]
-name = "dev_org.loop_control"
+name = "dev_org.service.loop.loop_control"
 uses = [
-    "dev_org.cli_errors",
-    "dev_org.core.board",
-    "dev_org.core.board_loop",
-    "dev_org.core.hub_checks",
-    "dev_org.core.limits",
-    "dev_org.core.live_sessions",
-    "dev_org.core.loop_lock",
-    "dev_org.core.stop_request",
-    "dev_org.core.adapter_contracts",
-    "dev_org.git_run",
-    "dev_org.hub_facts",
-    "dev_org.loop_events",
-    "dev_org.runtime",
-    "dev_org.settings",
-    "dev_org.state.forms",
-    "dev_org.state.generations",
-    "dev_org.state.trace_file",
+    "dev_org.service.loop.cli_errors",
+    "dev_org.model.board.board",
+    "dev_org.core.board.loop.board_loop",
+    "dev_org.model.machines.hub_checks",
+    "dev_org.core.board.loop.limits",
+    "dev_org.core.run.sessions.live_sessions",
+    "dev_org.core.board.loop.loop_lock",
+    "dev_org.core.board.loop.stop_request",
+    "dev_org.model.contracts.adapter_contracts",
+    "dev_org.foundation.support.git_run",
+    "dev_org.service.hosts.hub_facts",
+    "dev_org.service.loop.loop_events",
+    "dev_org.adapters.machines.runtime",
+    "dev_org.service.settings",
+    "dev_org.foundation.state.forms",
+    "dev_org.foundation.state.generations",
+    "dev_org.foundation.state.trace_file",
 ]
 
 # Who looks after loop control: read by dev-org who and the delivery brief.

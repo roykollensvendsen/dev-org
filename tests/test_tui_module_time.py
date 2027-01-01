@@ -19,10 +19,10 @@ from xml.etree.ElementTree import XMLPullParser
 import pytest
 from _nested_run import plain_env
 
-from dev_org.commands import check_workers
+from dev_org.entries.commands.check import check_workers
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE = ROOT / "src" / "dev_org" / "tui" / "module.toml"
+MODULE = ROOT / "src" / "dev_org" / "entries" / "tui" / "module.toml"
 # 27 December, on main at commit fc2e13fde: 230.8 s for 375 tests on 3
 # workers, 12 cores at a load average of 15. Until the view's tests meet the
 # limit the check is a strict expected failure; when it passes, take the mark off.
@@ -35,9 +35,7 @@ MEASURED_ON_MAIN_SECONDS = 230.8
 CHILD_SECONDS = 5 * LIMIT_SECONDS
 # This test of the older folder check runs the view's tests again itself; left
 # in, the measured run would time the view's tests twice.
-NESTED_RUN = (
-    "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
-)
+NESTED_RUN = "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
 
 
 def module_tests(module_file: Path = MODULE) -> list[str]:
@@ -84,8 +82,8 @@ def test_the_measured_run_takes_the_module_files_tests_and_the_checks_command(tm
     junit = tmp_path / "junit.xml"
     command = check_command(3, junit, module_tests())
     assert command[1:6] == ["-m", "pytest", "-q", "-n", "3"]
-    assert "src/dev_org/tui/tests" in command
-    assert "src/dev_org/tui/tests/test_tui_owns_its_folder.py" in command
+    assert "src/dev_org/entries/tui/tests" in command
+    assert "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py" in command
 
 
 @pytest.mark.speed

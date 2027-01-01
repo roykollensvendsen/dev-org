@@ -13,13 +13,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.labels import READY_LABEL, TYPE_EPIC_LABEL
-from dev_org.core.slice_faults import parse_issue
+from dev_org.model.names.labels import READY_LABEL, TYPE_EPIC_LABEL
+from dev_org.model.slices.slice_faults import parse_issue
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 @dataclass(frozen=True)

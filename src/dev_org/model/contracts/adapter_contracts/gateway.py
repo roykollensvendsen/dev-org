@@ -5,7 +5,7 @@ ADR-DEV-043): ``Gateway`` submits one external action under the mandate,
 ``GitPrAdapter`` publishes a branch and opens its pull request,
 ``PartialReleaseAdapter`` releases a partial delivery, and ``MergeAdapter``
 reads and merges pull requests. The GitHub gateway fulfils them, and
-``dev_org.gateway.protocol`` re-exports them for readers that have not moved.
+``dev_org.adapters.gateway.protocol`` re-exports them for readers that have not moved.
 """
 
 from __future__ import annotations

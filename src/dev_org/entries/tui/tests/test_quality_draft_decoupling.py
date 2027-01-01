@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.tui.tests import shots
-from dev_org.tui.tests.test_quality_matches_demo import (
+from dev_org.entries.tui.tests import shots
+from dev_org.entries.tui.tests.test_quality_matches_demo import (
     DEMO_DIR,
     DRAFT,
     DRAFT_MEASURED,

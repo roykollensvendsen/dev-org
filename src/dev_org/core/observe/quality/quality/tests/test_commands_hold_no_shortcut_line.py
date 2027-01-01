@@ -12,12 +12,12 @@ from __future__ import annotations
 import pathlib
 from typing import Any
 
-from dev_org import quality_reading
-from dev_org.core import quality_door as quality
-from dev_org.core.quality import shortcuts
-from dev_org.core.quality.measure import module_of, target_module
+from dev_org.core.observe.quality import quality_door as quality
+from dev_org.core.observe.quality.quality import shortcuts
+from dev_org.core.observe.quality.quality.measure import module_of, target_module
+from dev_org.service.journal import quality_reading
 
-ROOT = pathlib.Path(__file__).resolve().parents[5]
+ROOT = pathlib.Path(__file__).resolve().parents[7]
 SOURCE = ROOT / "src" / "dev_org"
 
 

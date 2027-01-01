@@ -10,11 +10,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.losses import KINDS
-from dev_org.core.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
-from dev_org.core.merge.superseded import close_superseded
-from dev_org.core.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
-from dev_org.gateway.service import GatewayService
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.merge.steps.merge import MergeService, MergeState, MergeStateStore, make_merge_policy
+from dev_org.core.merge.steps.merge.superseded import close_superseded
+from dev_org.core.merge.steps.merge.tests.test_merge_gates import _pr, _RefusingRebaseGateway
+from dev_org.core.observe.flow.flow.losses import KINDS
 
 if TYPE_CHECKING:
     from pathlib import Path

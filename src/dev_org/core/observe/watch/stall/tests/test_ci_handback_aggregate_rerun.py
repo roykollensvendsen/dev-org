@@ -12,10 +12,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core import red_pr_sweep
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import CI_EVENT, CiHandback, RedRun
-from dev_org.core.stall import watch as stall_watch
+from dev_org.core.merge.ci import red_pr_sweep
+from dev_org.core.merge.ci.ci_handback import CI_EVENT, CiHandback, RedRun
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
     from pathlib import Path

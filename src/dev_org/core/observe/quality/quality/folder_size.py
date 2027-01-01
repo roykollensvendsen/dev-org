@@ -26,14 +26,12 @@ SOURCE = pathlib.PurePosixPath("src")
 #: The source folders longer than 30 entries on 31.12.2026, at that count. A count may fall,
 #: never rise; an entry whose folder is gone or back at 30 or under is dropped from the list.
 ALLOWED: dict[str, int] = {
-    "dev_org": 75,
-    "dev_org/agents": 47,
-    # Four stats helpers moved here out of the view (issue #6435); a split is owed.
-    "dev_org/commands": 137,
-    "dev_org/core": 264,
-    "dev_org/core/delivery": 53,
-    "dev_org/core/flow": 50,
-    "dev_org/tui": 46,
+    # Measured again after the scripted move of ADR-DEV-047.
+    "dev_org/adapters/agents": 47,
+    "dev_org/core/delivery/steps/delivery": 53,
+    "dev_org/core/observe/flow/flow": 50,
+    "dev_org/entries/commands": 77,
+    "dev_org/entries/tui": 42,
 }
 
 

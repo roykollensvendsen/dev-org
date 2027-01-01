@@ -5,7 +5,7 @@ reach, 4 not allowed, 5 not built yet. Every help text lists them, and this
 test proves no command answers with another number.
 
 The allowed codes are read from the table the help text prints
-(``dev_org.commands.help.exit_codes``, the line ``shared_exit_codes_help``
+(``dev_org.entries.commands.help.exit_codes``, the line ``shared_exit_codes_help``
 writes), never from a copy kept here. The commands are the ones in the table
 behind ``dev-org --help --json`` (CLI-R49), each run twice in a clean room
 (``tests/clean_room.py``): once as the parser accepts it, once with an option
@@ -21,9 +21,9 @@ import pytest
 from tests import clean_room as room
 
 from dev_org import cli
-from dev_org.cli_errors import Exit
-from dev_org.commands import help as command_help
-from dev_org.commands.commands import describe
+from dev_org.entries.commands import help as command_help
+from dev_org.entries.commands.commands import describe
+from dev_org.service.loop.cli_errors import Exit
 
 if TYPE_CHECKING:
     from pathlib import Path

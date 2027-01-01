@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.gateway.pr_shots.text import Comparison
+from dev_org.adapters.gateway.pr_shots.text import Comparison
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from dev_org import hub_repo
+from dev_org.foundation.support import hub_repo
 
 
 @dataclass(frozen=True)

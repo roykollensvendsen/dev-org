@@ -28,14 +28,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.rate import read_flow_records
+from dev_org.core.observe.flow.flow.rate import read_flow_records
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
-    from dev_org.core.backlog_groom import Emit, GroomNeed
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.backlog.backlog_groom import Emit, GroomNeed
+    from dev_org.model.board.board import BoardIssue
 
 #: How many failed proposals for one issue the lane tries before a person takes it.
 MAX_FAILURES = 2

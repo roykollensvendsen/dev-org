@@ -14,12 +14,12 @@ others (A75).
 
 from __future__ import annotations
 
-from dev_org.mcp import McpServer, McpService, Tool, ToolGroup, ToolRegistry
-from dev_org.mcp.identity import verify_identity
-from dev_org.mcp.registry import AccessLevel, role_access_level
-from dev_org.mcp.views import VIEWS
-from dev_org.policy import PolicyEngine
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.api.mcp import McpServer, McpService, Tool, ToolGroup, ToolRegistry
+from dev_org.entries.api.mcp.identity import verify_identity
+from dev_org.entries.api.mcp.registry import AccessLevel, role_access_level
+from dev_org.entries.api.mcp.views import VIEWS
+from dev_org.foundation.policy import PolicyEngine
+from dev_org.foundation.state.store import InMemoryStore
 
 #: A read-level client: the observer lane (a human analysis conversation).
 READ = {

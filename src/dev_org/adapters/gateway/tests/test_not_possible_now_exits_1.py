@@ -8,7 +8,7 @@ change no label and no comment on the board. Both errors carry one ``why:``
 line and exactly one ``next:`` step (CLI-R7).
 
 The board folder, the log and the state folder are those of
-``src/dev_org/core/log/tests/test_cli_not_possible_exits_one.py``; only the approve's board is
+``src/dev_org/core/observe/log/log/tests/test_cli_not_possible_exits_one.py``; only the approve's board is
 replaced, by its recording double, because no folder board takes writes.
 """
 
@@ -20,16 +20,16 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import cli
-from dev_org.commands import approve as approve_command
-from dev_org.core.adapter_contracts.engine import ATTEMPT_ENV
-from dev_org.core.log.tests.test_cli_not_possible_exits_one import (
+from dev_org.adapters.gateway.board_dir import BOARD_DIR_ENV
+from dev_org.core.observe.log.log.tests.test_cli_not_possible_exits_one import (
     ISSUE,
     RecordingBoard,
     _seed_state_and_log,
     _snapshot,
     _write_board,
 )
-from dev_org.gateway.board_dir import BOARD_DIR_ENV
+from dev_org.entries.commands import approve as approve_command
+from dev_org.model.contracts.adapter_contracts.engine import ATTEMPT_ENV
 
 if TYPE_CHECKING:
     import pathlib
@@ -93,7 +93,7 @@ def test_approving_with_nothing_to_approve_exits_1(
     board = RecordingBoard()
     issue_before = copy.deepcopy(board.issue)
     monkeypatch.setattr(approve_command, "_board_for", lambda _repo: board)
-    monkeypatch.setattr("dev_org.commands.privilege.gate_privileged", lambda _command: False)
+    monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _command: False)
     before = _snapshot(*folders.values())
 
     assert cli.main(["approve", str(ISSUE)]) == 1

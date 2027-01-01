@@ -2,7 +2,7 @@
 
 The module map puts loop control below the attempts. The service builds the
 attempt parts and the commands hand them in, so no file under
-``src/dev_org/loop_control/`` may import ``dev_org.attempts`` again.
+``src/dev_org/service/loop/loop_control/`` may import ``dev_org.service.delivery.attempts`` again.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import ast
 import pathlib
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
-FORBIDDEN = "dev_org.attempts"
+FORBIDDEN = "dev_org.service.delivery.attempts"
 
 
 def _imported(tree: ast.AST) -> list[str]:
@@ -41,17 +41,18 @@ def _is_attempts(name: str) -> bool:
 
 
 def test_loop_control_never_imports_the_attempts() -> None:
-    assert attempts_imports(SRC / "loop_control") == []
+    assert attempts_imports(SRC / "service" / "loop" / "loop_control") == []
 
 
 def test_the_rule_catches_an_attempts_import(tmp_path: pathlib.Path) -> None:
     (tmp_path / "start.py").write_text(
-        "from dev_org.attempts.records import load_attempts\n", encoding="utf-8"
+        "from dev_org.service.delivery.attempts.records import load_attempts\n", encoding="utf-8"
     )
     (tmp_path / "other.py").write_text(
-        "import dev_org.attempts\nfrom dev_org import attempts\n", encoding="utf-8"
+        "import dev_org.service.delivery.attempts\nfrom dev_org.service.delivery import attempts\n",
+        encoding="utf-8",
     )
     found = attempts_imports(tmp_path)
-    assert "start.py: dev_org.attempts.records" in found
-    assert "other.py: dev_org.attempts" in found
+    assert "start.py: dev_org.service.delivery.attempts.records" in found
+    assert "other.py: dev_org.service.delivery.attempts" in found
     assert len({line.split(":")[0] for line in found}) == 2

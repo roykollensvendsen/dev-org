@@ -7,7 +7,7 @@ counts leave it out. A dependency on a task the store does not know counts
 as open, so work never starts before what it waits for is done. A circle of
 dependencies is refused, naming the tasks in it.
 
-The graph questions themselves are asked of ``dev_org.graph``, which stores
+The graph questions themselves are asked of ``dev_org.foundation.support.graph``, which stores
 nothing and knows nothing about tasks; the rules about tasks live here.
 """
 
@@ -16,12 +16,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.graph import CycleError, Digraph
+from dev_org.foundation.support.graph import CycleError, Digraph
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from dev_org.state.models import BacklogTask
+    from dev_org.foundation.state.models import BacklogTask
 
 __all__ = ["HISTORY_STATUSES", "BacklogCircleError", "BacklogGraph", "TaskList"]
 

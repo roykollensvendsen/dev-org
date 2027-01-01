@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from dev_org.commands import work
-from dev_org.core.red_runs import waits_for_main_lines
-from dev_org.loop_wiring import handback, main_mend, merge_gateway
+from dev_org.entries.commands import work
+from dev_org.model.results.red_runs import waits_for_main_lines
+from dev_org.service.loop.loop_wiring import handback, main_mend, merge_gateway
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.red_main_bound import LaneRoom
+    from dev_org.core.merge.main_watch.red_main_bound import LaneRoom
 
 NOTE = "\n".join(waits_for_main_lines({"red_on_main": ["tests/test_a.py::test_b"]}))
 

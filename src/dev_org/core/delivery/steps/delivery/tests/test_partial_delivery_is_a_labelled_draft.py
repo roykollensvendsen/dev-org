@@ -13,8 +13,8 @@ import re
 import subprocess
 from typing import Any, cast
 
-from dev_org.agents.protocol import DeliveryPartialError
-from dev_org.core.delivery import LABEL_PARTIAL, DeliveryRunner
+from dev_org.adapters.agents.protocol import DeliveryPartialError
+from dev_org.core.delivery.steps.delivery import LABEL_PARTIAL, DeliveryRunner
 
 ISSUE = "GH-5915"
 

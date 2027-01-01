@@ -2,7 +2,7 @@
 
 One closed set of exit codes, the ``--json`` code names, and the error that
 carries at most three lines. The loop's services raise these and the shell
-(:mod:`dev_org.cli_shell`) prints them, so the services hand the answer back
+(:mod:`dev_org.entries.cli.cli_shell`) prints them, so the services hand the answer back
 to their caller without importing the shell above them (issue #2229).
 """
 

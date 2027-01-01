@@ -15,9 +15,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import profile, service
-from dev_org.commands import doctor
-from dev_org.state import forms
+from dev_org.entries.commands import doctor
+from dev_org.foundation.state import forms
+from dev_org.foundation.support import profile
+from dev_org.service.loop import service
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -6,17 +6,15 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.flow.rule_check import RuleReport, check
-from dev_org.core.flow.silent_rule import SILENT, SilentRuleWatch
-from dev_org.loop_wiring.flow_watch import silent_rule_watch
+from dev_org.core.observe.flow.flow.rule_check import RuleReport, check
+from dev_org.core.observe.flow.flow.silent_rule import SILENT, SilentRuleWatch
+from dev_org.service.loop.loop_wiring.flow_watch import silent_rule_watch
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 NOW = datetime(2026, 12, 25, 18, 0, tzinfo=UTC)
-TEST = (
-    "src/dev_org/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
-)
+TEST = "src/dev_org/entries/tui/tests/test_tui_owns_its_folder.py::test_the_views_own_tests_run_alone_in_under_a_minute"
 
 Record = dict[str, object]
 Events = list[tuple[str, dict[str, object]]]

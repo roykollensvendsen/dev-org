@@ -16,12 +16,12 @@ from typing import Any, cast
 
 import pytest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[5] / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[7] / "scripts"))
 
 import check_pr_body
 
-from dev_org.core.delivery.pr_body import PrFacts
-from dev_org.core.delivery.tests.test_pr_body_refused import OUTCOMES, VERIFICATION, _Writer
+from dev_org.core.delivery.steps.delivery.pr_body import PrFacts
+from dev_org.core.delivery.steps.delivery.tests.test_pr_body_refused import OUTCOMES, VERIFICATION, _Writer
 
 BODY = """## Intent
 

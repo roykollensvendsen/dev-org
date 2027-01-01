@@ -12,14 +12,14 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from dev_org import cli
-from dev_org.commands import status as status_module
-from dev_org.state.models import BacklogTask
-from dev_org.state.store import InMemoryStore
+from dev_org.entries.commands import status as status_module
+from dev_org.foundation.state.models import BacklogTask
+from dev_org.foundation.state.store import InMemoryStore
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 _AT = datetime(2026, 12, 31, 9, 0, tzinfo=UTC)
 

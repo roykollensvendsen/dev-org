@@ -13,14 +13,14 @@ from typing import TYPE_CHECKING
 
 from tests.test_board_loop import issue
 
-from dev_org.agents.quality_python import complexity
-from dev_org.core.board_loop import BoardLoop, lanes
-from dev_org.core.log import FileLogStore, LoopLog
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.board.loop.board_loop import BoardLoop, lanes
+from dev_org.core.observe.log.log import FileLogStore, LoopLog
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 
 class _LoopRunningIssue11(BoardLoop):

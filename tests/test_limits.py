@@ -26,17 +26,21 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_board_loop import issue
 
-from dev_org import attempt_time, board_wiring, cli, delivery_wiring, settings
-from dev_org.commands import evidence_split
-from dev_org.commands.diagnose import read_trace
-from dev_org.core import limits, split_evidence
-from dev_org.core.board_loop import BoardLoop
-from dev_org.core.delivery import DeliveryRunner
-from dev_org.core.flow import diagnosis as flow_diagnosis
-from dev_org.core.flow.tests.attempt_trace import attempt_events as _attempt_events
-from dev_org.gateway.service import OperationJournal
-from dev_org.runtime.capacity import Machine, count_places, minimums_from
-from dev_org.sinks import records as sinks_records
+from dev_org import cli
+from dev_org.adapters.gateway.service import OperationJournal
+from dev_org.adapters.machines.runtime.capacity import Machine, count_places, minimums_from
+from dev_org.core.board.loop import limits
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.core.observe.flow.flow import diagnosis as flow_diagnosis
+from dev_org.core.observe.flow.flow.tests.attempt_trace import attempt_events as _attempt_events
+from dev_org.core.plan.groom import split_evidence
+from dev_org.entries.commands.diagnose import read_trace
+from dev_org.entries.commands.work import evidence_split
+from dev_org.service import settings
+from dev_org.service.delivery import attempt_time, delivery_wiring
+from dev_org.service.hosts import board_wiring
+from dev_org.service.journal.sinks import records as sinks_records
 
 if TYPE_CHECKING:
     import pathlib
@@ -290,7 +294,7 @@ def _wire_delivery_entry(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
     def make_engine(**kwargs: object) -> object:  # noqa: ARG001 - the engine is not exercised
         return object()
 
-    monkeypatch.setattr("dev_org.engine_facts.opencode_adapter", lambda: make_engine)
+    monkeypatch.setattr("dev_org.service.delivery.engine_facts.opencode_adapter", lambda: make_engine)
     monkeypatch.setattr(sinks_records, "durable_event_sink", lambda: None)
     monkeypatch.setattr(delivery_wiring, "apply_tmux_view", staticmethod(lambda **_: None))
     monkeypatch.setattr(

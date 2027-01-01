@@ -1,7 +1,7 @@
 """The plain records the main-branch watch reads (t-GH-1897).
 
 A check run on main and a merge into main are filled in by the GitHub
-adapter and judged by ``dev_org.core.main_watch``. They hold no decision,
+adapter and judged by ``dev_org.core.merge.main_watch.main_watch``. They hold no decision,
 so they live here, below the gateway, and the adapter imports no policy.
 """
 

@@ -11,14 +11,14 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from dev_org.core.board import BoardIssue, pick
-from dev_org.core.ci_handback import CI_EVENT, CiHandback, RedRun, review_or_ci
-from dev_org.core.labels import READY_LABEL
-from dev_org.core.review_retry import ReviewRetry
-from dev_org.core.stall import watch as stall_watch
+from dev_org.core.merge.ci.ci_handback import CI_EVENT, CiHandback, RedRun, review_or_ci
+from dev_org.core.merge.gate.review_retry import ReviewRetry
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.model.board.board import BoardIssue, pick
+from dev_org.model.names.labels import READY_LABEL
 
 _TRACE = (
-    (Path(__file__).resolve().parents[5] / "tests")
+    (Path(__file__).resolve().parents[7] / "tests")
     / "fixtures"
     / "stalls"
     / "red_ready_files_held_by_ready_pr.jsonl"

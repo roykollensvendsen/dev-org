@@ -10,16 +10,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.merge_pass import LIKENESS_LABEL, hold_for_likeness
-from dev_org.core.review_retry import CONFLICT_EVENT, ReviewRetry
-from dev_org.core.sent_back import NOT_REBASABLE
-from dev_org.gateway.github_sent_back import CONFLICT_HEADING, conflict_note, sent_back_source
+from dev_org.adapters.gateway.github_sent_back import CONFLICT_HEADING, conflict_note, sent_back_source
+from dev_org.core.merge.gate.merge_pass import LIKENESS_LABEL, hold_for_likeness
+from dev_org.core.merge.gate.review_retry import CONFLICT_EVENT, ReviewRetry
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.results.sent_back import NOT_REBASABLE
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-VIEW = "src/dev_org/tui/app.py"
+VIEW = "src/dev_org/entries/tui/app.py"
 
 
 class FakeReader:

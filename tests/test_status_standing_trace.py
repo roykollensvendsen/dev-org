@@ -10,9 +10,9 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.commands.status.standing_trace import StandingTrace
-from dev_org.core.views.needs import refusal_lines
-from dev_org.trace_records.trace import RawTraceTail
+from dev_org.core.observe.views.views.needs import refusal_lines
+from dev_org.entries.commands.status.standing_trace import StandingTrace
+from dev_org.foundation.state.trace_records.trace import RawTraceTail
 
 if TYPE_CHECKING:
     from pathlib import Path

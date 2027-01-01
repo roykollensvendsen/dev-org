@@ -1,7 +1,7 @@
 """The core reads the machine places list from its own common part (issue #3325).
 
 ADR-DEV-043 records that the places values and the ``[limits]`` parser moved
-from the runtime down into ``dev_org.core.places``, so the core's limits never
+from the runtime down into ``dev_org.model.machines.places``, so the core's limits never
 reach up into the machines layer. The runtime's old path only passes them on.
 """
 
@@ -10,11 +10,11 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import dev_org.core.places as core_places
-import dev_org.runtime.places as old_places
+import dev_org.adapters.machines.runtime.places as old_places
+import dev_org.model.machines.places as core_places
 
-CORE = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "core"
-OLD_PATH = "dev_org.runtime.places"
+CORE = Path(__file__).resolve().parents[6] / "src" / "dev_org" / "core"
+OLD_PATH = "dev_org.adapters.machines.runtime.places"
 
 
 def _imports_old_path(source: str) -> bool:
@@ -32,14 +32,14 @@ def _imports_old_path(source: str) -> bool:
 
 def test_the_core_never_imports_the_runtime_places() -> None:
     for written in (
-        "import dev_org.runtime.places",
-        "from dev_org.runtime import places",
-        "from dev_org.runtime.places import Limits",
+        "import dev_org.adapters.machines.runtime.places",
+        "from dev_org.adapters.machines.runtime import places",
+        "from dev_org.adapters.machines.runtime.places import Limits",
     ):
         assert _imports_old_path(written)
 
     files = sorted(CORE.rglob("*.py"))
-    assert CORE / "limits.py" in files
+    assert CORE / "board" / "loop" / "limits.py" in files
     importers = [
         str(path.relative_to(CORE)) for path in files if _imports_old_path(path.read_text(encoding="utf-8"))
     ]
@@ -52,9 +52,9 @@ def test_both_leftover_core_imports_are_recorded_and_gone() -> None:
     assert "| `runtime/places.py` | `core/limits.py` |" in text
     assert "| `gateway/service.py` | `core/handover.py` |" in text
 
-    handover = (CORE / "handover.py").read_text(encoding="utf-8")
-    assert "dev_org.gateway.service" not in handover
-    assert not _imports_old_path((CORE / "limits.py").read_text(encoding="utf-8"))
+    handover = (CORE / "delivery" / "attempts" / "handover.py").read_text(encoding="utf-8")
+    assert "dev_org.adapters.gateway.service" not in handover
+    assert not _imports_old_path((CORE / "board" / "loop" / "limits.py").read_text(encoding="utf-8"))
 
 
 def test_the_old_places_path_passes_on_the_core_s_objects() -> None:

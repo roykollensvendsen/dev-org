@@ -17,7 +17,8 @@ Targon's API contract end to end.
 Run only with your go and a cap:
 
     DEV_ORG_TRIAL_ALLOWED=1 DEV_ORG_TRIAL_CAP_USD=2 \\
-      uv run python -m pytest src/dev_org/providers/tests/test_live_trial_targon.py -m live -q -s
+      uv run python -m pytest src/dev_org/adapters/machines/providers/tests/test_live_trial_targon.py -m live
+      -q -s
 """
 
 from __future__ import annotations
@@ -44,7 +45,7 @@ from live_helpers import (
     wait_ssh_ready,
 )
 
-from dev_org.providers.attestation import fetch, verify
+from dev_org.adapters.machines.providers.attestation import fetch, verify
 
 KEYS = pathlib.Path.home() / ".config" / "dev-org" / "keys.env"
 TARGON_API = "https://api.targon.com/tha/v3"

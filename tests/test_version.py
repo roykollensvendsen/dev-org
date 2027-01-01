@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.version import (
+from dev_org.core.generation.switch.version import (
     SpecVersion,
     example_status_move,
     read_version,

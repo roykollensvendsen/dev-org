@@ -8,13 +8,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import loop_control
-from dev_org.commands import loop_stop_reason
-from dev_org.commands.interrupt import interrupt
-from dev_org.core import loop_lock, stop_request
-from dev_org.core.board_loop import BoardLoop
-from dev_org.sinks.records import log_record_for
-from dev_org.state import forms
+from dev_org.core.board.loop import loop_lock, stop_request
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.entries.commands.interrupt import interrupt
+from dev_org.entries.commands.work import loop_stop_reason
+from dev_org.foundation.state import forms
+from dev_org.service.journal.sinks.records import log_record_for
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     from pathlib import Path

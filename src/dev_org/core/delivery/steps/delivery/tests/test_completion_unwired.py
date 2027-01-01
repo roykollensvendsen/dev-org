@@ -10,22 +10,22 @@ from __future__ import annotations
 import pathlib
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[5] / "scripts"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[7] / "scripts"))
 
 import check_pr_body
 import pytest
 
-from dev_org.core.delivery.pr_body import PrFacts
-from dev_org.core.delivery.tests.test_pr_body_refused import CHECKED, VERIFICATION
-from dev_org.core.delivery.tests.test_unwired_by_imports import _DiffBoard, _tree
-from dev_org.core.delivery.tests.test_unwired_followup import WIRED_REPORT
-from dev_org.core.lifecycle import attempt_outcome
+from dev_org.core.delivery.steps.delivery.pr_body import PrFacts
+from dev_org.core.delivery.steps.delivery.tests.test_pr_body_refused import CHECKED, VERIFICATION
+from dev_org.core.delivery.steps.delivery.tests.test_unwired_by_imports import _DiffBoard, _tree
+from dev_org.core.delivery.steps.delivery.tests.test_unwired_followup import WIRED_REPORT
+from dev_org.model.board.lifecycle import attempt_outcome
 
 #: The new module of each delivery, and the test that alone imported it.
 SHAPES = {
     "PR #1734": ("src/dev_org/core/remote_host.py", "remote_host"),
-    "PR #1740": ("src/dev_org/core/delivery/second_machine.py", "delivery.second_machine"),
-    "PR #1795": ("src/dev_org/state/host_claims.py", "dev_org.state.host_claims"),
+    "PR #1740": ("src/dev_org/core/delivery/steps/delivery/second_machine.py", "delivery.second_machine"),
+    "PR #1795": ("src/dev_org/foundation/state/host_claims.py", "dev_org.foundation.state.host_claims"),
 }
 
 

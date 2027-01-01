@@ -12,12 +12,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core.burst_limit import burst_wait, refused
+from dev_org.model.results.burst_limit import burst_wait, refused
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-    from dev_org.core.red_runs import RedRun
+    from dev_org.model.results.red_runs import RedRun
 
 #: The events written when the rerun is refused, and when it is skipped.
 RERUN_REFUSED_EVENT = "ci.rerun_refused"

@@ -11,9 +11,9 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.follow import watch as follow_watch
-from dev_org.state.store import InMemoryStore
-from dev_org.trace_records.recovery import RecoveryStore
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.foundation.state.trace_records.recovery import RecoveryStore
+from dev_org.service.journal.follow import watch as follow_watch
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from dev_org.commands.status import health_render
-from dev_org.core.board import BoardIssue
+from dev_org.entries.commands.status import health_render
+from dev_org.model.board.board import BoardIssue
 
 #: A moment both the facts and the screen's own clock agree on.
 NOW = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)

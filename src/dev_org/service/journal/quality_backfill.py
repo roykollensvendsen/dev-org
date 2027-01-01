@@ -21,9 +21,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core.quality import history as quality_history
-from dev_org.core.runner import _git as runner_git
-from dev_org.state import forms
+from dev_org.core.generation.build.runner import _git as runner_git
+from dev_org.core.observe.quality.quality import history as quality_history
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

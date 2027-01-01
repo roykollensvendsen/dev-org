@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.agents.ssh import NodeLanes
-from dev_org.agents.ssh.node import SshNode
-from dev_org.commands import node_work, node_work_wiring
+from dev_org.adapters.agents.ssh import NodeLanes
+from dev_org.adapters.agents.ssh.node import SshNode
+from dev_org.entries.commands.work import node_work, node_work_wiring
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -49,7 +49,7 @@ def test_the_command_imports_nothing_from_the_engine_side() -> None:
     tree = ast.parse(COMMAND.read_text(encoding="utf-8"))
     names = [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
     names += [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
-    assert not [name for name in names if name.startswith("dev_org.agents")]
+    assert not [name for name in names if name.startswith("dev_org.adapters.agents")]
 
 
 def test_the_command_runs_on_stand_in_lanes_without_ssh() -> None:

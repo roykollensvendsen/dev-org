@@ -16,14 +16,14 @@ from typing import TYPE_CHECKING, Any
 from mcp.server.mcpserver import MCPServer
 from mcp.server.subscriptions import InMemorySubscriptionBus, ResourceUpdated
 
-from dev_org.mcp import views
-from dev_org.mcp.identity import IdentityDeniedError, PrincipalContext, verify_identity
+from dev_org.entries.api.mcp import views
+from dev_org.entries.api.mcp.identity import IdentityDeniedError, PrincipalContext, verify_identity
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from dev_org.core.session_registry import SessionRegistry
-    from dev_org.mcp.service import McpService
+    from dev_org.core.run.sessions.session_registry import SessionRegistry
+    from dev_org.entries.api.mcp.service import McpService
 
 
 class McpServer:

@@ -14,10 +14,16 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org.voice.look import LookService
-from dev_org.voice.say import MAX_FIRST_SAY, SIMULATED_PREFIX, build_say, first_or_split, split_sentences
-from dev_org.voice.say.steer import _step1_stop, _stop_first_sentence
-from dev_org.voice.tests.test_voice_plain_english import (
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.say import (
+    MAX_FIRST_SAY,
+    SIMULATED_PREFIX,
+    build_say,
+    first_or_split,
+    split_sentences,
+)
+from dev_org.entries.voice.say.steer import _step1_stop, _stop_first_sentence
+from dev_org.entries.voice.tests.test_voice_plain_english import (
     LOOK_CALLS,
     SHOP,
     STEER_CALLS,

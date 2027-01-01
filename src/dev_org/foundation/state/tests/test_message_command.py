@@ -8,12 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from dev_org import cli, service
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import answer as answer_command
-from dev_org.commands import durable_store, message, message_wiring
-from dev_org.state.models import Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org import cli
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.entries.cli import durable_store
+from dev_org.entries.commands import answer as answer_command
+from dev_org.entries.commands import message
+from dev_org.entries.commands.message import message_wiring
+from dev_org.foundation.state.models import Event, Task
+from dev_org.foundation.state.store import InMemoryStore
+from dev_org.service.loop import service
 
 #: The most paths one function may have.
 _LIMIT = 10

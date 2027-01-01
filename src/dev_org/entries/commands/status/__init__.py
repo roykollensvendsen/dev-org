@@ -10,7 +10,7 @@ with the command that answers it.
 The facts come from three sources through the seams below — the board, the
 durable log and the loop's own state — so the view reads them the same way
 in production and in a test, and the view's words come from
-:mod:`dev_org.cli_view`, the vocabulary every view shares.
+:mod:`dev_org.entries.cli.cli_view`, the vocabulary every view shares.
 """
 
 from __future__ import annotations
@@ -22,47 +22,49 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from dev_org import cli_shell, cli_view, settings
-from dev_org.commands.status import refusal_hint
-from dev_org.commands.status.gather import AT_ONCE as AT_ONCE
-from dev_org.commands.status.gather import ATTEMPT_BUDGET as ATTEMPT_BUDGET
-from dev_org.commands.status.gather import MAX_SHOWN as MAX_SHOWN
-from dev_org.commands.status.gather import Entry as Entry
-from dev_org.commands.status.gather import Overview, needs_you_count, read_overview
-from dev_org.commands.status.gather import _attempt_of as _attempt_of
-from dev_org.commands.status.gather import _board as _board
-from dev_org.commands.status.gather import _board_read_at as _board_read_at
-from dev_org.commands.status.gather import _classify as _classify
-from dev_org.commands.status.gather import _ended_today as _ended_today
-from dev_org.commands.status.gather import _ending_of as _ending_of
-from dev_org.commands.status.gather import _is_today as _is_today
-from dev_org.commands.status.gather import _issue_number as _issue_number
-from dev_org.commands.status.gather import _lane_facts as _lane_facts
-from dev_org.commands.status.gather import _last_sign as _last_sign
-from dev_org.commands.status.gather import _look_every as _look_every
-from dev_org.commands.status.gather import _loop_state as _loop_state
-from dev_org.commands.status.gather import _needs_you_kind as _needs_you_kind
-from dev_org.commands.status.gather import _newest_lane as _newest_lane
-from dev_org.commands.status.gather import _now as _now
-from dev_org.commands.status.gather import _order_blocks as _order_blocks
-from dev_org.commands.status.gather import _place_completed as _place_completed
-from dev_org.commands.status.gather import _settle as _settle
-from dev_org.commands.status.gather import _sources as _sources
-from dev_org.commands.status.gather import _store as _store
-from dev_org.commands.status.gather import _today_endings as _today_endings
-from dev_org.commands.status.gather import _View as _View
-from dev_org.commands.status.render import _block as _block
-from dev_org.commands.status.render import _gate_line as _gate_line
-from dev_org.commands.status.render import _has_priority as _has_priority
-from dev_org.commands.status.render import _in_flight_line as _in_flight_line
-from dev_org.commands.status.render import _issue_line as _issue_line
-from dev_org.commands.status.render import _mark_of as _mark_of
-from dev_org.commands.status.render import _needs_you_commands as _needs_you_commands
-from dev_org.commands.status.render import _needs_you_fact as _needs_you_fact
-from dev_org.commands.status.render import _refusal_lines as _refusal_lines
-from dev_org.commands.status.render import _state_line as _state_line
-from dev_org.commands.status.render import _where_suffix as _where_suffix
-from dev_org.commands.status.render import (
+from dev_org.core.board.loop import refused_picks
+from dev_org.core.observe.views.views import overview, windows
+from dev_org.entries.cli import cli_shell, cli_view
+from dev_org.entries.commands.status import refusal_hint
+from dev_org.entries.commands.status.gather import AT_ONCE as AT_ONCE
+from dev_org.entries.commands.status.gather import ATTEMPT_BUDGET as ATTEMPT_BUDGET
+from dev_org.entries.commands.status.gather import MAX_SHOWN as MAX_SHOWN
+from dev_org.entries.commands.status.gather import Entry as Entry
+from dev_org.entries.commands.status.gather import Overview, needs_you_count, read_overview
+from dev_org.entries.commands.status.gather import _attempt_of as _attempt_of
+from dev_org.entries.commands.status.gather import _board as _board
+from dev_org.entries.commands.status.gather import _board_read_at as _board_read_at
+from dev_org.entries.commands.status.gather import _classify as _classify
+from dev_org.entries.commands.status.gather import _ended_today as _ended_today
+from dev_org.entries.commands.status.gather import _ending_of as _ending_of
+from dev_org.entries.commands.status.gather import _is_today as _is_today
+from dev_org.entries.commands.status.gather import _issue_number as _issue_number
+from dev_org.entries.commands.status.gather import _lane_facts as _lane_facts
+from dev_org.entries.commands.status.gather import _last_sign as _last_sign
+from dev_org.entries.commands.status.gather import _look_every as _look_every
+from dev_org.entries.commands.status.gather import _loop_state as _loop_state
+from dev_org.entries.commands.status.gather import _needs_you_kind as _needs_you_kind
+from dev_org.entries.commands.status.gather import _newest_lane as _newest_lane
+from dev_org.entries.commands.status.gather import _now as _now
+from dev_org.entries.commands.status.gather import _order_blocks as _order_blocks
+from dev_org.entries.commands.status.gather import _place_completed as _place_completed
+from dev_org.entries.commands.status.gather import _settle as _settle
+from dev_org.entries.commands.status.gather import _sources as _sources
+from dev_org.entries.commands.status.gather import _store as _store
+from dev_org.entries.commands.status.gather import _today_endings as _today_endings
+from dev_org.entries.commands.status.gather import _View as _View
+from dev_org.entries.commands.status.render import _block as _block
+from dev_org.entries.commands.status.render import _gate_line as _gate_line
+from dev_org.entries.commands.status.render import _has_priority as _has_priority
+from dev_org.entries.commands.status.render import _in_flight_line as _in_flight_line
+from dev_org.entries.commands.status.render import _issue_line as _issue_line
+from dev_org.entries.commands.status.render import _mark_of as _mark_of
+from dev_org.entries.commands.status.render import _needs_you_commands as _needs_you_commands
+from dev_org.entries.commands.status.render import _needs_you_fact as _needs_you_fact
+from dev_org.entries.commands.status.render import _refusal_lines as _refusal_lines
+from dev_org.entries.commands.status.render import _state_line as _state_line
+from dev_org.entries.commands.status.render import _where_suffix as _where_suffix
+from dev_org.entries.commands.status.render import (
     entry_document,
     entry_lines,
     needs_body,
@@ -70,10 +72,9 @@ from dev_org.commands.status.render import (
     overview_document,
     overview_lines,
 )
-from dev_org.commands.status.standing_trace import StandingTrace
-from dev_org.core import refused_picks
-from dev_org.core.views import overview, windows
-from dev_org.trace_records.trace import RawTraceTail, read_trace_records
+from dev_org.entries.commands.status.standing_trace import StandingTrace
+from dev_org.foundation.state.trace_records.trace import RawTraceTail, read_trace_records
+from dev_org.service import settings
 
 if TYPE_CHECKING:
     import argparse

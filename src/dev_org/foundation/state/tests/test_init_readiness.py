@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     import pytest
 
 from dev_org import cli
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 NAMES = ("licence", "specification", "CI workflow", "issue form", "check commands")
 

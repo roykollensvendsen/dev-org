@@ -5,13 +5,15 @@ from __future__ import annotations
 import ast
 import pathlib
 
-from dev_org.core import iteration_report, log, report, report_door
-from dev_org.core.adapter_contracts import board
-from dev_org.core.report import iteration_close
+from dev_org.core.generation.build import iteration_report
+from dev_org.core.observe.log import log
+from dev_org.core.observe.report import report, report_door
+from dev_org.core.observe.report.report import iteration_close
+from dev_org.model.contracts.adapter_contracts import board
 
-SRC = pathlib.Path(__file__).resolve().parents[5] / "src" / "dev_org"
-COMMAND = SRC / "commands" / "iteration.py"
-DOOR = "dev_org.core.report_door"
+SRC = pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org"
+COMMAND = SRC / "entries" / "cli" / "iteration.py"
+DOOR = "dev_org.core.observe.report.report_door"
 
 # Each name the door offers, and the core module it comes from.
 ORIGINS = {

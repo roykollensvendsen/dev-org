@@ -14,14 +14,14 @@ import json
 import pathlib
 from typing import TYPE_CHECKING
 
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.core.adapter_contracts.engine import REPORT_PATH
-from dev_org.core.delivery.engine_report import SCHEMA
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _repo
-from dev_org.core.delivery.tests.test_uncommitted_work_kept import _git, _project, _runner
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.core.delivery.steps.delivery.engine_report import SCHEMA
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _repo
+from dev_org.core.delivery.steps.delivery.tests.test_uncommitted_work_kept import _git, _project, _runner
+from dev_org.model.contracts.adapter_contracts.engine import REPORT_PATH
 
 if TYPE_CHECKING:
-    from dev_org.state.models import Attempt, Task
+    from dev_org.foundation.state.models import Attempt, Task
 
 REPORT = str(REPORT_PATH)
 INTENT = "The note says what the docs are for."

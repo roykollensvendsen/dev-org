@@ -13,12 +13,12 @@ import types
 from datetime import UTC, datetime, tzinfo
 
 from dev_org import cli
-from dev_org.cli_shell import SIGINT_CODE
-from dev_org.commands import log as log_cmd
-from dev_org.commands import log_follow
-from dev_org.core import log as log_core
-from dev_org.core.log import LOG_DIR_ENV, FileLogStore, make_record, operator_place
-from dev_org.state import forms
+from dev_org.core.observe.log import log as log_core
+from dev_org.core.observe.log.log import LOG_DIR_ENV, FileLogStore, make_record, operator_place
+from dev_org.entries.cli.cli_shell import SIGINT_CODE
+from dev_org.entries.commands import log as log_cmd
+from dev_org.entries.commands.log import log_follow
+from dev_org.foundation.state import forms
 
 #: The moment both runs read the log at, so their first line names one time.
 READ_AT = datetime(2026, 12, 2, 8, 40, tzinfo=UTC)

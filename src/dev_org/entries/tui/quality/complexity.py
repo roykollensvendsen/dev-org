@@ -34,6 +34,8 @@ COLUMNS = (
     ("where", 36, "asc"),
 )
 NUMBERS = 4
+#: The widest place a row shows.
+PLACE_WIDTH = 36
 #: The view opens sorted on CC.
 SORT_ON = 0
 MARK = {"desc": "\N{BLACK DOWN-POINTING TRIANGLE}", "asc": "\N{BLACK UP-POINTING TRIANGLE}"}
@@ -96,11 +98,15 @@ def _num(measure: str, value: int | None) -> Text:
 
 
 def place(func: dict[str, Any]) -> str:
-    """Where the function is: its file without the package folder, and its line when known."""
+    """Where the function is: its file without the package folder, and its line when known.
+
+    A long place keeps its end, the file's name and line, since the layer
+    folders in front of it are the same for many rows (ADR-DEV-047).
+    """
     where = str(func.get("file") or "").removeprefix(PREFIX)
     if func.get("line"):
         where += f":{func['line']}"
-    return where[:36]
+    return where if len(where) <= PLACE_WIDTH else "\N{HORIZONTAL ELLIPSIS}" + where[1 - PLACE_WIDTH :]
 
 
 def cells(func: dict[str, Any]) -> list[Text]:

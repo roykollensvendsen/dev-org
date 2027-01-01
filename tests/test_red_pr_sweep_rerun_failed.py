@@ -13,16 +13,16 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.core import red_pr_sweep
-from dev_org.core.ready_on_ci_round import WAITING
-from dev_org.core.red_pr_sweep import FAILED_AGAIN, RedPrSweep
-from dev_org.core.stall import watch as stall_watch
-from dev_org.loop_wiring import merge_step as loop_merge_step
+from dev_org.core.merge.ci import red_pr_sweep
+from dev_org.core.merge.ci.red_pr_sweep import FAILED_AGAIN, RedPrSweep
+from dev_org.core.merge.drafts.ready_on_ci_round import WAITING
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.service.loop.loop_wiring import merge_step as loop_merge_step
 
 if TYPE_CHECKING:
     import pytest
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 _TRACE = Path(__file__).parent / "fixtures" / "stalls" / "red_rerun_failed_again_unseen.jsonl"
 _EVENTS: list[dict[str, Any]] = [json.loads(line) for line in _TRACE.read_text(encoding="utf-8").splitlines()]

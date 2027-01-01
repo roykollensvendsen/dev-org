@@ -1,6 +1,6 @@
 """The ``gh`` adapter behind ``dev-org scenario reset`` (issue #1347).
 
-It offers the ``ScenarioBoard`` contract of ``dev_org.core.scenario`` for
+It offers the ``ScenarioBoard`` contract of ``dev_org.core.generation.scenarios.scenario`` for
 one GitHub repository, through the ``gh`` command the operator is already
 logged in with. It is meant for a throwaway test project only: reset closes
 everything open there.
@@ -12,7 +12,7 @@ import json
 import shutil
 import subprocess
 
-from dev_org.core import branches
+from dev_org.model.names import branches
 
 #: How long one ``gh`` call may take before reset gives up.
 _TIMEOUT_S = 60

@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.delivery import DeliveryError, DeliveryRunner
-from dev_org.core.delivery.tests.test_delivery import (
+from dev_org.core.delivery.steps.delivery import DeliveryError, DeliveryRunner
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
     FakeBoard,
     FakeEngine,
     FakeGateway,
@@ -25,7 +25,7 @@ from dev_org.core.delivery.tests.test_delivery import (
     _git_out,
     _worktree_repo,
 )
-from dev_org.state import forms
+from dev_org.foundation.state import forms
 
 if TYPE_CHECKING:
     import pathlib

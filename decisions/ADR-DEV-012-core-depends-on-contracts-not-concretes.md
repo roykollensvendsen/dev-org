@@ -76,7 +76,7 @@ runtime, then core).
 
 ## Related
 
-- `src/dev_org/agents/protocol.py` (EngineAdapter contract, EngineError)
+- `src/dev_org/adapters/agents/protocol.py` (EngineAdapter contract, EngineError)
 - `src/dev_org/core/delivery.py` (the runner, engine-agnostic)
 - `tests/test_architecture.py` (the mechanical guards)
 - `decisions/ADR-DEV-005.md` (the ACP adapter), ADR-DEV-011 (placement

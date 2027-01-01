@@ -22,10 +22,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org import attempt_records, board_wiring, cli, loop_control
-from dev_org.cli_shell import CliError, Code
-from dev_org.commands import deliver_guard, stop_issue, stop_issue_wiring
-from dev_org.core.board import BoardIssue
+from dev_org import cli
+from dev_org.entries.cli.cli_shell import CliError, Code
+from dev_org.entries.commands.deliver import deliver_guard
+from dev_org.entries.commands.stop import stop_issue, stop_issue_wiring
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.delivery import attempt_records
+from dev_org.service.hosts import board_wiring
+from dev_org.service.loop import loop_control
 
 if TYPE_CHECKING:
     import pathlib

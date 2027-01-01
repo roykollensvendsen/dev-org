@@ -14,18 +14,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org import settings
-from dev_org.core import merge_pass_clock, ready_on_ci_round, stall_memory, stranded_drafts, waiting_conflicts
-from dev_org.core.board import BoardIssue
-from dev_org.core.ci_handback import RERUN_HEADS, CiHandback, main_failures_from
-from dev_org.core.ci_rerun_skip import local_failures_on
-from dev_org.core.delivery.claim import delivery_running
-from dev_org.core.merge import make_merge_policy
-from dev_org.core.merge.conflict_resolve import hand_on_any
-from dev_org.core.merge_timer import MergeTimer
-from dev_org.core.quality.deliveries import read_trace
-from dev_org.core.red_pr_sweep import RedPrSweep, noting
-from dev_org.gateway.github_ci_handback import (
+from dev_org.adapters.gateway.github_ci_handback import (
     main_logs_on,
     red_diagnosis_to_delivery_on,
     red_partials_released_on,
@@ -36,17 +25,31 @@ from dev_org.gateway.github_ci_handback import (
     rerun_on,
     still_red_drafted_on,
 )
-from dev_org.loop_control import StoppedHold
-from dev_org.loop_wiring import leak_watch
-from dev_org.loop_wiring import merge_pass as loop_merge_pass
-from dev_org.loop_wiring.epic_progress import EpicProgress
-from dev_org.loop_wiring.timed_gateway import TimedGateway
+from dev_org.core.board.issues import waiting_conflicts
+from dev_org.core.delivery.steps.delivery.claim import delivery_running
+from dev_org.core.merge.ci.ci_handback import RERUN_HEADS, CiHandback, main_failures_from
+from dev_org.core.merge.ci.ci_rerun_skip import local_failures_on
+from dev_org.core.merge.ci.red_pr_sweep import RedPrSweep, noting
+from dev_org.core.merge.drafts import ready_on_ci_round, stranded_drafts
+from dev_org.core.merge.gate import merge_pass_clock
+from dev_org.core.merge.gate.merge_timer import MergeTimer
+from dev_org.core.merge.steps.merge import make_merge_policy
+from dev_org.core.merge.steps.merge.conflict_resolve import hand_on_any
+from dev_org.core.observe.quality.quality.deliveries import read_trace
+from dev_org.core.observe.watch import stall_memory
+from dev_org.model.board.board import BoardIssue
+from dev_org.service import settings
+from dev_org.service.loop.loop_control import StoppedHold
+from dev_org.service.loop.loop_wiring import leak_watch
+from dev_org.service.loop.loop_wiring import merge_pass as loop_merge_pass
+from dev_org.service.loop.loop_wiring.epic_progress import EpicProgress
+from dev_org.service.loop.loop_wiring.timed_gateway import TimedGateway
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
 
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
     #: The loop's event sink: an event type and its payload.
     Sink = Callable[[str, dict[str, object]], None]

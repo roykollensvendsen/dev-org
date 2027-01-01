@@ -1,6 +1,6 @@
 """Read the whole issue history from GitHub for the history import (issue #4288).
 
-The import in ``dev_org.core.backlog_import`` copies every issue, closed ones
+The import in ``dev_org.core.board.store.backlog_import`` copies every issue, closed ones
 too, into dev-org's store. This mixin gives it what its ``HistorySource``
 asks: one page of issues at a time, oldest first, the comments on one issue,
 and how many calls are left before GitHub's limit. The epics' progress lists
@@ -13,7 +13,7 @@ from __future__ import annotations
 import urllib.parse
 from typing import TYPE_CHECKING, Any
 
-from dev_org.gateway.github.client import PAGE_ROWS
+from dev_org.adapters.gateway.github.client import PAGE_ROWS
 
 if TYPE_CHECKING:
     JSON = dict[str, Any]

@@ -14,9 +14,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from dev_org.core.views.needs import open_needs
-from dev_org.follow import needs as follow_needs
-from dev_org.tui import command
+from dev_org.core.observe.views.views.needs import open_needs
+from dev_org.entries.tui import command
+from dev_org.service.journal.follow import needs as follow_needs
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -100,4 +100,4 @@ def test_criterion_3_open_spells_share_the_stalls_single_pass_in_the_core() -> N
     assert records.passes == 1
     assert [s["subject"] for s in stalls] == ["PR #3610"]
     assert [s["blocker"] for s in spells] == ["#3600"]
-    assert open_needs.__module__ == "dev_org.core.views.needs"
+    assert open_needs.__module__ == "dev_org.core.observe.views.views.needs"

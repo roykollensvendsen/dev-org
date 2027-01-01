@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.core import draft_body, junit_results
-from dev_org.core.lifecycle import attempt_outcome
+from dev_org.core.merge.drafts import draft_body
+from dev_org.model.board.lifecycle import attempt_outcome
+from dev_org.model.results import junit_results
 
 if TYPE_CHECKING:
     import pathlib

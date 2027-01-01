@@ -13,13 +13,13 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import engine_facts
-from dev_org.agents.quality_python import PythonAdapter
-from dev_org.commands import places as places_cmd
-from dev_org.core import places_door
-from dev_org.core.quality import measure as quality
-from dev_org.core.quality import profile as quality_profile
-from dev_org.machines_choice import rented_machines
+from dev_org.adapters.agents.quality_python import PythonAdapter
+from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import profile as quality_profile
+from dev_org.core.run.machines import places_door
+from dev_org.entries.commands import places as places_cmd
+from dev_org.service.delivery import engine_facts
+from dev_org.service.hosts.machines_choice import rented_machines
 
 if TYPE_CHECKING:
     import pytest
@@ -27,14 +27,14 @@ if TYPE_CHECKING:
 #: The machine-adapter modules the command used to import directly (epic #3322).
 #: The machine rows moved from the attempts package to the trace readers (issue #6439).
 REMOVED_ADAPTERS = (
-    "dev_org.attempts.trajrl_machines",
-    "dev_org.trace_records.rented_rows",
-    "dev_org.attempts.trajrl_place",
+    "dev_org.service.delivery.attempts.trajrl_machines",
+    "dev_org.foundation.state.trace_records.rented_rows",
+    "dev_org.service.delivery.attempts.trajrl_place",
 )
 #: The machines layer under every name it has had.
-MACHINES = ("dev_org.machines", "dev_org.providers", "dev_org.runtime")
+MACHINES = ("dev_org.machines", "dev_org.adapters.machines.providers", "dev_org.adapters.machines.runtime")
 #: The repository root, for the quality profile the commands are measured under.
-ROOT = Path(__file__).resolve().parents[5]
+ROOT = Path(__file__).resolve().parents[7]
 #: The source tree, as ``dev-org quality --json`` measures it.
 SRC = ROOT / "src" / "dev_org"
 
@@ -43,7 +43,7 @@ def _places_shortcuts() -> list[dict[str, object]]:
     """The places command's shortcut lines, as the quality document counts them."""
     doc = quality.measure(SRC, adapter=PythonAdapter(), profile=quality_profile.load(ROOT))
     for module in doc["modules"]:
-        if module["module"] == "commands.places":
+        if module["module"] == "entries.commands.places":
             return module.get("shortcut_lines") or []
     msg = "the quality document has no commands.places module"
     raise AssertionError(msg)
@@ -77,7 +77,7 @@ def test_c1_the_command_imports_no_machine_adapter() -> None:
     ]
     assert direct == []
     source = Path(places_cmd.__file__).read_text(encoding="utf-8")
-    assert "core.places_door" in source  # the front door the command asks
+    assert "core.run.machines.places_door" in source  # the front door the command asks
     assert "machines_choice" in source  # the composition that picks the adapter
 
 

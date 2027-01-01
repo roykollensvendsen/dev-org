@@ -13,12 +13,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.commands.status import show_claimed
+from dev_org.entries.commands.status import show_claimed
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from dev_org.state.models import Event
+    from dev_org.foundation.state.models import Event
 
 #: The phases LOG-R34 names, in the order a delivery meets them.
 PHASES: tuple[str, ...] = ("work", "fix", "review", "unstick")

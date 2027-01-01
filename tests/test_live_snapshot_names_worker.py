@@ -48,7 +48,7 @@ def test_a_run_with_one_worker_gives_todays_message(tmp_path: Path) -> None:
     assert guard.message(_OWN, found, candidates) == (
         f"{_OWN} touched dev-org's real folders (DEL-R38, BOX-R7): "
         + "; ".join(found)
-        + "; give the test folders of its own through dev_org.state.forms"
+        + "; give the test folders of its own through dev_org.foundation.state.forms"
     )
 
 

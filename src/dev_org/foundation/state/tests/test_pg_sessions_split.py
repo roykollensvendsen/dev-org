@@ -8,13 +8,13 @@ from typing import TYPE_CHECKING, Any, Self, cast
 
 import pytest
 
-from dev_org.state import PostgresStore
-from dev_org.state.models import ClientSession
+from dev_org.foundation.state import PostgresStore
+from dev_org.foundation.state.models import ClientSession
 
 if TYPE_CHECKING:
     from psycopg import Connection
 
-STATE = Path(__file__).resolve().parents[4] / "src" / "dev_org" / "state"
+STATE = Path(__file__).resolve().parents[5] / "src" / "dev_org" / "foundation" / "state"
 PG = STATE / "pg"
 TABLE = "devorg_sessions"
 CREATION = f"CREATE TABLE IF NOT EXISTS {TABLE} ("
@@ -32,7 +32,9 @@ def _sessions_sql(source: str) -> list[str]:
 
 def test_the_store_holds_no_sessions_sql_and_the_guide_names_the_new_file() -> None:
     store = (PG / "pg_store.py").read_text(encoding="utf-8")
-    assert _sessions_sql(store) == [], "put SQL for client sessions in src/dev_org/state/pg/pg_sessions.py"
+    assert _sessions_sql(store) == [], (
+        "put SQL for client sessions in src/dev_org/foundation/state/pg/pg_sessions.py"
+    )
     assert _sessions_sql((PG / "pg_sessions.py").read_text(encoding="utf-8"))
     assert "- `pg/pg_sessions.py`:" in (STATE / "AGENTS.md").read_text(encoding="utf-8")
 

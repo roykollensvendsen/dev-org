@@ -55,21 +55,21 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from dev_org.core.board import eligible, open_dependencies, slice_reasons
-from dev_org.core.board_holds import AuditFinding, OpenHold, dead_hold_findings
-from dev_org.core.labels import (
+from dev_org.core.generation.switch.protected_paths import is_protected
+from dev_org.model.board.board import eligible, open_dependencies, slice_reasons
+from dev_org.model.board.board_holds import AuditFinding, OpenHold, dead_hold_findings
+from dev_org.model.names.labels import (
     NEEDS_HUMAN_LABEL,
     NEEDS_SPLIT_LABEL,
     TYPE_EPIC_LABEL,
     type_labels,
 )
-from dev_org.core.protected_paths import is_protected
-from dev_org.core.slice_faults import parse_body
+from dev_org.model.slices.slice_faults import parse_body
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
 #: How long a delivery may go without a trace event before it is a stale pick.
 STALE_PICK_BOUND_S = 6 * 3600

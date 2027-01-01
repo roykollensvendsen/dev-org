@@ -13,17 +13,17 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from dev_org.core import red_pr_sweep
-from dev_org.core.ready_on_ci_round import WAITING, WaitingDrafts
-from dev_org.core.red_pr_sweep import WAITING_RERUN, noting
-from dev_org.core.stall import watch as stall_watch
-from dev_org.core.stall_memory import RED_NOT_HANDED_BACK
+from dev_org.core.merge.ci import red_pr_sweep
+from dev_org.core.merge.ci.red_pr_sweep import WAITING_RERUN, noting
+from dev_org.core.merge.drafts.ready_on_ci_round import WAITING, WaitingDrafts
+from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.core.observe.watch.stall_memory import RED_NOT_HANDED_BACK
 
 if TYPE_CHECKING:
     import pytest
 
 _TRACE = (
-    (Path(__file__).resolve().parents[5] / "tests")
+    (Path(__file__).resolve().parents[7] / "tests")
     / "fixtures"
     / "stalls"
     / "red_rerun_lagged_by_the_summary_check.jsonl"

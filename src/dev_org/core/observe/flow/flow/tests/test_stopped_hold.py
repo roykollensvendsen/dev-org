@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.idle_groom_round import groom_after_empty_look
-from dev_org.core.stopped_groom import HELD_EVENT, HOLD_MARKER
-from dev_org.loop_wiring.stopped_step import BoardStopped
+from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
+from dev_org.core.plan.groom.stopped_groom import HELD_EVENT, HOLD_MARKER
+from dev_org.model.board.board import BoardIssue
+from dev_org.service.loop.loop_wiring.stopped_step import BoardStopped
 
 BODY = "## Why\n\nA cut that cannot be done.\n\n## Acceptance criteria\n\n- [ ] 1. The cut is made.\n"
 STOP = "**Needs you: stopped.** #6050 failed 3 of 3 attempts, so dev-org starts no more."

@@ -9,20 +9,20 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.agents.groom import proposer
-from dev_org.agents.groom.refill import RefillSource, RefillStep
-from dev_org.core.backlog_refill import DraftMend
-from dev_org.core.board_holds import closed_by_body
-from dev_org.core.decision_hold import read_statuses
+from dev_org.adapters.agents.groom import proposer
+from dev_org.adapters.agents.groom.refill import RefillSource, RefillStep
+from dev_org.model.backlog.backlog_refill import DraftMend
+from dev_org.model.backlog.decision_hold import read_statuses
+from dev_org.model.board.board_holds import closed_by_body
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from dev_org.core.backlog_refill import Candidate
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.board_loop import BoardLoop
-    from dev_org.core.refill_hotspots import Hotspot
-    from dev_org.gateway.github import GitHubAdapter
+    from dev_org.adapters.gateway.github import GitHubAdapter
+    from dev_org.core.board.loop.board_loop import BoardLoop
+    from dev_org.model.backlog.backlog_refill import Candidate
+    from dev_org.model.backlog.refill_hotspots import Hotspot
+    from dev_org.model.board.board import BoardIssue
 
 
 def idle_refill_step(

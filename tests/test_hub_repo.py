@@ -14,11 +14,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from dev_org import settings, workspace_wiring
 from dev_org.cli import build_parser
-from dev_org.hub_repo import DEFAULT_REPOSITORY, hub_repository
-from dev_org.loop_wiring import escalation as escalation_wiring
-from dev_org.state.forms import CONFIG_DIR_ENV
+from dev_org.foundation.state.forms import CONFIG_DIR_ENV
+from dev_org.foundation.support.hub_repo import DEFAULT_REPOSITORY, hub_repository
+from dev_org.service import settings
+from dev_org.service.hosts import workspace_wiring
+from dev_org.service.loop.loop_wiring import escalation as escalation_wiring
 
 if TYPE_CHECKING:
     import pathlib

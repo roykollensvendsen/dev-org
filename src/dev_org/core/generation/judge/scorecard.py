@@ -10,7 +10,7 @@ for a candidate nor against it. Unknown is never a pass (GEN-R29).
 This module composes the tiers and computes their verdicts from the recorded
 or fixture numbers its caller hands in (the tiers' measures are the task-set
 and suite slices, already delivered). It writes no record and keeps no
-state; :mod:`dev_org.state.generations` writes the pair, and the verdicts
+state; :mod:`dev_org.foundation.state.generations` writes the pair, and the verdicts
 here are what a record's own numbers carry.
 """
 
@@ -19,14 +19,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from dev_org.core.builder_test import (
+from dev_org.core.generation.build.builder_test import (
     BUILDER_FLOOR,
     BUILDER_SET_SIZE,
     BUILDER_TOLERANCE,
     builder_verdict,
     name_builder_set,
 )
-from dev_org.core.tolerance import (
+from dev_org.core.generation.judge.tolerance import (
     TASK_SET_TOTAL,
     TASK_TOLERANCE,
     task_set_tolerance,

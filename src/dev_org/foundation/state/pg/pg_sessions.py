@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from dev_org.state.models import ClientSession
+from dev_org.foundation.state.models import ClientSession
 
 if TYPE_CHECKING:
     from psycopg import Connection

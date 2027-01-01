@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dev_org.core.slice_faults import parse_body, parse_issue
-from dev_org.core.view_demo import NO_DEMO_WORDS
+from dev_org.model.slices.slice_faults import parse_body, parse_issue
+from dev_org.model.slices.view_demo import NO_DEMO_WORDS
 
 VIEW_ISSUE = """## Why
 
@@ -16,7 +16,7 @@ The Layers grid hides the sub-levels.
 {demo}
 ## Expected files
 
-- src/dev_org/tui/layers.py
+- src/dev_org/entries/tui/layers.py
 - tests/test_layers.py
 
 ## Depends on
@@ -35,7 +35,7 @@ The Sub-levels view counts a module twice when it has two owners.
 
 ## Expected files
 
-- src/dev_org/tui/sublevels_data.py
+- src/dev_org/entries/tui/sublevels_data.py
 - tests/test_sublevels_data.py
 
 ## Depends on
@@ -72,5 +72,7 @@ def test_a_view_issue_that_only_changes_how_a_view_reads_data_needs_no_demo():
 
 
 def test_an_issue_outside_the_view_needs_no_demo():
-    body = VIEW_ISSUE.format(demo="").replace("src/dev_org/tui/layers.py", "src/dev_org/core/layers.py")
+    body = VIEW_ISSUE.format(demo="").replace(
+        "src/dev_org/entries/tui/layers.py", "src/dev_org/core/layers.py"
+    )
     assert parse_body(body).faults == ()

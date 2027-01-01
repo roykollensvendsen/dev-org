@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from dev_org.core.report import render
-from dev_org.core.report.model import Need, Period, Ratio, Report, Was
+from dev_org.core.observe.report.report import render
+from dev_org.core.observe.report.report.model import Need, Period, Ratio, Report, Was
 
 _HEAD_WIDTH = 40
 _BIG = 123_456_789

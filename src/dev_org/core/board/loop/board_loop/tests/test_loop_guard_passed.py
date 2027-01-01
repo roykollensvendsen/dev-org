@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core import loop_handover
-from dev_org.core.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
+from dev_org.core.board.loop import loop_handover
+from dev_org.core.board.loop.board_loop import BoardLoop, CheckoutStaleError, CheckoutStatus
 
 if TYPE_CHECKING:
     from pathlib import Path

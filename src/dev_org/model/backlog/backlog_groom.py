@@ -35,13 +35,18 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
-from dev_org.core.board import BoardIssue, priority_of, read_slice, slice_reasons
-from dev_org.core.labels import READY_LABEL, STOPPED_LABEL
-from dev_org.core.released_split import KeptPartial, open_if_whole
-from dev_org.core.waiting_blockers import MADE_READY_EVIDENCE, ready_relief_record, waiters_of, waiting_on
+from dev_org.model.board.board import BoardIssue, priority_of, read_slice, slice_reasons
+from dev_org.model.board.waiting_blockers import (
+    MADE_READY_EVIDENCE,
+    ready_relief_record,
+    waiters_of,
+    waiting_on,
+)
+from dev_org.model.names.labels import READY_LABEL, STOPPED_LABEL
+from dev_org.model.slices.released_split import KeptPartial, open_if_whole
 
 if TYPE_CHECKING:
-    from dev_org.core.groom_hold import FailedProposals
+    from dev_org.core.plan.groom.groom_hold import FailedProposals
 
 GROOM_MARKER = "<!-- devorg:groom -->"
 SPLIT_REASON = "it must be split first"

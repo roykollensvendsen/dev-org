@@ -1,6 +1,6 @@
 # The entry for local programs
 
-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
+Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
 
 ## What it is for
 
@@ -49,12 +49,12 @@ and not compared with it. Never treat them as proof of who is calling.
 
 ## What it may use
 
-Only `dev_org.core.comm`, `dev_org.entry_service`, `dev_org.identity`,
-`dev_org.issued_tokens`, `dev_org.policy.engine`, `dev_org.state.local_api_client`
-and `dev_org.state.models`.
-Never use `dev_org.mcp`, the entry for AI tools: the two share code only below them.
+Only `dev_org.core.run.sessions.comm`, `dev_org.service.loop.entry_service`, `dev_org.foundation.support.identity`,
+`dev_org.foundation.support.issued_tokens`, `dev_org.foundation.policy.engine`, `dev_org.foundation.state.local_api_client`
+and `dev_org.foundation.state.models`.
+Never use `dev_org.entries.api.mcp`, the entry for AI tools: the two share code only below them.
 
 ## Skills it loads
 
-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
-- [dev-org-delivery-verification](../../../skills/dev-org-delivery-verification/SKILL.md)
+- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
+- [dev-org-delivery-verification](../../../../../skills/dev-org-delivery-verification/SKILL.md)

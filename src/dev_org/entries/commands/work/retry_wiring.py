@@ -1,6 +1,6 @@
 """Put the retry gate in front of the loop's pick (issue #2029).
 
-The gate (``dev_org.core.retry_gate``, issue #1984) holds the policy: an issue
+The gate (``dev_org.core.delivery.attempts.retry_gate``, issue #1984) holds the policy: an issue
 whose last failure has no ``failure.diagnosed`` record waits, and one whose
 diagnosis named a fix in a pull request waits until it merged. This seam is
 where the command hands it to the loop, so the core keeps knowing only
@@ -20,13 +20,13 @@ import dataclasses
 import json
 from typing import TYPE_CHECKING
 
-from dev_org.core.retry_gate import RetryGate
+from dev_org.core.delivery.attempts.retry_gate import RetryGate
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
 
-    from dev_org.core.board import BoardIssue
+    from dev_org.model.board.board import BoardIssue
 
     Select = Callable[..., BoardIssue | None]
 

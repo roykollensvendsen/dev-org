@@ -15,21 +15,21 @@ import threading
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.core.board_files import declared_files, files_overlap
-from dev_org.core.board_loop.delivered import pull_request_facts
-from dev_org.core.board_loop.selection import issue_number
-from dev_org.core.board_loop.silent_lanes import join_watching
-from dev_org.core.limits import Places, lanes_for
+from dev_org.core.board.loop.board_loop.delivered import pull_request_facts
+from dev_org.core.board.loop.board_loop.selection import issue_number
+from dev_org.core.board.loop.board_loop.silent_lanes import join_watching
+from dev_org.core.board.loop.limits import Places, lanes_for
+from dev_org.model.board.board_files import declared_files, files_overlap
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping
 
-    from dev_org.core.board import BoardIssue
-    from dev_org.core.board_loop.engine_lanes import EngineLanes
-    from dev_org.core.board_loop.hub_pause import HubPause
-    from dev_org.core.board_loop.provider_pause import ProviderPause
-    from dev_org.core.board_loop.silent_lanes import SilenceWatch
-    from dev_org.core.log import LoopLog
+    from dev_org.core.board.loop.board_loop.engine_lanes import EngineLanes
+    from dev_org.core.board.loop.board_loop.hub_pause import HubPause
+    from dev_org.core.board.loop.board_loop.provider_pause import ProviderPause
+    from dev_org.core.board.loop.board_loop.silent_lanes import SilenceWatch
+    from dev_org.core.observe.log.log import LoopLog
+    from dev_org.model.board.board import BoardIssue
 
 #: How long a graceful restart waits for a delivery that is still writing code
 #: before it restarts at once and adopts the running delivery (t-GH-878). A

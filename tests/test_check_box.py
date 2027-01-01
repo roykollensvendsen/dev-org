@@ -7,16 +7,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.core.board_loop.policy import (
+from dev_org.adapters.machines.runtime.check_box import CheckBox
+from dev_org.adapters.machines.runtime.tools import ToolMissingError, first_tool
+from dev_org.core.board.loop.board_loop.policy import (
     DETERMINISTIC_FAILURE_REASONS,
     TRANSIENT_FAILURE_REASONS,
     failure_engine,
     failure_reason,
 )
-from dev_org.core.delivery.tests.test_delivery import _make_runner
-from dev_org.core.delivery_error import ENVIRONMENT_FAULT, MissingToolError
-from dev_org.runtime.check_box import CheckBox
-from dev_org.runtime.tools import ToolMissingError, first_tool
+from dev_org.core.delivery.steps.delivery.tests.test_delivery import _make_runner
+from dev_org.model.contracts.delivery_error import ENVIRONMENT_FAULT, MissingToolError
 
 if TYPE_CHECKING:
     import pathlib

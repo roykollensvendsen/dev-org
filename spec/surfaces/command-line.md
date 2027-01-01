@@ -549,7 +549,7 @@ Today: there is no way through the hub, so a client would need the store's addre
 
 **CLI-R41** `target` A token given by `dev-org login` may carry an end time. After that time it is refused like a token taken back, with exit code 4.
 Today: `dev-org login voice --days <n>` sets the end time, and the voice tools refuse the token after it. No command on another machine reads such a token yet, so none exits with code 4 for it.
-Proof: `src/dev_org/voice/tests/test_login_end_time.py::test_a_voice_tool_answers_not_allowed_once_the_days_have_passed`.
+Proof: `src/dev_org/entries/voice/tests/test_login_end_time.py::test_a_voice_tool_answers_not_allowed_once_the_days_have_passed`.
 
 **CLI-R4** `target` No command waits for typed input: the command is the confirmation. A dry run makes every check the real command makes (DEL-R34). It changes nothing, and exits as the real command would. Its last line is `nothing was` and the command's own word: `started`, `stopped`, `sent`, `answered`, `approved`. See CLI-E9 and CLI-E10.
 Today: only `deliver` and `work` take `--dry-run`.
@@ -708,7 +708,7 @@ Today: `status` lists running deliveries under RUNNING (CLI-R11), but no test na
 Proof: `tests/test_cli_status.py::test_next_names_the_pick_with_why_and_when`, `tests/test_cli_status.py::test_next_with_several_ready_names_what_decided`, `tests/test_cli_status.py::test_next_when_the_loop_is_stopped_says_when_it_would_start`, `tests/test_cli_status.py::test_next_counts_every_other_open_issue_once_on_the_line_of_its_cause`, `tests/test_cli_status.py::test_next_when_nothing_is_ready_says_soonest_and_exits_zero` and `tests/test_cli_status.py::test_next_with_no_open_issues_says_so`.
 
 **CLI-R22** `built` `show` prints the issue, the read line, then the rows below in this order. A row with no answer yet says so in words. See CLI-E4, CLI-E5 and CLI-E6.
-Proof: `src/dev_org/commands/status/tests/test_cli_show.py::test_show_prints_the_issue_then_the_read_line_then_the_rows_in_order`, `src/dev_org/commands/status/tests/test_cli_show.py::test_show_rows_hold_the_story_facts`, `src/dev_org/commands/status/tests/test_cli_show.py::test_a_row_with_no_answer_yet_says_so_in_words`, `src/dev_org/commands/status/tests/test_cli_show.py::test_show_of_a_waiting_issue_shows_waits_and_ready_and_no_attempt_rows`, `src/dev_org/commands/status/tests/test_cli_show.py::test_show_of_a_needs_you_issue_reads_the_question_and_the_command` and `src/dev_org/commands/status/tests/test_cli_show.py::test_show_of_a_partial_issue_shows_the_split_above_its_yes`.
+Proof: `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_show_prints_the_issue_then_the_read_line_then_the_rows_in_order`, `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_show_rows_hold_the_story_facts`, `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_a_row_with_no_answer_yet_says_so_in_words`, `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_show_of_a_waiting_issue_shows_waits_and_ready_and_no_attempt_rows`, `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_show_of_a_needs_you_issue_reads_the_question_and_the_command` and `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_show_of_a_partial_issue_shows_the_split_above_its_yes`.
 
 | Row | Shown | Holds |
 |---|---|---|
@@ -723,10 +723,10 @@ Proof: `src/dev_org/commands/status/tests/test_cli_show.py::test_show_prints_the
 | `you` | always | what is asked, in full, then the command; or `nothing is asked of you` |
 
 **CLI-R23** `built` `transcript` prints the newest five entries of the newest attempt, oldest first, under a header that says whose account it is. It never shows a password, token, key or connection string: `[REDACTED]` stands in its place. It never shows the value of an environment variable, the content of a file, or another project's transcript. `--all` prints every entry of the attempt, and adds the engine's private reasoning, which the header's count leaves out. See CLI-E7.
-Proof: `src/dev_org/commands/status/tests/test_cli_show.py::test_transcript_prints_the_newest_five_of_the_newest_attempt_oldest_first`, `src/dev_org/commands/status/tests/test_cli_show.py::test_transcript_header_says_whose_account_it_is`, `src/dev_org/commands/status/tests/test_cli_show.py::test_transcript_redacts_every_secret`, `src/dev_org/commands/status/tests/test_cli_show.py::test_transcript_shows_no_environment_value_and_no_file_content`, `src/dev_org/commands/status/tests/test_cli_show.py::test_transcript_all_prints_every_entry_and_adds_the_reasoning`, `src/dev_org/commands/status/tests/test_cli_show.py::test_transcript_reads_only_the_attempt_own_session` and `src/dev_org/commands/status/tests/test_cli_show.py::test_transcript_of_an_issue_with_no_attempt_says_so_and_exits_zero`.
+Proof: `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_transcript_prints_the_newest_five_of_the_newest_attempt_oldest_first`, `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_transcript_header_says_whose_account_it_is`, `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_transcript_redacts_every_secret`, `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_transcript_shows_no_environment_value_and_no_file_content`, `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_transcript_all_prints_every_entry_and_adds_the_reasoning`, `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_transcript_reads_only_the_attempt_own_session` and `src/dev_org/entries/commands/status/tests/test_cli_show.py::test_transcript_of_an_issue_with_no_attempt_says_so_and_exits_zero`.
 
 **CLI-R24** `target` `doctor` makes the checks DEL-R32 names, one row each: name, state and what was found. The state is `ok`, `note` or `MISSING`, in a column as wide as the widest state shown, plus two. Rows come in the order of DEL-E2, then notes, then what is missing, with the way to fix it. The two generation lines of GEN-R38 follow, after a blank line. The first line is `all 14 in place` or `1 of 14 missing: model`, then `, 1 note` when there are notes. The exit code is 1 when a delivery needs what is missing. A source that is down is a finding here, so `doctor` never exits 3. A credential's place is named, never its value. `whoami` says who the caller is, how dev-org knows, and which action classes the caller may use. See CLI-E11 and CLI-E20.
-Today: `doctor` exists and makes every check DEL-E2 shows, its rows proven by `src/dev_org/commands/status/tests/test_cli_show.py`; `whoami` does not exist yet.
+Today: `doctor` exists and makes every check DEL-E2 shows, its rows proven by `src/dev_org/entries/commands/status/tests/test_cli_show.py`; `whoami` does not exist yet.
 
 ### Commands that change something
 
@@ -1132,7 +1132,7 @@ Stable: the schema names, the field names shown, the state words, the four kinds
 | What an attempt used, as the engine reported it | Cost is not recorded. |
 | `flow` in six rows, with a median lead time from picked to merged | Two lines, with a mean lead time in seconds and a summed CI time. |
 | `--json` on every command, with named shapes | `flow` and `ready-check` only, in two shapes. |
-| Help in one fixed form, with examples that work | `--help` still lists the commands flat, but each `--help` adds a fixed block (purpose, examples, options, exit codes, see also) from `dev_org.commands.help`, and `init` is marked `(not built yet)`. The full grouped listing of CLI-E12 is not there yet. |
+| Help in one fixed form, with examples that work | `--help` still lists the commands flat, but each `--help` adds a fixed block (purpose, examples, options, exit codes, see also) from `dev_org.entries.commands.help`, and `init` is marked `(not built yet)`. The full grouped listing of CLI-E12 is not there yet. |
 | `doctor`, `whoami`, `--version` | `dev-org --version` prints the version; `whoami` does not exist. |
 
 ## Decisions

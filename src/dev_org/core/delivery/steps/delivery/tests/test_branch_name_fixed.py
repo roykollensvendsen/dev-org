@@ -14,9 +14,9 @@ from typing import TYPE_CHECKING
 import pytest
 from tests.test_stopped_note_posted import ISSUE, _Board, _Rig
 
-from dev_org.agents.scripted_engine import ScriptedEngine
-from dev_org.core.branches import delivery_branch, is_delivery_branch
-from dev_org.core.delivery.tests.test_draft_closes_after_three import _git
+from dev_org.adapters.agents.scripted_engine import ScriptedEngine
+from dev_org.core.delivery.steps.delivery.tests.test_draft_closes_after_three import _git
+from dev_org.model.names.branches import delivery_branch, is_delivery_branch
 
 if TYPE_CHECKING:
     import pathlib

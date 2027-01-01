@@ -8,15 +8,15 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org.commands import who
-from dev_org.core.board_files import EXPERT_LIMIT
-from dev_org.rest.socket_server import ROUTES
+from dev_org.entries.api.rest.socket_server import ROUTES
+from dev_org.entries.commands import who
+from dev_org.model.board.board_files import EXPERT_LIMIT
 
 if TYPE_CHECKING:
     import pytest
 
-ROOT = Path(__file__).resolve().parents[4]
-FOLDER = ROOT / "src" / "dev_org" / "rest"
+ROOT = Path(__file__).resolve().parents[6]
+FOLDER = ROOT / "src" / "dev_org" / "entries" / "api" / "rest"
 GUIDE = FOLDER / "AGENTS.md"
 
 
@@ -64,7 +64,7 @@ def test_the_guide_names_the_modules_the_folder_may_use() -> None:
     allowed, forbidden = _sections(GUIDE.read_text(encoding="utf-8"))["What it may use"].split("Never use ")
     uses = tomllib.loads((FOLDER / "module.toml").read_text(encoding="utf-8"))["module"]["uses"]
     assert re.findall(r"`(dev_org\.[a-z_.]+)`", allowed) == uses
-    assert forbidden.startswith("`dev_org.mcp`, the entry for AI tools")
+    assert forbidden.startswith("`dev_org.entries.api.mcp`, the entry for AI tools")
 
 
 def test_the_skills_the_guide_loads_exist() -> None:
@@ -75,14 +75,14 @@ def test_the_skills_the_guide_loads_exist() -> None:
 
 
 def test_who_names_the_guide_as_the_module_expert(capsys: pytest.CaptureFixture[str]) -> None:
-    args = argparse.Namespace(target="src/dev_org/rest/service.py", json=False)
+    args = argparse.Namespace(target="src/dev_org/entries/api/rest/service.py", json=False)
     assert who.who(args, root=ROOT) == 0
-    assert "module expert: src/dev_org/rest/AGENTS.md" in capsys.readouterr().out
+    assert "module expert: src/dev_org/entries/api/rest/AGENTS.md" in capsys.readouterr().out
 
 
 def test_every_python_file_in_the_folder_is_named_in_the_guide() -> None:
     missing = _unnamed(FOLDER, GUIDE.read_text(encoding="utf-8"))
-    assert missing == [], f"src/dev_org/rest/AGENTS.md does not name {', '.join(missing)}"
+    assert missing == [], f"src/dev_org/entries/api/rest/AGENTS.md does not name {', '.join(missing)}"
 
 
 def test_a_file_the_guide_does_not_list_is_found(tmp_path: Path) -> None:

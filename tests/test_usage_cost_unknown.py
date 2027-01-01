@@ -11,9 +11,9 @@ from decimal import Decimal
 
 import pytest
 
-from dev_org.core.delivery import pricing
-from dev_org.core.log import cost_line
-from dev_org.core.money import record_cost
+from dev_org.core.delivery.steps.delivery import pricing
+from dev_org.core.observe.log.log import cost_line
+from dev_org.model.results.money import record_cost
 
 _MODEL = "engy/deepseek-v4-flash-0731"
 
@@ -40,7 +40,7 @@ def test_a_record_costs_its_tokens_times_its_own_price(monkeypatch: pytest.Monke
     assert before == ("USD", Decimal("0.036"))
     raised = pricing.ModelPrice("USD", Decimal(9), Decimal(9), "a later sheet")
     # The price table changes after the record was written.
-    monkeypatch.setattr("dev_org.core.delivery.pricing._MODEL_PRICES", {_MODEL: raised})
+    monkeypatch.setattr("dev_org.core.delivery.steps.delivery.pricing._MODEL_PRICES", {_MODEL: raised})
     assert pricing.model_price(_MODEL) == raised
     assert record_cost(_record()) == before
     assert cost_line([_record()]) == "USD 0.04"

@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dev_org.cli_errors import CliError, Exit
-from dev_org.commands import quality as quality_command
-from dev_org.core import quality_door
-from dev_org.core.adapter_contracts.language import FileFacts
-from dev_org.core.quality import edges, propagation
+from dev_org.core.observe.quality import quality_door
+from dev_org.core.observe.quality.quality import edges, propagation
+from dev_org.entries.commands import quality as quality_command
+from dev_org.model.contracts.adapter_contracts.language import FileFacts
+from dev_org.service.loop.cli_errors import CliError, Exit
 
 if TYPE_CHECKING:
     from pathlib import Path

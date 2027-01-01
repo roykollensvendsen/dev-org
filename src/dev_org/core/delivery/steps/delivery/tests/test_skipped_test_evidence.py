@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 
-from dev_org.core import ci_budget
-from dev_org.core.delivery.pr_body import PrBodyMixin
-from dev_org.core.junit_results import junit_result_for, results_by_name
-from dev_org.core.lifecycle import AttemptOutcome, attempt_outcome, criterion_evidence
+from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin
+from dev_org.core.merge.ci import ci_budget
+from dev_org.model.board.lifecycle import AttemptOutcome, attempt_outcome, criterion_evidence
+from dev_org.model.results.junit_results import junit_result_for, results_by_name
 
 _STORE = "tests/test_store.py::test_saves_row"
 _OK = "tests/test_ok.py::test_works"

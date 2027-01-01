@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from dev_org.core.already_on_main import ON_MAIN
-from dev_org.core.board_loop.provider_pause import ProviderRefusal
-from dev_org.core.delivery_error import ENVIRONMENT_FAULT
+from dev_org.core.board.loop.already_on_main import ON_MAIN
+from dev_org.core.board.loop.board_loop.provider_pause import ProviderRefusal
+from dev_org.model.contracts.delivery_error import ENVIRONMENT_FAULT
 
 #: The failure reasons a retry can pass on the next try (t-GH-752): the
 #: engine's channel closed, the attempt ran out of time, the engine made no
@@ -80,7 +80,7 @@ def failure_reason(error: Exception) -> str | None:
     """The failure's reason code, when its exception names one (t-GH-752).
 
     A delivery signals *why* it failed the same way
-    :class:`~dev_org.core.delivery_error.DeliveryRefusedError` signals its
+    :class:`~dev_org.model.contracts.delivery_error.DeliveryRefusedError` signals its
     diagnosis: on the exception itself. The loop's contract is
     that a failure carries a ``reason`` attribute holding a code such as
     ``engine_closed``; a failure that names none (a bare error, a refusal)

@@ -14,14 +14,14 @@ import pathlib
 import types
 from datetime import UTC, datetime, timedelta
 
-from dev_org import cli_shell
-from dev_org.agents.quality_python import complexity
-from dev_org.commands import flow as flow_cmd
-from dev_org.core.flow import FlowView
-from dev_org.core.flow import events as events_module
-from dev_org.core.flow.events import CheckTime, check_time
-from dev_org.state.models import Attempt, CiWaitCondition, Event, Task
-from dev_org.state.store import InMemoryStore
+from dev_org.adapters.agents.quality_python import complexity
+from dev_org.core.observe.flow.flow import FlowView
+from dev_org.core.observe.flow.flow import events as events_module
+from dev_org.core.observe.flow.flow.events import CheckTime, check_time
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.commands import flow as flow_cmd
+from dev_org.foundation.state.models import Attempt, CiWaitCondition, Event, Task
+from dev_org.foundation.state.store import InMemoryStore
 
 NOW = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 

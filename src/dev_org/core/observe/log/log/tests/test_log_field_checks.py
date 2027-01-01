@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from dev_org.core.log import schema
-from dev_org.core.log.schema import InvalidRecordError, make_record
+from dev_org.core.observe.log.log import schema
+from dev_org.core.observe.log.log.schema import InvalidRecordError, make_record
 
 _EVENT = "some.event"
 

@@ -23,16 +23,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from dev_org import board_wiring, cli_shell, settings
-from dev_org.cli_shell import issue_arg, no_such_issue, unreachable, usage
-from dev_org.commands import issue_size as issue_size_lines
-from dev_org.core.slice_check_door import DeliveryError, parse_body, read_slice, size_advice
+from dev_org.core.plan.slices.slice_check_door import DeliveryError, parse_body, read_slice, size_advice
+from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli import issue_size as issue_size_lines
+from dev_org.entries.cli.cli_shell import issue_arg, no_such_issue, unreachable, usage
+from dev_org.service import settings
+from dev_org.service.hosts import board_wiring
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterable
 
-    from dev_org.core.slice_check_door import BoardIssue, ParsedSlice
+    from dev_org.core.plan.slices.slice_check_door import BoardIssue, ParsedSlice
 
 #: The GitHub repository the board commands read, the same default deliveries use.
 _REPO_DEFAULT = "roykollensvendsen/dev-org"

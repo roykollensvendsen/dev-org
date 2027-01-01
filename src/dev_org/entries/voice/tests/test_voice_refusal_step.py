@@ -17,15 +17,15 @@ import shutil
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from dev_org.voice.look import LookService
-from dev_org.voice.plugin import VoicePlugin
-from dev_org.voice.say import SIMULATED_PREFIX, check_say, split_sentences
-from dev_org.voice.say.steer import REFUSAL_SAYS
+from dev_org.entries.voice.look import LookService
+from dev_org.entries.voice.plugin import VoicePlugin
+from dev_org.entries.voice.say import SIMULATED_PREFIX, check_say, split_sentences
+from dev_org.entries.voice.say.steer import REFUSAL_SAYS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-ROOT = pathlib.Path(__file__).resolve().parents[4]
+ROOT = pathlib.Path(__file__).resolve().parents[5]
 FIXTURE = ROOT / "example" / "shop"
 NOW = datetime(2026, 12, 2, 8, 31, tzinfo=UTC)
 SAY_TEXT = "Keep the currency symbol in front of the amount."
