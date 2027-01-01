@@ -21,6 +21,7 @@ from dev_org.adapters.gateway import GitHubAdapter
 from dev_org.adapters.gateway import github as gh_module
 from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 from dev_org.model.contracts.adapter_contracts.gateway import (
+    BehindMainRefusedError,
     ClosedRefusedError,
     DraftRefusedError,
     GitPrAdapter,
@@ -470,14 +471,31 @@ def test_a_pr_closed_since_the_read_is_refused_by_name(monkeypatch):
     assert len(commands) == 1
 
 
-def test_main_that_keeps_moving_is_raised_after_the_second_ask(monkeypatch):
-    """The arm is asked for twice at most; a second refusal is raised as before."""
+def test_main_that_keeps_moving_is_refused_by_name_after_the_second_ask(monkeypatch):
+    """The arm is asked for twice at most; a second "base moved" is the named behind-main refusal.
+
+    PR #6665 was 20 commits behind main with nothing landing; both asks failed,
+    and the plain error ended the whole merge pass (issue #6688).
+    """
     _wire_gh(monkeypatch)
     adapter = make_adapter()
     commands = _base_moving(adapter, times=5)
 
-    with pytest.raises(RuntimeError, match="Base branch was modified"):
-        adapter.arm_auto_merge(pr="3664", actor="promotion-service", context={})
+    with pytest.raises(BehindMainRefusedError, match="Base branch was modified"):
+        adapter.arm_auto_merge(pr="6665", actor="promotion-service", context={})
+
+    assert len(commands) == 2
+
+
+def test_a_head_branch_still_out_of_date_is_refused_by_name(monkeypatch):
+    """A second "Head branch is out of date" is the named behind-main refusal too (issue #6688)."""
+    _wire_gh(monkeypatch)
+    adapter = make_adapter()
+    refusal = "GraphQL: Head branch is out of date. Review and try the merge again. (mergePullRequest)"
+    commands = _base_moving(adapter, times=5, refusal=refusal)
+
+    with pytest.raises(BehindMainRefusedError, match="out of date"):
+        adapter.arm_auto_merge(pr="6665", actor="promotion-service", context={})
 
     assert len(commands) == 2
 

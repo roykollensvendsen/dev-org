@@ -69,6 +69,12 @@ for "Base branch was modified". Adding it raised the minor version to 1.12.
 criteria its body holds, so the iteration report can give the partial share
 for two and for three criteria (BOARD-R26, issue #5700). The fields it gave
 before are unchanged. Adding it raised the minor version to 1.13.
+`MergeAdapter.arm_auto_merge` raises `BehindMainRefusedError`, a
+`RuntimeError` defined in `dev_org.model.contracts.adapter_contracts.gateway`,
+when GitHub still answers "Base branch was modified" or "Head branch is out
+of date" after the one extra ask: the branch stays behind main (issue #6688).
+A caller that caught every refusal still catches it. Adding it raised the
+minor version to 1.14.
 
 A consumer names it as `dev_org.adapters.gateway:gateway@1`. A change that breaks a
 consumer raises the major version and is a manager's issue (MOD-R3).

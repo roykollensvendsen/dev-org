@@ -26,6 +26,7 @@ from dev_org.adapters.gateway.github.shapes import (
     unfinished_checks,
 )
 from dev_org.model.contracts.adapter_contracts.gateway import (
+    BehindMainRefusedError,
     ClosedRefusedError,
     DraftRefusedError,
     RebaseRefusedError,
@@ -48,6 +49,8 @@ _NAMED_REFUSALS: tuple[tuple[str, type[RuntimeError]], ...] = (
     ("can't be rebased", RebaseRefusedError),  # an early commit conflicts with main (issue #4727)
     ("pull request is a draft", DraftRefusedError),  # drafted by another pass since the read (issue #4868)
     ("pull request is closed", ClosedRefusedError),  # closed since the pass read it (issue #5014)
+    # Reached only after the second ask: the branch stays behind main (issue #6688).
+    *((words, BehindMainRefusedError) for words in _BEHIND_MAIN),
 )
 # GitHub's words when a PR has no auto-merge left to turn off, such as one closed since it was read
 # (PR #3735), lower case.
@@ -291,7 +294,10 @@ class GitHubPullsMixin(GitHubClient):
         merge with "Base branch was modified" (PR #3664). The PR is then behind
         main, so the arm is asked for once more and GitHub arms it instead.
         "Head branch is out of date" is the same race seen a moment later
-        (PR #4997), and is asked for once more too.
+        (PR #4997), and is asked for once more too. When the second ask gets
+        either answer again, the branch stays behind main, as PR #6665 did on
+        01.01; that is raised as the contract's ``BehindMainRefusedError``
+        (issue #6688).
 
         GitHub refuses with "This branch can't be rebased" when one commit
         conflicts with main though the whole branch does not (PR #4625); that
