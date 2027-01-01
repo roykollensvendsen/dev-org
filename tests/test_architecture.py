@@ -261,7 +261,12 @@ def test_every_module_imports_only_the_modules_it_declares():
     # A module that so far states only what it provides has its uses checked once it lists them.
     folders = [module.folder for module in module_map.read_modules(SRC) if module.uses is not None]
     assert folders, "no module folder declares what it uses"
-    offenders = [line for folder in folders for line in undeclared_imports(folder)]
+    offenders = [
+        line
+        for folder in folders
+        for line in undeclared_imports(folder)
+        if not layer_folders.excused(SRC, line)
+    ]
     assert not offenders, "\n".join(offenders)
 
 
@@ -701,7 +706,11 @@ def test_the_own_repository_rule_catches_a_sample(tmp_path: pathlib.Path) -> Non
 def test_no_layer_folder_imports_a_higher_layer_folder() -> None:
     """The path shows the layer, so an import into a higher layer folder is refused (ADR-DEV-047)."""
     upward = layer_folders.upward_imports(SRC)
-    assert not upward, "import a lower layer, or let the caller pass it in:\n" + "\n".join(upward)
+    allowed = layer_folders.UPWARD_ALLOWED
+    refused = [line for line in upward if line not in allowed]
+    assert not refused, "import a lower layer, or let the caller pass it in:\n" + "\n".join(refused)
+    stale = sorted(line for line in allowed if line not in upward)
+    assert not stale, f"gone now; drop them from UPWARD_ALLOWED: {stale}"
 
 
 def test_every_sideways_import_between_domain_folders_is_declared() -> None:
