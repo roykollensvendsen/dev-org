@@ -6,8 +6,21 @@
 [module]
 name = "dev_org.service.journal"
 purpose = "Events into records, the follow view and the quality history."
-# No uses yet: listing them turns on the full import check, which this code
-# did not have before the move and does not pass; an issue turns it on.
+uses = [
+    "dev_org.adapters.agents",
+    "dev_org.core.board",
+    "dev_org.core.delivery",
+    "dev_org.core.generation",
+    "dev_org.core.observe",
+    "dev_org.foundation.state",
+    "dev_org.foundation.support",
+    "dev_org.model.contracts",
+    "dev_org.model.names",
+    "dev_org.model.results",
+    "dev_org.model.slices",
+    "dev_org.service.hosts",
+    "dev_org.service.settings",
+]
 
 # Who looks after the domain folder: read by dev-org who and the delivery brief.
 [maintainers]

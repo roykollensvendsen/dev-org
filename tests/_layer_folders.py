@@ -124,18 +124,69 @@ SIDEWAYS_ALLOWED: dict[str, str] = {
     "core/board -> core/run": "1 import imports against the domain order, kept by the move; cut after it (ADR-DEV-047)",
     "core/generation -> core/observe": "1 import imports against the domain order, kept by the move; cut after it (ADR-DEV-047)",
     "model/slices -> model/board": "2 imports imports against the domain order, kept by the move; cut after it (ADR-DEV-047)",
-    "service/board -> service/delivery": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/board -> service/hosts": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/board -> service/loop": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/board -> service/settings": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/delivery -> service/hosts": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/delivery -> service/journal": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/delivery -> service/loop": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/delivery -> service/settings": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/hosts -> service/settings": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/journal -> service/hosts": "in the domain order; the folder lists no uses yet, so its import check stays off",
-    "service/journal -> service/settings": "in the domain order; the folder lists no uses yet, so its import check stays off",
 }
+
+#: Why a service domain may import a concrete adapter's name that no contract carries (issue #6677).
+WIRING = "service wiring picks the concrete adapter (ADR-DEV-012); the name is in no contract yet"
+
+#: Imports of a name a contract-providing module does not provide, as ``importer -> owner.part``,
+#: each with its reason; the list may only shrink. Seeded by issue #6677, when the four service
+#: domains of the folder move declared their uses and the contract check first read their code.
+UNPROVIDED_ALLOWED: dict[str, str] = {
+    f"dev_org.service.{importer} -> dev_org.{part}": WIRING
+    for importer, parts in {
+        "board": (
+            "adapters.gateway.board_dir",
+            "adapters.gateway.clock",
+            "adapters.gateway.engine_script",
+            "adapters.gateway.github_dir",
+            "adapters.gateway.migration",
+            "adapters.gateway.scenario",
+        ),
+        "delivery": (
+            "adapters.agents.diagnosis_engine",
+            "adapters.agents.engine_settings",
+            "adapters.agents.reading_session",
+            "adapters.agents.registry",
+            "adapters.agents.session_history",
+            "adapters.agents.session_store",
+            "core.delivery.steps.delivery.DeliveryError",
+            "core.delivery.steps.delivery.DeliveryRefusedError",
+            "core.delivery.steps.delivery.DeliveryRunner",
+            "core.delivery.steps.delivery.checks",
+            "core.delivery.steps.delivery.default_worktrees_root",
+            "core.delivery.steps.delivery.ensure_delivery_workspace",
+            "core.delivery.steps.delivery.git_auth",
+            "core.delivery.steps.delivery.make_policy",
+            "core.delivery.steps.delivery.red_tests",
+        ),
+        "hosts": (
+            "adapters.agents.ssh",
+            "adapters.gateway.board_dir",
+            "adapters.gateway.board_read",
+            "adapters.gateway.clock",
+            "adapters.gateway.dependency_reads",
+            "adapters.gateway.github_dir",
+            "adapters.gateway.service",
+            "adapters.gateway.ssh_host",
+        ),
+        "journal": ("adapters.agents.move", "adapters.agents.quality_python", "adapters.agents.quality_rust"),
+    }.items()
+    for part in parts
+}
+
+_UNPROVIDED = re.compile(r"^(\S+) imports (\S+), which (\S+) does not provide \(.+\)$")
+
+
+def unprovided_key(line: str) -> str | None:
+    """The ``importer -> owner.part`` key of a contract check's refusal, or None for another line."""
+    match = _UNPROVIDED.match(line)
+    if match is None:
+        return None
+    importer, target, owner = match.groups()
+    part = target.removeprefix(f"{owner}.").split(".")[0]
+    return f"{importer} -> {owner}.{part}"
+
 
 #: Imports into a higher layer folder, as ``file: target``, each with its reason; the list may only shrink.
 #: The scripted move of ADR-DEV-047 writes the ones it finds and does not cut code to remove them.
@@ -147,11 +198,13 @@ _UNDECLARED = re.compile(r"^(\S+) \((.+?)\) imports (\S+), which it does not dec
 
 
 def excused(src: pathlib.Path, line: str) -> bool:
-    """Whether a module check's refusal is a sideways or upward import the lists above allow.
+    """Whether a module check's refusal is a sideways, upward or unprovided import the lists above allow.
 
     The refusal names the module, the file's name and the target; the file
     may sit in a folder below the module's own.
     """
+    if unprovided_key(line) in UNPROVIDED_ALLOWED:
+        return True
     match = _UNDECLARED.match(line)
     if match is None:
         return False

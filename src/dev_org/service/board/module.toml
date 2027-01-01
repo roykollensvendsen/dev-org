@@ -6,8 +6,20 @@
 [module]
 name = "dev_org.service.board"
 purpose = "The board and pull request adapters the reading commands use."
-# No uses yet: listing them turns on the full import check, which this code
-# did not have before the move and does not pass; an issue turns it on.
+uses = [
+    "dev_org.adapters.gateway",
+    "dev_org.core.board",
+    "dev_org.core.generation",
+    "dev_org.core.merge",
+    "dev_org.foundation.state",
+    "dev_org.model.board",
+    "dev_org.model.contracts",
+    "dev_org.model.results",
+    "dev_org.service.delivery",
+    "dev_org.service.hosts",
+    "dev_org.service.loop",
+    "dev_org.service.settings",
+]
 
 # Who looks after the domain folder: read by dev-org who and the delivery brief.
 [maintainers]
