@@ -172,6 +172,8 @@ def test_a_retry_whose_pr_merged_after_the_pick_stops_in_its_first_step() -> Non
         gateway=_StopGateway(),
         _emit=emitted.append,
         _branch_for=lambda _task, _issue: "dev-org/2-b",
+        ready_author_of=None,
+        operator_login=None,
         _ensure_clean_workspace=lambda *_a, **_k: pytest.fail("the workspace step ran"),
         _emit_delivery_ended=lambda external_id, **kw: ended.append({"issue": external_id, **kw}),
     )

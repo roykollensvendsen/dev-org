@@ -68,6 +68,7 @@ def test_a_new_runner_starts_with_todays_values(tmp_path: pathlib.Path) -> None:
         "_ended_facts": {},
         "_delivery_branch": "",
         "_continued_pr": None,
+        "ready_author_of": None,
     }
     assert re.fullmatch(r"ses-[0-9a-f]{12}", session_id)
     before = datetime.now(UTC)

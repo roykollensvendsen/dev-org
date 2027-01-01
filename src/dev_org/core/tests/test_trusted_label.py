@@ -12,9 +12,9 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 
 from dev_org.agents.scripted_engine import ScriptedEngine
+from dev_org.core.board_holds import UNREADABLE_WHY, UNTRUSTED_TEXT
 from dev_org.core.delivery import DeliveryRefusedError, DeliveryRunner
 from dev_org.core.delivery.tests.test_draft_closes_after_three import _Gateway, _git, _repo
-from dev_org.core.trusted_text import UNREADABLE_WHY, UNTRUSTED_TEXT
 
 if TYPE_CHECKING:
     import pathlib

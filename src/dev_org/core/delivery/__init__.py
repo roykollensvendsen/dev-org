@@ -27,6 +27,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core import attempt_count, draft_end, draft_retry, retry_failures, stranded_drafts
+from dev_org.core.board_holds import refuse_untrusted_ready
 from dev_org.core.branches import _issue_number, delivery_branch, is_delivery_branch, issue_slug
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.delivery import endings, on_main, stopped_note
@@ -62,7 +63,6 @@ from dev_org.core.delivery_identity import DELIVERY_AUTHOR_NAME as DELIVERY_AUTH
 from dev_org.core.delivery_identity import delivery_identity as delivery_identity
 from dev_org.core.labels import NEEDS_SPLIT_LABEL as LABEL_NEEDS_SPLIT
 from dev_org.core.labels import PARTIAL_LABEL as LABEL_PARTIAL
-from dev_org.core.trusted_text import refuse_untrusted_ready
 from dev_org.core.workspace import worktrees
 from dev_org.policy.engine import CREATE_PR, PUBLISH_BRANCH, PolicyEngine, Rule
 from dev_org.state import forms
