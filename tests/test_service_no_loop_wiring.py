@@ -108,7 +108,12 @@ def test_one_look_journals_without_the_services_merge_pass(
     assert look(argparse.Namespace(repo="owner/repo"), lambda: None, deliver, parts) == 0
 
     lines = (tmp_path / "follow.jsonl").read_text(encoding="utf-8").splitlines()
-    assert [json.loads(line)["event_type"] for line in lines] == ["loop.no_eligible"]
+    # The look's own event sits between the loop's start and its stop (CLI-R39).
+    assert [json.loads(line)["event_type"] for line in lines] == [
+        "loop.started",
+        "loop.no_eligible",
+        "loop.stopped",
+    ]
 
 
 def test_the_old_import_would_raise_the_propagation_cost(monkeypatch: pytest.MonkeyPatch) -> None:

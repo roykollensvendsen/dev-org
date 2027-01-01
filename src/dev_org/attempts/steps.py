@@ -30,7 +30,7 @@ from dev_org.attempts.records import (
 )
 from dev_org.core.adapter_contracts.board import BoardAdapter
 from dev_org.core.delivery_error import DeliveryError
-from dev_org.core.log import FileLogStore, make_record
+from dev_org.core.log import FileLogStore, LoopLog, make_record
 from dev_org.state.created_things import LOCAL_BRANCH, CreatedThings
 
 if TYPE_CHECKING:
@@ -47,6 +47,9 @@ _LOG = logging.getLogger(__name__)
 
 #: One attempt's engine time (the story's 30 minutes).
 _ATTEMPT_MINUTES = 30
+
+#: Who asks one look's loop to stop: the command itself (CLI-R39, LOG-R26).
+ONCE_ASKER = "dev-org start --once"
 
 
 class _RecordFields(TypedDict, total=False):
@@ -176,6 +179,7 @@ def start_once_seamed(args: argparse.Namespace, seams: Seams, *, make_loop: Make
     look = SeamedLook(
         seams=seams, workspace=workspace, now=now, emit=emit, found=[], created=CreatedThings(place)
     )
+    loop_log = _open_look_log(log, project, seams.clock)
     stops: tuple[type[Exception], ...] = (*seams.stops, DeliveryError)
 
     def advance_all() -> None:
@@ -202,6 +206,9 @@ def start_once_seamed(args: argparse.Namespace, seams: Seams, *, make_loop: Make
         # The state the look left is what the next call with a later clock
         # goes on from (GEN-R44): it is saved whatever the look did.
         save_attempts(place, attempts)
+        # The look stops the loop as ``stop`` does, and names who asked; an
+        # attempt it started runs on after the stop (CLI-R39, LOG-R26, DEL-R19).
+        loop_log.stopped(reason="operator", runs_on=_still_running(attempts), requested_by=ONCE_ASKER)
 
     print("dev-org start: the loop looked once and stopped")  # noqa: T201
     for line in look.found:
@@ -209,6 +216,21 @@ def start_once_seamed(args: argparse.Namespace, seams: Seams, *, make_loop: Make
     if not look.found:
         print("  nothing was due; no clear eligible issue")  # noqa: T201
     return 0
+
+
+def _open_look_log(log: FileLogStore, project: str, clock: Callable[[], datetime]) -> LoopLog:
+    """Write ``loop started`` for one look, after the stop a lost earlier look never wrote (LOG-R5)."""
+    writer = LoopLog(log, project, clock=clock)
+    writer.recover()
+    writer.started(started_by="dev-org", running_at_once=1)
+    return writer
+
+
+def _still_running(attempts: dict[str, Any]) -> list[int]:
+    """The issues whose attempt is not done: they run on after the look's stop."""
+    return sorted(
+        int(n) for n, state in attempts.items() if str(n).isdigit() and state.get("phase") != "done"
+    )
 
 
 def _git_in(workspace: pathlib.Path, *words: str) -> subprocess.CompletedProcess[str]:
