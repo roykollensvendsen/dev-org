@@ -64,8 +64,11 @@ names stay importable from here.
 
 from __future__ import annotations
 
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
 from dev_org.core.backlog_groom import MAX_CRITERIA, MIN_CRITERIA
-from dev_org.core.comments import CommentBoard, PostResult, post_split_note
+from dev_org.core.comments import SPLIT, CommentBoard, PostResult, post_split_note
 from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
 from dev_org.core.slice_parser import parse_slice
 from dev_org.core.split.carry_out import (
@@ -108,7 +111,11 @@ from dev_org.core.split.render import (
     render_renamed_title_comment,
     render_slice_body,
     render_timeout_split_note,
+    timeout_ending_marker,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 # The labels a split takes off (BOARD-R12, BOARD-R30) stand in
 # dev_org.core.labels and are imported above; the names stay importable
@@ -131,6 +138,41 @@ def post_timeout_split_note(board: CommentBoard, note: TimeoutNoteFields) -> Pos
         form = parse_slice(str(board.read_issue(str(note.issue)).get("body") or ""))
         validate_proposal(note.proposal, issue=note.issue, total_criteria=len(form.criteria))
     return post_split_note(board, note.issue, body=render_timeout_split_note(note))
+
+
+def write_timeout_note(
+    board: CommentBoard, note: TimeoutNoteFields, answer: Mapping[str, object] | None
+) -> PostResult:
+    """Write a time-out's ``split`` note once, holding the engine's answer when it is usable.
+
+    BOARD-R28 step 4 writes the note as news; BOARD-R29 makes an answer
+    that is missing, malformed or breaks the split rules read as none, so
+    the note says ``No split is proposed.``. A note whose hidden line names
+    ``note.ending`` already stands on the issue, so a second look at the
+    same ending writes nothing (issue #6521).
+    """
+    if note.ending and _ending_noted(board, note.issue, note.ending):
+        return PostResult(posted=False, kind=SPLIT, reason="the split note of this ending is written")
+    return post_timeout_split_note(board, replace(note, proposal=_usable(board, note.issue, answer)))
+
+
+def _ending_noted(board: CommentBoard, issue: int, ending: str) -> bool:
+    """Whether one of the issue's comments is the split note of this ending."""
+    marker = timeout_ending_marker(ending)
+    return any(marker in comment for comment in board.issue_comments(str(issue)))
+
+
+def _usable(board: CommentBoard, issue: int, answer: Mapping[str, object] | None) -> SplitProposal | None:
+    """The engine's answer as a proposal meeting BOARD-R29, or None when it is not one."""
+    if answer is None:
+        return None
+    form = parse_slice(str(board.read_issue(str(issue)).get("body") or ""))
+    try:
+        proposal = proposal_from_dict(answer)
+        validate_proposal(proposal, issue=issue, total_criteria=len(form.criteria))
+    except SplitError:
+        return None
+    return proposal
 
 
 def waiting_for_split_reason(external_id: str) -> str:
@@ -185,6 +227,8 @@ __all__ = [
     "render_timeout_split_note",
     "split_slice_marker",
     "splits_to_offer",
+    "timeout_ending_marker",
     "validate_proposal",
     "waiting_for_split_reason",
+    "write_timeout_note",
 ]
