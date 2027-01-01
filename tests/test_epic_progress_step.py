@@ -124,7 +124,7 @@ def loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Loop:
     monkeypatch.setattr(merge_step, "loop_red_sweep", lambda *_: lambda: None)
     monkeypatch.setattr(leak_watch, "daily_upkeep", lambda *_: None)
     monkeypatch.setattr(merge_pass, "GitHubAdapter", lambda **_: github)
-    monkeypatch.setattr(merge_pass, "loop_merge_snapshots", lambda _adapter: [])
+    monkeypatch.setattr(merge_pass, "loop_merge_snapshots", lambda _adapter, _verdicts=None: [])
     service = SimpleNamespace(run_once=None, on_event=lambda *_: None)
     monkeypatch.setattr(merge_front, "MergeService", lambda **_: service)
     monkeypatch.setattr(stall_watch, "watched_pass", lambda *_: "nothing to merge")

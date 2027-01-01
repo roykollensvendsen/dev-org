@@ -111,7 +111,7 @@ class Loop:
         for name, value in {
             "GitHubAdapter": lambda **_: self.board,
             "MergeStateStore": lambda: None,
-            "loop_merge_snapshots": lambda _adapter: [],
+            "loop_merge_snapshots": lambda _adapter, _verdicts=None: [],
         }.items():
             monkeypatch.setattr(merge_pass, name, value)
         # The loop's pass builds its service through the merge door (issue #3832).
