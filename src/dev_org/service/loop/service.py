@@ -26,7 +26,13 @@ from dev_org.core.run.sessions.tmux import DEVORG_TMUX_SERVER, TmuxSessions
 from dev_org.foundation.state import trace_file as _trace_file
 from dev_org.foundation.state.pg.pg_store import PostgresStore
 from dev_org.foundation.state.store import InMemoryStore
-from dev_org.foundation.state.trace_records.trace import RawTraceTail, iter_trace, load_trace, records_of
+from dev_org.foundation.state.trace_records.trace import (
+    RawTraceTail,
+    iter_trace,
+    load_trace,
+    read_trace_records,
+    records_of,
+)
 from dev_org.foundation.support.knowledge.memory import KnowledgeProposal, ScopeRefusedError
 from dev_org.foundation.support.profile import (
     ProfileError,
@@ -225,6 +231,7 @@ __all__ = [
     "iter_trace",
     "load_trace",
     "psycopg",
+    "read_trace_records",
     "records_of",
     "start_loop",
     "stop_loop",

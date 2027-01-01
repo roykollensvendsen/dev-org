@@ -146,7 +146,7 @@ def test_criterion_three_screen_unchanged(monkeypatch, capsys) -> None:
     monkeypatch.setattr(health, "_loop_running", lambda: True)
     monkeypatch.setattr(health, "_blocked", lambda: None)
     monkeypatch.setattr(health, "_merge_pass_heartbeat", lambda **_: merge)
-    monkeypatch.setattr(health.service, "read_trace_records", lambda _path: records())
+    monkeypatch.setattr(health.service, "records_of", lambda _path, _kinds: records())
     monkeypatch.setattr(cli_view, "view_width", lambda: 100)
     monkeypatch.setattr(cli_view, "ascii_marks", lambda: True)
     monkeypatch.setattr(cli_view, "colour_allowed", lambda: False)

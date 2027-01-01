@@ -219,7 +219,7 @@ def _health_lines(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
     monkeypatch.setattr(health_command, "_loop_running", lambda: True)
     monkeypatch.setattr(health_command, "_blocked", lambda: None)
     monkeypatch.setattr(health_command, "_merge_pass_heartbeat", lambda **_: merge)
-    monkeypatch.setattr(service, "read_trace_records", lambda _path: [])
+    monkeypatch.setattr(service, "records_of", lambda _path, _kinds: [])
     monkeypatch.setattr(cli_view, "view_width", lambda: 100)
     monkeypatch.setattr(cli_view, "ascii_marks", lambda: True)
     monkeypatch.setattr(cli_view, "colour_allowed", lambda: False)
