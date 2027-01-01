@@ -251,6 +251,27 @@ def test_json_names_the_result_object(
     assert payload["message_id"]
 
 
+@pytest.mark.parametrize(
+    ("found", "counted", "expected"), [(0, "unknown", None), (0, "at_least", None), (2, "at_least", 2)]
+)
+def test_json_gives_null_for_a_count_that_could_not_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    found: int,
+    counted: str,
+    expected: int | None,
+) -> None:
+    """A program reading --json never sees a 0 that only means the board or log was unread (BOX-R6)."""
+    store, _task = _store_with_question()
+    _patch_log(monkeypatch, store)
+    after = status_module.IssueNow(lines=[], needs_you=found, counted=counted)
+    monkeypatch.setattr(status_module, "issue_now", lambda _n: after)
+
+    assert cli.main(["answer", "--json", "15", "the card provider"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["needs_you_count"] == expected
+
+
 def test_an_issue_with_no_task_is_refused(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
