@@ -1,13 +1,14 @@
-"""The ``start`` command: start the loop, or one look with ``--once``."""
+"""The ``start`` command: start the loop, or one look with ``--once``; ``keep`` starts a lost one."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.entries.cli import cli_shell
 from dev_org.entries.commands import wiring
 from dev_org.entries.commands.work import loop_once
+from dev_org.service.loop.loop_control import keeper, start_loop
 from dev_org.service.loop.loop_control import start as loop_start
-from dev_org.service.loop.loop_control import start_loop
 
 if TYPE_CHECKING:
     import argparse
@@ -37,3 +38,21 @@ def start(args: argparse.Namespace) -> int:
     if loop_start.other_generation_runs(wiring.attempt_parts()):
         return 1
     return start_loop(args)
+
+
+def keep(args: argparse.Namespace) -> int:
+    """Start a lost loop again within 60 seconds, or look once with --once (DEL-R16, DEL-R17).
+
+    ``dev-org keep`` looks every ``CHECK_EVERY_S`` seconds until it is stopped.
+    A loop whose lock names a process that is gone, with no stop asked for, is
+    started again as ``dev-org work --loop``; a running loop, a stopped one and
+    one that ended cleanly are left alone. ``dev-org keep --once`` looks once and
+    exits 0, whether or not it started a loop.
+    """
+    parts = keeper.installed_parts()
+    if getattr(args, "once", False):
+        started = keeper.keep_once(parts)
+        cli_shell.result("keep: started the lost loop" if started else "keep: nothing to start")
+        return 0
+    keeper.keep(parts)
+    return 0

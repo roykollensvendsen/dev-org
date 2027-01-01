@@ -51,6 +51,7 @@ SHOWN: dict[str, Shown] = {
     "import": Shown(("dev-org import tasks.json",), ("dev-org backlog",)),
     "inbox": Shown(("dev-org inbox", "dev-org inbox accept 17"), ("dev-org message", "dev-org issue")),
     "interrupt": Shown(("dev-org interrupt",), ("dev-org stop", "dev-org work")),
+    "keep": Shown(("dev-org keep", "dev-org keep --once"), ("dev-org start", "dev-org stop")),
     "issue": Shown(
         (
             "dev-org issue edit 17 --body-file body.md",

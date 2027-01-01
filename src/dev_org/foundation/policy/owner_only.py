@@ -45,7 +45,7 @@ _LOOK = (
 _TALK = ("cooperate", "inbox", "knowledge", "message", "send", "thread")
 _STEER = (
     "api", "audit", "backlog", "backup", "deliver", "deploy", "diagnose",
-    "epics-file", "import", "init", "interrupt", "issue", "pause", "reconstruct",
+    "epics-file", "import", "init", "interrupt", "issue", "keep", "pause", "reconstruct",
     "restart", "resume", "sandbox", "say", "scenario", "start", "steer", "stop", "tmux",
     "update", "upgrade", "work",
 )  # fmt: skip

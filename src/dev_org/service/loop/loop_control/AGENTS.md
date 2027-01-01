@@ -19,7 +19,7 @@ restarts after work has finished; a lost loop is started again by the keeper.
 - `refusal_pause.py`: a provider refusal's pause, which `start` lifts before a reset.
 - `pause.py`: `dev-org pause` and `resume`, the operator's pause the night watch honours.
 - `machine_room.py`: the machine's room for deliveries and its disk space.
-- `keeper.py`: starts a lost loop within 60 s from the lock and stop marker (DEL-R17).
+- `keeper.py`: `dev-org keep` starts a lost loop within 60 s from the lock and stop marker (DEL-R17).
 - `install_copy.py`: whether the loop runs an installed copy or a checkout (DEL-R35).
 
 ## The stop marker
