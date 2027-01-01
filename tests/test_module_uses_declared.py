@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import sys
 
+from tests import _layer_folders as layer_folders
 from tests.test_architecture import SRC, _dev_org_targets, undeclared_imports
 
 from dev_org.entries.commands import modules as module_map
@@ -27,12 +28,12 @@ FIRST_RECORDED = frozenset(
 
 #: The domain folders the layer-folder move made without uses (ADR-DEV-047, 1 Jan 2027):
 #: listing them would switch on an import check their code never had. Never add a name.
-MOVE_RECORDED = frozenset(
-    {"dev_org.service.board", "dev_org.service.delivery", "dev_org.service.hosts", "dev_org.service.journal"}
-)
+#: Emptied by issue #6677: board, delivery, hosts and journal now declare their uses.
+MOVE_RECORDED: frozenset[str] = frozenset()
 
 #: The modules still allowed to leave their uses undeclared. Only ever shrinks.
-#: Emptied by issue #2413, which declared the gateway's uses; the move's four domains joined it.
+#: Emptied by issue #2413, which declared the gateway's uses; the move's four domains joined it,
+#: and issue #6677 declared theirs.
 NOT_YET_DECLARED: frozenset[str] = MOVE_RECORDED
 
 #: The command that prints a module's imports; ``{name}`` is the module.
@@ -139,6 +140,45 @@ def test_the_board_reads_reach_the_gateway_only_through_its_contract() -> None:
     assert board_read.uses is not None
     assert [use.label for use in board_read.uses if use.module == "dev_org.adapters.gateway"] == ["gateway@1"]
     assert undeclared_imports(board_read.folder, modules) == []
+
+
+SERVICE_DOMAINS = ("board", "delivery", "hosts", "journal")
+
+
+def unprovided_keys(modules: list[module_map.Module]) -> set[str]:
+    """The ``importer -> owner.part`` key of every contract refusal in a module that declares its uses."""
+    lines = [
+        line for module in modules if module.uses is not None for line in undeclared_imports(module.folder)
+    ]
+    return {key for line in lines if (key := layer_folders.unprovided_key(line))}
+
+
+def test_the_four_service_domains_declare_their_uses_and_keep_to_them() -> None:
+    # Issue #6677: board, delivery, hosts and journal list their uses, so the
+    # import check reads their code, and every refusal left is one a list names.
+    modules = module_map.read_modules(SRC)
+    for domain in SERVICE_DOMAINS:
+        module = next(module for module in modules if module.name == f"dev_org.service.{domain}")
+        assert module.uses, f"{module.name} declares no uses"
+        refused = [
+            line
+            for line in undeclared_imports(module.folder, modules)
+            if not layer_folders.excused(SRC, line)
+        ]
+        assert refused == [], "\n".join(refused)
+
+
+def test_every_allowed_unprovided_import_is_still_made() -> None:
+    stale = sorted(set(layer_folders.UNPROVIDED_ALLOWED) - unprovided_keys(module_map.read_modules(SRC)))
+    assert not stale, f"gone now; drop them from UNPROVIDED_ALLOWED: {stale}"
+
+
+def test_a_refusal_of_an_unprovided_name_reads_as_its_owner_and_first_part() -> None:
+    line = "dev_org.service.x imports dev_org.adapters.agents.registry.lookup, which dev_org.adapters.agents does not provide (a.py)"
+    assert layer_folders.unprovided_key(line) == "dev_org.service.x -> dev_org.adapters.agents.registry"
+    assert (
+        layer_folders.unprovided_key("dev_org.a (b.py) imports dev_org.c, which it does not declare") is None
+    )
 
 
 def main(argv: list[str]) -> int:
