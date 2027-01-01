@@ -2038,7 +2038,8 @@ def rewrite(plan: Plan, summary: Summary) -> list[str]:
         except UnicodeDecodeError:
             continue
         is_profile = path.name == "profile.py" and "_CLEAN_MEMBERS" in old
-        if "dev_org" not in old and not is_profile:
+        # A test that finds the repository through __file__ names no module, but its parents change too.
+        if "dev_org" not in old and "__file__" not in old and not is_profile:
             continue
         if rel.startswith(RECORDS):
             new = record_paths(old, plan, summary)
@@ -2114,23 +2115,29 @@ def guide_listings(plan: Plan, summary: Summary) -> list[str]:
     return changed
 
 
-SIZES = Path("tests") / "test_folder_size.py"
+#: Where the folder-size guard keeps its allow-list: the quality folder since issue #6593, the test before.
+SIZES_PLACES = (
+    Path("src/dev_org/core/observe/quality/quality/folder_size.py"),
+    Path("tests") / "test_folder_size.py",
+)
 
 
-def folder_allowances(summary: Summary) -> bool:
+def folder_allowances(summary: Summary) -> Path | None:
     """Set the folder-size guard's allow-list to the folders the move leaves above 30 entries, at their count.
 
     The guard lets a long folder stay only at the count it had; the move
     changes every folder, so the list is measured again, the way the guard
     counts: no cache, hidden, test or snapshot folder.
     """
-    if not SIZES.is_file():
-        return False
-    text = SIZES.read_text()
+    places = [p for p in SIZES_PLACES if p.is_file() and "ALLOWED: dict[str, int]" in p.read_text()]
+    if not places:
+        return None
+    sizes_file = places[0]
+    text = sizes_file.read_text()
     match = re.search(r"^ALLOWED: dict\[str, int\] = \{\n.*?^\}\n", text, re.MULTILINE | re.DOTALL)
     if match is None:
-        summary.unresolved[f"{SIZES}: no ALLOWED list to measure again"] += 1
-        return False
+        summary.unresolved[f"{sizes_file}: no ALLOWED list to measure again"] += 1
+        return None
     sizes = {}
     for folder in [SRC, *(p for p in SRC.rglob("*") if p.is_dir())]:
         name = folder.relative_to(SRC.parent)
@@ -2145,9 +2152,9 @@ def folder_allowances(summary: Summary) -> bool:
         + body
         + "}\n"
     )
-    SIZES.write_text(text[: match.start()] + lines + text[match.end() :])
+    sizes_file.write_text(text[: match.start()] + lines + text[match.end() :])
     summary.counts["long folders allowed at their new count"] += len(sizes)
-    return True
+    return sizes_file
 
 
 def tidy(python_files: list[str], summary: Summary) -> None:
@@ -2242,8 +2249,9 @@ def main(argv: list[str]) -> int:
     domain_tomls = add_domain_modules(summary)
     if write_exceptions(summary):
         changed.append(str(GUARD))
-    if folder_allowances(summary):
-        changed.append(str(SIZES))
+    sizes_file = folder_allowances(summary)
+    if sizes_file is not None:
+        changed.append(str(sizes_file))
     changed += guide_listings(plan, summary)
     python = sorted({*(c for c in changed if c.endswith(".py")), *(str(p) for p in inits)})
     tidy(python, summary)
