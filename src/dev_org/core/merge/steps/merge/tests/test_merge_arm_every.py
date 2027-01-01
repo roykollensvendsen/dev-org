@@ -33,6 +33,7 @@ from dev_org.core.observe.quality.quality import measure as quality
 from dev_org.core.observe.watch.stall import watch
 from dev_org.core.observe.watch.stall_memory import GREEN_NOT_ARMED
 from dev_org.model.contracts.adapter_contracts.gateway import (
+    BehindMainRefusedError,
     ClosedRefusedError,
     DraftRefusedError,
     RebaseRefusedError,
@@ -260,6 +261,43 @@ def test_a_pr_closed_since_the_read_is_passed_over_and_the_next_is_armed() -> No
     assert arming.armed == ["4859"]
     assert "#4858 (closed since the pass read it)" in decision.reason
     assert "4858" not in decision.refused_prs
+
+
+class _BehindMainPass(_DraftedPass):
+    """Two green pull requests; GitHub calls the first clean yet refuses it as behind main (PR #6665)."""
+
+    def __init__(self, *, updates: bool = True) -> None:
+        super().__init__()
+        self.updates = updates
+        self.updated: list[str] = []
+
+    def _rebase(self, pr: PullRequest) -> bool:
+        self.updated.append(pr.number)
+        return self.updates
+
+    def _arm(self, pr: PullRequest, context: Mapping[str, object]) -> None:
+        if pr.number == "4858":
+            refusal = "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"
+            raise BehindMainRefusedError(refusal)
+        super(_DraftedPass, self)._arm(pr, context)
+
+
+def test_a_pr_refused_as_behind_main_is_updated_passed_over_and_the_next_is_armed() -> None:
+    """A refusal for a moved main no longer ends the pass as ``loop.merge_failed`` (issue #6688)."""
+    arming = _BehindMainPass()
+    decision = arming.run_pass()
+    assert arming.updated == ["4858"]
+    assert arming.armed == ["4859"]
+    assert "#4858 (behind main; branch updated)" in decision.reason
+    assert "4858" not in decision.refused_prs
+
+
+def test_a_pr_behind_main_whose_update_is_refused_is_still_passed_over() -> None:
+    """A refused branch update is named, and the next PR is armed all the same (issue #6688)."""
+    arming = _BehindMainPass(updates=False)
+    decision = arming.run_pass()
+    assert arming.armed == ["4859"]
+    assert "#4858 (behind main; branch update refused)" in decision.reason
 
 
 #: The merge pass's reason for PR #3374 in the trace of 23 Dec (issue #3400).
