@@ -1,0 +1,119 @@
+"""``dev-org status`` reads a long trace in seconds and scans only what is new (issue #6750).
+
+The status reader once tested every line of a 600 MB trace in Python on every
+call and took minutes. These tests build a trace of 400,000 lines and hold the
+reader to a time and a memory limit, and prove a second call scans only the
+bytes the trace gained.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import tracemalloc
+from typing import TYPE_CHECKING
+
+import pytest
+
+from dev_org.entries.commands.status.trace_kinds import STATUS_KINDS
+from dev_org.foundation.state.trace_records import kind_index
+from dev_org.foundation.state.trace_records.trace import records_of
+
+if TYPE_CHECKING:
+    import pathlib
+
+#: The lines of the generated trace, about a quarter of the real one.
+_LINES = 400_000
+
+#: Every how many lines one record the status overview reads is written.
+_EVERY = 100
+
+#: The first read of the generated trace, index built from nothing, takes no longer.
+_FIRST_READ_S = 15.0
+
+#: A read after it, with the index in place, takes no longer.
+_LATER_READ_S = 2.0
+
+#: The reader holds no more than this above what it holds for an empty trace.
+_MEMORY_MB = 150
+
+
+def _line(number: int) -> str:
+    """One trace line: mostly a record status does not read, every so often one it does."""
+    kind = "loop.picked" if number % _EVERY == 0 else "task.progress"
+    payload = {"step": number, "note": "x" * 120, "mentions": "flow.stalled"}
+    return json.dumps({"event_type": kind, "task_id": f"t-GH-{number % 900}", "payload": payload})
+
+
+def _write_trace(path: pathlib.Path, lines: int) -> pathlib.Path:
+    """A trace of ``lines`` generated lines, each ended."""
+    with path.open("w", encoding="utf-8") as handle:
+        handle.writelines(_line(number) + "\n" for number in range(lines))
+    return path
+
+
+def _peak_mb(trace: pathlib.Path) -> tuple[float, int]:
+    """The peak of memory the status reader held while reading ``trace``, and how many records it kept."""
+    tracemalloc.start()
+    try:
+        kept = len(records_of(trace, STATUS_KINDS))
+        return tracemalloc.get_traced_memory()[1] / 1024 / 1024, kept
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.speed
+def test_status_reader_reads_400k_lines_within_a_bound(tmp_path: pathlib.Path) -> None:
+    """A trace of 400,000 lines is read within the time limits, the second time from the index."""
+    trace = _write_trace(tmp_path / "follow.jsonl", _LINES)
+    started = time.monotonic()
+    first = records_of(trace, STATUS_KINDS)
+    first_s = time.monotonic() - started
+    started = time.monotonic()
+    later = records_of(trace, STATUS_KINDS)
+    later_s = time.monotonic() - started
+    assert len(first) == _LINES // _EVERY
+    assert later == first
+    assert first_s < _FIRST_READ_S
+    assert later_s < _LATER_READ_S
+
+
+def test_status_reader_holds_400k_lines_in_150_mb(tmp_path: pathlib.Path) -> None:
+    """Reading a trace of 400,000 lines, index built from nothing, holds under 150 MB more than an empty trace."""
+    empty_mb, _ = _peak_mb(_write_trace(tmp_path / "empty.jsonl", 0))
+    peak_mb, kept = _peak_mb(_write_trace(tmp_path / "follow.jsonl", _LINES))
+    assert kept == _LINES // _EVERY
+    assert peak_mb - empty_mb < _MEMORY_MB
+
+
+def test_a_later_read_scans_only_what_the_trace_gained(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After the first read, the next one scans from where the index ended and still finds the new record."""
+    trace = _write_trace(tmp_path / "follow.jsonl", 5_000)
+    records_of(trace, STATUS_KINDS)
+    indexed_to = trace.stat().st_size
+    scanned_from: list[int] = []
+    real_index_block = kind_index._index_block
+
+    def spy(block: bytes, start: int, *rest: object) -> None:
+        scanned_from.append(start)
+        real_index_block(block, start, *rest)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(kind_index, "_index_block", spy)
+    with trace.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"event_type": "loop.paused", "reason": "disk"}) + "\n")
+    found = records_of(trace, STATUS_KINDS)
+    assert scanned_from == [indexed_to]
+    assert found[-1] == {"event_type": "loop.paused", "reason": "disk"}
+
+
+def test_an_unended_last_line_and_a_rotated_trace_are_read(tmp_path: pathlib.Path) -> None:
+    """A last line not yet ended is read, and a trace replaced by a new one is indexed again."""
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(json.dumps({"event_type": "loop.started"}), encoding="utf-8")
+    assert records_of(trace, STATUS_KINDS) == [{"event_type": "loop.started"}]
+    _write_trace(trace, 300)
+    assert len(records_of(trace, STATUS_KINDS)) == 3
+    trace.write_text(json.dumps({"type": "loop.stopped", "at": 1}) + "\n", encoding="utf-8")
+    assert records_of(trace, STATUS_KINDS) == [{"type": "loop.stopped", "at": 1}]
