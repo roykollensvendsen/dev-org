@@ -33,6 +33,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from dev_org.entries.voice.say import issue_phrase, parse_time
+from dev_org.entries.voice.say.news import several_needs_sentences
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,20 +51,35 @@ def _iso(moment: datetime | None) -> str | None:
     return moment.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _issue_need(issue: object) -> dict[str, Any] | None:
-    """What one issue asks of the operator, or None when it asks nothing."""
+def _logged_since(number: object, events: list[Any]) -> object:
+    """When the log last wrote that an issue needs the operator, or None."""
+    times = [
+        event.get("at")
+        for event in events
+        if isinstance(event, dict) and event.get("issue") == number and event.get("kind") == "needs_you"
+    ]
+    return max((str(at) for at in times if at), default=None)
+
+
+def _issue_need(issue: object, events: list[Any]) -> dict[str, Any] | None:
+    """What one issue asks of the operator, or None when it asks nothing.
+
+    The need began at its own ``since``; without one, at the log's newest
+    ``needs_you`` event for the issue; without that, at the issue's ``since``.
+    """
     if not isinstance(issue, dict) or issue.get("state") == "epic":
         return None
     needs = issue.get("needs")
     if not isinstance(needs, dict) or not needs.get("kind"):
         return None
+    number = issue.get("issue")
     return {
-        "issue": issue.get("issue"),
+        "issue": number,
         "short_name": issue.get("short_name"),
         "title": issue.get("title"),
         "kind": needs.get("kind"),
         "asks": needs.get("asks"),
-        "since": needs.get("since") or issue.get("since"),
+        "since": needs.get("since") or _logged_since(number, events) or issue.get("since"),
     }
 
 
@@ -98,7 +114,8 @@ def _needs_of(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     moment the need began, or the issue's own ``since`` when the need does
     not carry one.
     """
-    found = [_issue_need(issue) for issue in snapshot.get("issues") or []]
+    events = snapshot.get("events") or []
+    found = [_issue_need(issue, events) for issue in snapshot.get("issues") or []]
     found.append(_loop_need(snapshot.get("loop") or {}))
     return sorted((item for item in found if item is not None), key=_oldest_first)
 
@@ -225,8 +242,11 @@ def news_item(
     store without a seed takes to be the newest need already present, so a
     need that was already there before dev-org began is never pushed. On a
     new need the mark moves up to the newest need and the item is returned
-    once. The item carries ``text`` (starting ``dev-org needs you:``),
-    ``item`` and ``since`` as fields for the bridge and for tests.
+    once. The item carries ``text`` and the same words as ``say`` (starting
+    ``dev-org needs you:``), the ``count`` of needs that began, ``item`` and
+    ``since`` as fields for the bridge and for tests. When several needs
+    began since the last look, the one item counts them before it names
+    them (VOICE-R6).
 
     ``now`` is the moment the records were read (the snapshot clock, the
     bridge's own time; VOICE-R23). It only raises the remembered point when
@@ -239,21 +259,46 @@ def news_item(
     if not needs:
         store.save({"until": mark.get("until"), "item": None})
         return None
-    newest = max(needs, key=lambda item: parse_time(item.get("since")) or datetime.min.replace(tzinfo=UTC))
+    newest = max(needs, key=_began_at)
     newest_at = parse_time(newest.get("since"))
     base = remembered if remembered is not None else (newest_at or read_at)
     if newest_at is None or base is None or newest_at <= base:
         store.save({"until": _iso(newest_at or base), "item": None})
         return None
-    text = build_news(newest, snapshot)
+    begun = _begun_after(needs, base)
+    text = _begun_news(begun, newest, snapshot)
     store.save({"until": _iso(newest_at), "item": text})
+    return _item_fields(text, begun, newest)
+
+
+def _begun_after(needs: list[dict[str, Any]], base: datetime) -> list[dict[str, Any]]:
+    """The needs that began after the point last told, oldest first."""
+    return [item for item in needs if _began_at(item) > base]
+
+
+def _item_fields(text: str, begun: list[dict[str, Any]], newest: dict[str, Any]) -> dict[str, Any]:
+    """The fields of one news item, for the bridge and for tests."""
     return {
         "text": text,
+        "say": text,
+        "count": len(begun),
         "item": newest,
         "issue": newest.get("issue"),
         "kind": newest.get("kind"),
-        "since": _iso(newest_at),
+        "since": _iso(parse_time(newest.get("since"))),
     }
+
+
+def _began_at(item: dict[str, Any]) -> datetime:
+    """When a need began, or the earliest moment when its time cannot be read."""
+    return parse_time(item.get("since")) or datetime.min.replace(tzinfo=UTC)
+
+
+def _begun_news(begun: list[dict[str, Any]], newest: dict[str, Any], snapshot: dict[str, Any]) -> str:
+    """One need told on its own, or several counted before they are named (VOICE-R6)."""
+    if len(begun) <= 1:
+        return build_news(newest, snapshot)
+    return f"{NEWS_LEAD} {' '.join(several_needs_sentences(begun))}"
 
 
 __all__ = [
