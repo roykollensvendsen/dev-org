@@ -51,8 +51,12 @@ This is the whole course of one issue today, with today's command names.
 The numbers section maps them to the new names.
 
 1. A shell script outside the product, `scripts/night-watch.sh`, starts
-   `dev-org work --loop` and starts it again when it dies. It also stops,
-   with signal 9, a loop that has logged nothing for 10 minutes.
+   `dev-org work --loop` and starts it again when it dies. dev-org's own
+   keeper can restart a lost loop within 60 seconds, but no command runs it
+   yet (DEL-R17). The script also stops, with signal 9, a loop that has
+   logged nothing for 20 minutes and has no live engine session (DEL-R18).
+   On every new commit it restarts the loop, whatever changed; a loop that
+   watches its own code restarts only when the change needs it (DEL-R58).
 2. At start the loop cleans up what an earlier loop left. It stops engine
    processes (fault 6).
 3. Every 60 seconds the loop reads the open issues and their labels, with
@@ -301,5 +305,6 @@ quiet work, pausing when a provider refuses, and merging. DEL-R16 makes it
 part of the product. Who merges is settled above. What keeps the loop alive
 (OD-DEL-7) and whether supervision actions are events (OD-LOG-3) are still
 open. Today: the script of steps 1 and 12 keeps the loop
-alive and merges. Its only sign of quiet work is a silent log, and then it
-stops the whole loop. Nothing pauses the loop.
+alive and merges. The loop itself notes quiet work once and shows it as
+`quiet` (DEL-R18), yet the script still stops the whole loop after a long
+silence. Nothing pauses the loop.
