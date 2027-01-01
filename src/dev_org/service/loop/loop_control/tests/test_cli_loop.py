@@ -170,6 +170,8 @@ def test_stop_issue_ends_a_running_attempt(
     state = _clear_repo_state(monkeypatch, tmp_path)
     state.mkdir(parents=True, exist_ok=True)
     attempt_records.save_attempts(state, {"17": _attempt(17)})
+    # The closing count of what needs you (CLI-R25) never reads the real board here.
+    monkeypatch.setattr(stop_issue_wiring, "needs_you_line", lambda _number: "0 need you now")
     assert cli.main(["stop", "17"]) == 0
     out = capsys.readouterr().out
     assert "stopped" in out
