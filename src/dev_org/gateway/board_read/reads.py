@@ -29,6 +29,7 @@ from dev_org.gateway.board_read.kept_copy import (
 from dev_org.gateway.board_read.kept_copy import (
     keep as keep_copy,
 )
+from dev_org.gateway.board_read.trust_reads import newest_ready_actor
 from dev_org.gateway.board_read.trust_reads import with_trust as trust_facts
 from dev_org.gateway.dependency_reads import closed_dependency_states as read_closed_dependency_states
 from dev_org.gateway.local import LocalBoard, LocalBoardAdapter
@@ -272,6 +273,47 @@ def open_prs(gh_path: str, repo: str, *, run: GhRunner) -> list[dict[str, object
     if not isinstance(prs, list):
         return []
     return [pr for pr in prs if isinstance(pr, dict)]
+
+
+#: One issue's author and its newest label events, for ``ready_author``.
+_READY_AUTHOR_FIELDS = (
+    "author { login } timelineItems(last: 50, itemTypes: [LABELED_EVENT]) {"
+    " nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name } } } }"
+)
+
+
+def ready_author(gh_path: str, repo: str, external_id: str, *, run: GhRunner) -> str | None:
+    """Who last added ``ready`` to one issue, read right before its delivery (DEL-R39, issue #6594).
+
+    GitHub can lag with a new issue's label events (issue #5326), so an issue
+    whose events show no ``ready`` yet is named by its own author, as the board
+    read does. ``None`` means GitHub did not answer, and the delivery is refused.
+    """
+    owner, name = repo.split("/", maxsplit=1)
+    number = int(external_id.removeprefix("GH-"))
+    issue = f"issue(number: {number}) {{ {_READY_AUTHOR_FIELDS} }}"
+    ask = f'query {{ repository(owner: "{owner}", name: "{name}") {{ {issue} }} }}'
+    try:
+        probe = run([gh_path, "api", "graphql", "-f", f"query={ask}"], repo=repo)
+        answer = json.loads(probe.stdout) if probe.returncode == 0 else None
+    except OSError, subprocess.SubprocessError, ValueError:
+        return None
+    return _ready_author_of(answer)
+
+
+def _ready_author_of(answer: object) -> str | None:
+    """The ``ready`` author in GitHub's answer, else the issue's author; None when neither is there."""
+    data = answer.get("data") if isinstance(answer, dict) else None
+    found = data.get("repository") if isinstance(data, dict) else None
+    issue = found.get("issue") if isinstance(found, dict) else None
+    if not isinstance(issue, dict):
+        return None
+    actor = newest_ready_actor(issue)
+    if actor is not None:
+        return actor
+    author = issue.get("author")
+    login = author.get("login") if isinstance(author, dict) else None
+    return str(login) if login else None
 
 
 def closed_dependency_states(gh_path: str, repo: str, numbers: set[str], *, run: GhRunner) -> dict[str, str]:

@@ -14,7 +14,8 @@ close (issue #1867, slice S6 of docs/design/module-map.md).
 
 - `__init__.py`: the folder's one-line description.
 - `reads.py`: the loop's reads of open issues, open pull requests and
-  dependency states.
+  dependency states, and who last added `ready` to one issue right before
+  its delivery (issue #6594).
 - `kept_copy.py`: the last good read of the open issues, the fallback when
   GitHub cannot be read.
 - `closed_keep.py`: keeps each issue or pull request a read sees close.
