@@ -13,11 +13,10 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org import loop_events
-from dev_org.attempts.records import _seamed_issues
+from dev_org.core.board import BoardIssue
 from dev_org.core.board_loop import BoardLoop
 from dev_org.gateway.board_dir import BOARD_DIR_ENV, BoardDirAdapter
 from dev_org.gateway.clock import Clock
-from dev_org.gateway.github_dir import GitHubDirAdapter
 from dev_org.gateway.tests.test_seams import cet, look, seam
 from dev_org.loop_control import start as loop_start
 
@@ -82,11 +81,29 @@ class _Delivery:
         return 0
 
 
+def _open_issues(board: BoardDirAdapter) -> list[BoardIssue]:
+    """The folder board's issues as the selector sees them: none held by a branch or a pull request.
+
+    Loop control may not read the attempts (issue #2493), so the test builds
+    the board's issues itself instead of borrowing the seamed look's reader.
+    """
+    return [_issue(raw) for raw in board.fetch_changes()]
+
+
+def _issue(raw: dict[str, object]) -> BoardIssue:
+    """One board folder issue, with its labels as plain names."""
+    labels = raw.get("labels")
+    return BoardIssue(
+        external_id=str(raw["external_id"]),
+        title=str(raw.get("title") or ""),
+        labels=frozenset(map(str, labels)) if isinstance(labels, list) else frozenset(),
+        body=str(raw.get("body") or ""),
+    )
+
+
 def _parts(seam: types.SimpleNamespace) -> loop_start.AttemptParts:
     """The attempt parts of the real look, reading the folder board instead of the hub."""
-    clock = Clock()
-    board = BoardDirAdapter(str(seam.board_dir), clock)
-    github = GitHubDirAdapter(str(seam.github_dir), clock)
+    board = BoardDirAdapter(str(seam.board_dir), Clock())
     return loop_start.AttemptParts(
         load=lambda _place: {},
         look=lambda *_args: 1,
@@ -94,7 +111,7 @@ def _parts(seam: types.SimpleNamespace) -> loop_start.AttemptParts:
         measure_delivery=lambda _repo: None,
         make_loop=BoardLoop,
         stuck_prs=lambda _repo: list,
-        fetch=lambda _repo: _seamed_issues(board, github, None),
+        fetch=lambda _repo: _open_issues(board),
         ensure_labels=lambda _repo: (),
     )
 
