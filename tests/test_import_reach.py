@@ -375,8 +375,31 @@ def test_the_gateway_file_change_of_31_12_runs_both_gateway_folder_guards() -> N
 
 def test_every_shared_test_that_reads_a_watched_path_stands_in_the_table() -> None:
     assert SHARED.is_dir()
-    missing = import_reach.undeclared_readers(ROOT)
-    assert not missing, f"add these to {import_reach.READERS_TABLE}: {missing}"
+    rows = import_reach.missing_rows(ROOT)
+    assert not rows, rows
+
+
+def test_a_missing_reader_is_named_as_the_row_to_add(tmp_path: Path) -> None:
+    """Issue #6612: the failure tells the delivery the exact row, so a one-line fix is its next step."""
+    root = _readers_tree(tmp_path, READERS + '"tests/test_skills.py" = ["decisions/"]\n')
+    (root / "tests/test_pages.py").write_text('PAGES = ROOT / "docs"\nSKILLS = ROOT / "skills"\n')
+    rows = import_reach.missing_rows(root)
+    assert rows.startswith(
+        f"Next step: add or replace these rows under [readers] in {import_reach.READERS_TABLE}"
+    )
+    assert '"tests/test_pages.py" = ["docs/", "skills/"]' in rows.splitlines()
+    assert '"tests/test_skills.py" = ["decisions/", "skills/"]' in rows.splitlines()
+    assert import_reach.missing_rows(_empty_gap(root)) == ""
+
+
+def _empty_gap(root: Path) -> Path:
+    """The same tree with the rows the failure named pasted into the table."""
+    table = (
+        READERS
+        + '"tests/test_skills.py" = ["decisions/", "skills/"]\n"tests/test_pages.py" = ["docs/", "skills/"]\n'
+    )
+    (root / import_reach.READERS_TABLE).write_text(table, encoding="utf-8")
+    return root
 
 
 def test_the_table_covers_every_watched_path() -> None:
