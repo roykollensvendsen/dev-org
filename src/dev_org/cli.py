@@ -224,7 +224,7 @@ def _say_needs_you(raw: object, *, command: str) -> None:
     command has to reach the board's overview itself.
     """
     number = str(cli_shell.issue_arg(str(raw), command=command))
-    cli_shell.result(_status.needs_you_line(_status.issue_now(number).needs_you))
+    cli_shell.result(_status.closing_line(_status.issue_now(number)))
 
 
 def _approve_then_count(args: argparse.Namespace) -> int:
