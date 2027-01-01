@@ -673,10 +673,7 @@ def _continuable(peer: BoardIssue) -> bool:
 
 
 def _pick_key(issue: BoardIssue) -> tuple[int, int, int]:
-    """A sent-back pull request's fix first, then priority band and number (BOARD-R15, issue #6675).
-
-    On 01.01 five red pull requests waited up to five hours while new issues took every lane.
-    """
+    """A sent-back pull request's fix first, then priority band and number (BOARD-R15, issue #6675)."""
     label = priority_label(issue.labels)
     band = int(label.removeprefix("prio:")) if label is not None else 9
     return (0 if issue.continues_own_pr else 1), band, _number(issue)
