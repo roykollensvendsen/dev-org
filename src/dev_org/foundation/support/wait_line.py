@@ -3,7 +3,8 @@
 A command that waits on GitHub or on the log store gives no sign that it is
 still working, so a slow answer looks like a hang. :class:`WaitLine` draws
 ``waiting for <what>… 3s`` on one line, redrawn in place, once the wait has
-lasted longer than a second, and clears it before the result is printed.
+lasted longer than a second. When the wait ends, ``waited for <what> 7s``
+takes its place, so the time stays on the screen above the result.
 
 It draws only for a person at a terminal: when the stream is not a terminal,
 or the command prints ``--json``, it writes nothing at all, so a pipe or a
@@ -42,13 +43,18 @@ def wait_text(what: str, seconds: float) -> str:
     return f"waiting for {what}… {max(int(seconds), 0)}s"
 
 
+def ending_text(what: str, seconds: float) -> str:
+    """The line a shown wait leaves behind: what was awaited and for how long."""
+    return f"waited for {what} {max(int(seconds), 0)}s"
+
+
 class WaitLine:
     """The moving line for one wait, as a context manager.
 
     ``with WaitLine("the board", stream=sys.stderr):`` runs the body; a
-    background thread calls :meth:`tick` until the body ends, and the end
-    clears the line. A caller that passes ``threaded=False`` calls
-    :meth:`tick` itself.
+    background thread calls :meth:`tick` until the body ends, and a line that
+    was drawn is then replaced by how long the wait took. A caller that passes
+    ``threaded=False`` calls :meth:`tick` itself.
     """
 
     def __init__(
@@ -80,12 +86,16 @@ class WaitLine:
             self._thread.start()
         return self
 
-    def __exit__(self, _exc_type: object, _exc: object, _tb: object) -> None:
-        """Stop the redraw and clear the line, so the result starts clean."""
+    def __exit__(self, _exc_type: object, exc: object, _tb: object) -> None:
+        """Stop the redraw and say how long the wait took; Ctrl-C ends quietly (CLI-R42)."""
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=REDRAW_EVERY * 2)
+        seconds = self._clock() - self._started
+        shown = self._width > 0
         self.clear()
+        if shown and not isinstance(exc, KeyboardInterrupt):
+            self._write(f"{ending_text(self._what, seconds)}\n")
 
     def tick(self) -> None:
         """Redraw the line in place, once the wait has passed :data:`SHOW_AFTER`."""
@@ -119,4 +129,4 @@ class WaitLine:
         self._stream.flush()
 
 
-__all__ = ["REDRAW_EVERY", "SHOW_AFTER", "WaitLine", "is_terminal", "wait_text"]
+__all__ = ["REDRAW_EVERY", "SHOW_AFTER", "WaitLine", "ending_text", "is_terminal", "wait_text"]
