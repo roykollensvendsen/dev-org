@@ -76,7 +76,7 @@ def test_a_split_is_tried_dry_then_carried_out(monkeypatch: pytest.MonkeyPatch) 
         return Result("carried_out")
 
     monkeypatch.setattr(groom_apply, "carry_out_split", split)
-    assert groom_apply.carry_out_standing_split(object(), _need("split"))  # type: ignore[arg-type]
+    assert groom_apply.carry_out_standing_split(Board(), _need("split"))  # type: ignore[arg-type]
     assert calls == [("7", True), ("7", False)]
 
 
@@ -87,4 +87,4 @@ def test_a_refused_split_raises_for_a_new_proposal(monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(groom_apply, "carry_out_split", split)
     with pytest.raises(SplitProposalRefusedError):
-        groom_apply.carry_out_standing_split(object(), _need("split"))  # type: ignore[arg-type]
+        groom_apply.carry_out_standing_split(Board(), _need("split"))  # type: ignore[arg-type]

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.observe.flow.flow.ready_blocker_relief import LabelBoard, ReadyMarks
-from dev_org.core.plan.slices.split import SplitBoard, SplitError, carry_out_split
+from dev_org.core.plan.slices.split import SplitBoard, SplitError, carry_out_split, owner_asked_split
 from dev_org.model.backlog.backlog_groom import KEPT_WHOLE_COMMENT, SplitProposalRefusedError, groomed_issue
 from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL, STOPPED_LABEL
 
@@ -56,8 +56,13 @@ class HoldBoard(Protocol):
 
 
 def carry_out_standing_split(board: SplitBoard, need: GroomNeed) -> bool:
-    """Carry out the standing split as ``dev-org approve`` would; refused raises for a new proposal."""
+    """Carry out the standing split as ``dev-org approve`` would; refused raises for a new proposal.
+
+    A split the owner asked for is left to ``dev-org approve`` (BOARD-R49, issue #6736).
+    """
     number = need.issue.external_id.removeprefix("GH-")
+    if owner_asked_split(board.issue_comments(number)):
+        return False
     try:
         carry_out_split(board, number, now=datetime.now(UTC), dry_run=True)
     except SplitError as error:

@@ -76,6 +76,7 @@ from dev_org.core.plan.slices.split.carry_out import (
     carry_out_split,
     flag_split_needs,
     large_slice_reasons,
+    owner_asked_split,
     propose_a_split,
     splits_to_offer,
 )
@@ -214,6 +215,7 @@ __all__ = [
     "labels_for_new_slice",
     "large_slice_reasons",
     "newest_proposal",
+    "owner_asked_split",
     "parse_proposal_comment",
     "post_timeout_split_note",
     "proposal_from_dict",
