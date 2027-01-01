@@ -758,9 +758,19 @@ def needs_you_count() -> int:
     the count cannot be known: the overview would open with an alarm, so this
     returns 0 and the caller reads that as "cannot count".
     """
+    numbers = needs_you_numbers()
+    return 0 if numbers is None else len(numbers)
+
+
+def needs_you_numbers() -> frozenset[str] | None:
+    """The issues that still need the operator (CLI-R25), or None when the board cannot be read.
+
+    ``dev-org stop <issue>`` counts from these, so it can add the issue it
+    just stopped once, and say "unknown" rather than 0 for a lost board (BOX-R6).
+    """
     try:
         issues = _seam("_board")(hub_repo.hub_repository())
     except Exception:  # noqa: BLE001 - a lost board is "cannot count", never a crash
-        return 0
+        return None
     blocks = _seam("_classify")(issues, _seam("_store")(), now=_seam("_now")())
-    return len(blocks["needs_you"])
+    return frozenset(entry[0].external_id for entry in blocks["needs_you"])
