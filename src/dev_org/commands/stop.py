@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from dev_org import attempt_records, cli_shell
-from dev_org.commands import stop_continuation, stop_issue, stop_issue_wiring
+from dev_org.commands import status, stop_continuation, stop_issue, stop_issue_wiring
 from dev_org.core.tmux import live
 from dev_org.loop_control import show_stop_loop, stop_loop
 from dev_org.state import forms
@@ -44,7 +44,10 @@ def stop(args: argparse.Namespace) -> int:
         return stop_loop(args)
     # A hand-back continuation is running work too (issue #1377).
     stop_continuation.record_running_continuation(number)
-    return stop_issue_wiring.stop_issue(args, number=number)
+    code = stop_issue_wiring.stop_issue(args, number=number)
+    # CLI-R25: the operator learns at once whether anything else waits.
+    cli_shell.result(status.needs_you_line(status.issue_now(str(number)).needs_you))
+    return code
 
 
 def _show(number: int | None) -> int:
