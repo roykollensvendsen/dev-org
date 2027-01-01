@@ -32,7 +32,10 @@ def test_swallows_the_refusal():
 def test_a_call_without_a_socket_fails_the_test_and_names_it(pytester: pytest.Pytester) -> None:
     """AC1: the failure names the test and the command, even when the error was swallowed."""
     pytester.makepyfile(test_swallowing_tmux_caller=_SWALLOWS)
-    result = pytester.runpytest_inprocess("-p", "_tmux_guard", "-p", "no:cacheprovider")
+    # The hang guard's backstop needs a real stderr, which the in-process run captures.
+    result = pytester.runpytest_inprocess(
+        "-p", "_tmux_guard", "-p", "no:cacheprovider", "-o", "test_time_limit=0"
+    )
     result.assert_outcomes(passed=1, errors=1)
     named = "*test_swallowing_tmux_caller.py::test_swallows_the_refusal ran `tmux list-sessions`*"
     result.stdout.fnmatch_lines([named])
