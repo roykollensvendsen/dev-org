@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org import attempt_records, cli, delivery_wiring, service
-from dev_org.commands import deliver_guard
+from dev_org.commands import deliver_guard, status
 from dev_org.core.log import FileLogStore
 from dev_org.gateway.board_dir import BOARD_DIR_ENV
 from dev_org.gateway.clock import CLOCK_ENV
@@ -166,6 +166,8 @@ def _make_rig(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, script: S
     monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.setenv(CLOCK_ENV, _at("08:00:00"))
     monkeypatch.setattr(service, "_gh", _no_hub)
+    # The closing count of what needs you (CLI-R25) never reads the real board here.
+    monkeypatch.setattr(status, "issue_now", lambda _n: status.IssueNow(lines=[], needs_you=0))
     return tmp_path
 
 

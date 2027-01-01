@@ -14,6 +14,7 @@ import pytest
 
 from dev_org import attempt_records, cli, loop_control
 from dev_org.cli_shell import CliError, Code
+from dev_org.commands import status
 from dev_org.commands import stop as stop_command
 from dev_org.core import attempt_claim
 from dev_org.state import forms
@@ -33,6 +34,8 @@ def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.setenv("DEVORG_BOARD_DIR", str(tmp_path / "board"))
+    # The closing count of what needs you (CLI-R25) never reads the real board here.
+    monkeypatch.setattr(status, "issue_now", lambda _n: status.IssueNow(lines=[], needs_you=0))
     monkeypatch.setattr(loop_control, "STOP_MARKER", forms.loop_stop_path())
     (tmp_path / "board").mkdir()
     card = {"cards": [{"number": 13, "column": "Running", "labels": ["ready"], "now": "running"}]}
