@@ -340,6 +340,13 @@ class TimeoutNoteFields:
     attempt: int | None = None
     when: datetime | None = None
     checks_note: str | None = None
+    #: The attempt's own id; its hidden line lets a second look at the same ending find the note.
+    ending: str | None = None
+
+
+def timeout_ending_marker(ending: str) -> str:
+    """The hidden line naming the attempt whose time-out a split note answers (issue #6521)."""
+    return f"<!-- devorg:split-ending {ending} -->"
 
 
 def render_timeout_split_note(fields: TimeoutNoteFields) -> str:
@@ -367,6 +374,8 @@ def render_timeout_split_note(fields: TimeoutNoteFields) -> str:
     lines.append("")
     lines.extend(_proposal_lines(proposal, issue=issue, pr=pr, priority=fields.priority))
     lines.extend(_closing_lines(proposal, issue=issue))
+    if fields.ending:
+        lines.insert(len(lines) - 1, timeout_ending_marker(fields.ending))
     return "\n".join(lines) + "\n"
 
 
