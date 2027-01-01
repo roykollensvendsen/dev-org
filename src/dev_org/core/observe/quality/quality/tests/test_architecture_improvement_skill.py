@@ -10,7 +10,7 @@ from typing import Any
 
 from dev_org.core.observe.quality.quality import profile, stability
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[7]
 SKILL = ROOT / "skills" / "dev-org-architecture" / "SKILL.md"
 HEADING = "## Improving the architecture over time\n"
 
