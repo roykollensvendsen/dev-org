@@ -38,13 +38,16 @@ def journal_engine_refusal(mark: str, *, why: str, next_step: str | None) -> Non
     _append(issue_of_mark(mark), REASON, REASON_WORDS, refusal_detail(why, next_step))
 
 
-def journal_deliver_refusal(issue: int, *, error: str, why: str, next_step: str | None) -> None:
+def journal_deliver_refusal(
+    issue: int, *, error: str, why: str, next_step: str | None, reason: str = NOT_READY
+) -> None:
     """Write the ``refused`` line of an issue ``deliver`` refused before it started; never fail it.
 
     The line's text is the ``error:`` line ``deliver`` printed, and its detail
-    the same ``why:`` and ``next:`` words (LOG-R28).
+    the same ``why:`` and ``next:`` words (LOG-R28). The caller names the
+    reason code when it is not ``not_ready``, such as ``untrusted_text``.
     """
-    _append(issue, NOT_READY, error, refusal_detail(why, next_step))
+    _append(issue, reason, error, refusal_detail(why, next_step))
 
 
 def _append(issue: int | None, reason: str, text: str, detail: dict[str, str]) -> None:
