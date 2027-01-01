@@ -23,6 +23,7 @@ and labels the PR ``needs:human``, and the step writes ``ci.only_on_ci``.
 
 from __future__ import annotations
 
+import itertools
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -224,7 +225,8 @@ class CiOnlyFailures:
         if not tests or any(True for _ in local):
             return None
         record = {"event_type": "ci.failed_again", "payload": {**_run(red), "tests": list(tests)}}
-        test, count = latest_streak(first_tests([*self.records(), record], red.pr))
+        # A chain, not a list: the trace passes 600 MB and is streamed (issue #6664).
+        test, count = latest_streak(first_tests(itertools.chain(self.records(), [record]), red.pr))
         if count < STOP_AFTER:
             return None
         return OnlyOnCi(red.pr, test, count, messages.get(test, ""))
