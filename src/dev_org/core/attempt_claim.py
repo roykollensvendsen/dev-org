@@ -203,16 +203,28 @@ def outside_holders(
 
     A person's ``dev-org deliver`` takes the same claim a loop's delivery
     does. Claims of ``own_pid`` (the loop's own lanes) are left out; a claim
-    whose process is gone holds nothing.
+    whose process is gone holds nothing. A claim file that is there but
+    cannot be read holds its issue until it reads, as an unreadable
+    dependency does (issue #831, issue #6652).
     """
     found: dict[str, str] = {}
     for path in sorted(root.glob("*.json")) if root.is_dir() else ():
         claim = read(root, path.stem)
-        if claim is None or claim.pid == own_pid or not alive(claim.pid):
+        if claim is None:
+            found.update(_unreadable(path))
+            continue
+        if claim.pid == own_pid or not alive(claim.pid):
             continue
         named = f"the live claim of attempt {claim.attempt_id} (process {claim.pid})"
         found[_bare(claim.external_id)] = named
     return found
+
+
+def _unreadable(path: pathlib.Path) -> dict[str, str]:
+    """The issue a claim file names by its file name, when the file is still there but unreadable."""
+    if not path.exists():
+        return {}  # released between the listing and the read: it holds nothing
+    return {_bare(path.stem): f"its claim {path.name} could not be read, so it waits until the claim reads"}
 
 
 __all__ = [
