@@ -1,0 +1,599 @@
+diff --git a/decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md b/decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md
+index 367fed478..6bff1ef62 100644
+--- a/decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md
++++ b/decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md
+@@ -2,7 +2,7 @@
+ 
+ How it is enforced: pending issue #1686, which adds the adapter protocol,
+ the profile and their tests. The view's side is TUI-11 to TUI-17 in
+-[the terminal view's specification](../src/dev_org/tui/SPEC.md#the-quality-tab-how-good-the-code-is).
++[the terminal view's specification](../src/dev_org/entries/tui/SPEC.md#the-quality-tab-how-good-the-code-is).
+ 
+ | | |
+ |---|---|
+diff --git a/docs/architecture/system-diagrams.md b/docs/architecture/system-diagrams.md
+index 11cea6732..da217b03a 100644
+--- a/docs/architecture/system-diagrams.md
++++ b/docs/architecture/system-diagrams.md
+@@ -12,13 +12,13 @@ The drawings on this page are made by hand. [The layer and import diagram](layer
+ 
+ One long-running process, `dev-org work --loop`, does the work. Inside it:
+ 
+-- The **board loop** (`core/board_loop`) looks at the board each cycle, picks the next ready issue (`selection.py`) and starts a delivery on a free **lane** (`lanes.py`). Each engine has its own number of lanes (`engine_lanes.py`).
+-- The **delivery runner** (`core/delivery`) carries one issue to one pull request: a worktree per issue, an engine session, the **delivery checks** (`core/delivery/checks.py`), the push and the PR (`open_pr.py`).
+-- The engine is chosen by name in the **engine registry** (`agents/registry.py`): **Claude Code** (`agents/claude_code.py`) or **OpenCode** over the agent client protocol (`agents/acp`). The core knows only the engine contract (`core/adapter_contracts/engine.py`), never which engine runs (ADR-DEV-012).
+-- Each delivery runs in its own window of dev-org's own tmux server (`core/tmux`), where the operator can watch it.
+-- Between looks the loop runs its slow steps (`core/board_loop/transit.py`): the **merge pass** (`core/merge`, wired in `loop_wiring/merge_pass.py`), the **CI hand-back** of a red PR (`core/ci_handback.py`), the **backlog groomer** on an idle lane (`core/backlog_groom.py`) and the **flow watch** (`core/flow`).
+-- Every GitHub read and write goes through the **GitHub gateway** (`gateway/github`): the board, the pull requests and the CI runs of GitHub Actions.
+-- Every step writes an event to the **trace**, `follow.jsonl` in the state folder (`state/trace_file.py`). The terminal view (`tui`), the voice entry (`voice`) and the MCP tools (`mcp`) read it.
++- The **board loop** (`core/board/loop/board_loop`) looks at the board each cycle, picks the next ready issue (`selection.py`) and starts a delivery on a free **lane** (`lanes.py`). Each engine has its own number of lanes (`engine_lanes.py`).
++- The **delivery runner** (`core/delivery`) carries one issue to one pull request: a worktree per issue, an engine session, the **delivery checks** (`core/delivery/steps/delivery/checks.py`), the push and the PR (`open_pr.py`).
++- The engine is chosen by name in the **engine registry** (`adapters/agents/registry.py`): **Claude Code** (`adapters/agents/claude_code.py`) or **OpenCode** over the agent client protocol (`adapters/agents/acp`). The core knows only the engine contract (`model/contracts/adapter_contracts/engine.py`), never which engine runs (ADR-DEV-012).
++- Each delivery runs in its own window of dev-org's own tmux server (`core/run/sessions/tmux`), where the operator can watch it.
++- Between looks the loop runs its slow steps (`core/board/loop/board_loop/transit.py`): the **merge pass** (`core/merge`, wired in `service/loop/loop_wiring/merge_pass.py`), the **CI hand-back** of a red PR (`core/merge/ci/ci_handback.py`), the **backlog groomer** on an idle lane (`model/backlog/backlog_groom.py`) and the **flow watch** (`core/observe/flow/flow`).
++- Every GitHub read and write goes through the **GitHub gateway** (`adapters/gateway/github`): the board, the pull requests and the CI runs of GitHub Actions.
++- Every step writes an event to the **trace**, `follow.jsonl` in the state folder (`foundation/state/trace_file.py`). The terminal view (`tui`), the voice entry (`voice`) and the MCP tools (`mcp`) read it.
+ 
+ Outside the loop, the **night watch** (`scripts/night-watch.sh`) starts the loop again when it is gone. It no longer merges: the merge pass moved into the loop.
+ 
+@@ -64,10 +64,10 @@ sequenceDiagram
+     Gateway->>GH: PR merged and issue closed
+ ```
+ 
+-- **Claim and worktree** (`core/delivery/claim.py`, `workspace.py`): the issue is marked as taken, and the engine works in a worktree of its own, never the main checkout.
+-- **Delivery checks** (`core/delivery/checks.py`): the same fast checks CI runs, on the changed files. A failure goes back to the engine once through `core/checks_handback.py` before the PR opens.
+-- **CI hand-back** (`core/ci_handback.py`): a red run on the PR's current head gives the engine a turn with the failed job's log tail, at most `MAX_TURNS` times per PR. After that the PR becomes a `partial` draft and the issue is free to be picked again.
+-- **Merge pass** (`core/merge`): the gates (`gates.py`) decide whether a PR may be armed for GitHub's auto-merge; `arm_every.py` arms every PR that passes. A clean, green PR that GitHub leaves unmerged is merged directly after a bound (`core/merge_pass.py`). Protected PRs wait for the operator.
++- **Claim and worktree** (`core/delivery/steps/delivery/claim.py`, `workspace.py`): the issue is marked as taken, and the engine works in a worktree of its own, never the main checkout.
++- **Delivery checks** (`core/delivery/steps/delivery/checks.py`): the same fast checks CI runs, on the changed files. A failure goes back to the engine once through `core/delivery/checks/checks_handback.py` before the PR opens.
++- **CI hand-back** (`core/merge/ci/ci_handback.py`): a red run on the PR's current head gives the engine a turn with the failed job's log tail, at most `MAX_TURNS` times per PR. After that the PR becomes a `partial` draft and the issue is free to be picked again.
++- **Merge pass** (`core/merge`): the gates (`gates.py`) decide whether a PR may be armed for GitHub's auto-merge; `arm_every.py` arms every PR that passes. A clean, green PR that GitHub leaves unmerged is merged directly after a bound (`core/merge/gate/merge_pass.py`). Protected PRs wait for the operator.
+ 
+ ## Sequence: the backlog groomer prepares a stuck issue
+ 
+@@ -89,7 +89,7 @@ sequenceDiagram
+     Groom->>Gateway: Carry out the proposal and label ready
+ ```
+ 
+-The groomer (`core/backlog_groom.py`) decides only which issue and what is missing: a split for an issue that must be split first, or a missing `## Why`, `## Expected files` or `## Depends on` section. Writing the comment and carrying it out are callables the caller hands in (`agents/groom/proposer.py`). It never touches an issue labelled `needs:human` or `needs:decision`, or an epic.
++The groomer (`model/backlog/backlog_groom.py`) decides only which issue and what is missing: a split for an issue that must be split first, or a missing `## Why`, `## Expected files` or `## Depends on` section. Writing the comment and carrying it out are callables the caller hands in (`adapters/agents/groom/proposer.py`). It never touches an issue labelled `needs:human` or `needs:decision`, or an epic.
+ 
+ ## Sequence: the night watch starts the loop again
+ 
+@@ -111,7 +111,7 @@ sequenceDiagram
+     end
+ ```
+ 
+-The night watch (`scripts/night-watch.sh`) is a thin shell loop the operator starts once. It keeps the delivery loop alive and logs each action to its own log, which the Upkeep view reads (`commands/upkeep.py`). A loop is stuck only when the trace stayed silent past the bound with no live engine session (`loop_stuck`); the lease on a claim lets the new loop take the old one's work safely. A loop the operator stopped with `dev-org stop` stays held: the run state in `loop_control` holds merging and board reads, even in a loop the watch started again.
++The night watch (`scripts/night-watch.sh`) is a thin shell loop the operator starts once. It keeps the delivery loop alive and logs each action to its own log, which the Upkeep view reads (`entries/cli/upkeep.py`). A loop is stuck only when the trace stayed silent past the bound with no live engine session (`loop_stuck`); the lease on a claim lets the new loop take the old one's work safely. A loop the operator stopped with `dev-org stop` stays held: the run state in `loop_control` holds merging and board reads, even in a loop the watch started again.
+ 
+ ## Sequence: the flow watch notices a falling merge rate
+ 
+@@ -134,7 +134,7 @@ sequenceDiagram
+     end
+ ```
+ 
+-The flow watch (`core/flow`, wired beside the blockage check in `commands/work.py`) measures merges per hour over two hours against the last day (`rate.py`), and lanes standing idle (`lanes.py`). A fall is diagnosed from the trace (`diagnosis.py`), and each finding files or comments on a lesson issue (`response.py`). It only reads what is recorded; it never changes a check or a PR to raise the rate.
++The flow watch (`core/observe/flow/flow`, wired beside the blockage check in `commands/work.py`) measures merges per hour over two hours against the last day (`rate.py`), and lanes standing idle (`lanes.py`). A fall is diagnosed from the trace (`diagnosis.py`), and each finding files or comments on a lesson issue (`response.py`). It only reads what is recorded; it never changes a check or a PR to raise the rate.
+ 
+ ## Planned, not built
+ 
+@@ -144,7 +144,7 @@ The specification still asks for these parts. Nothing in the running system offe
+ |---|---|---|
+ | Worker API | Workers on other machines fetch tasks, renew a lease and deliver checkpoints over a network API. Today the loop runs every lane on its own machine. | 7.1 Control plane and worker nodes; 10.1 Technology stack and operating model |
+ | GitHub webhooks | Issue and CI events pushed to dev-org. Today the loop polls the board and the CI runs through the gateway each cycle. | 3.1 Module boundaries; 10.1, the row "Queue and reliable delivery" |
+-| Rootless Podman sandbox | One container per attempt. Today each attempt runs in a worktree, guarded by the credential guard (`agents/credential_guard.py`). | 3.3 Execution environment and sandbox; 10.2 Integrations and first delivery |
++| Rootless Podman sandbox | One container per attempt. Today each attempt runs in a worktree, guarded by the credential guard (`adapters/agents/credential_guard.py`). | 3.3 Execution environment and sandbox; 10.2 Integrations and first delivery |
+ | A2A adapter | External agent systems send tasks and messages. | Human and agent interfaces in part 3; 4 Startup and swappable integrations; acceptance test A71 |
+ 
+ The sections below draw rules from the specification that hold whatever runs them. Where they name a worker, a control plane or PostgreSQL, they show the specified design, not the running loop.
+diff --git a/docs/architecture/system-overview.puml b/docs/architecture/system-overview.puml
+index bb3ebe873..9e6da3867 100644
+--- a/docs/architecture/system-overview.puml
++++ b/docs/architecture/system-overview.puml
+@@ -9,14 +9,14 @@ component "Night watch\nscripts/night-watch.sh" as NightWatch
+ component "Terminal view · voice · MCP\ntui · voice · mcp" as Views
+ 
+ component "dev-org work --loop" as Loop {
+-  component "Board loop\ncore/board_loop" as BoardLoop
++  component "Board loop\ncore/board/loop/board_loop" as BoardLoop
+   component "Lanes\none delivery each" as Lanes
+-  component "Delivery runner\ncore/delivery" as Runner
+-  component "Delivery checks\ncore/delivery/checks" as Checks
+-  component "Backlog groomer\ncore/backlog_groom" as Groomer
+-  component "Flow watch\ncore/flow" as FlowWatch
+-  component "Merge pass\ncore/merge" as MergePass
+-  component "CI hand-back\ncore/ci_handback" as Handback
++  component "Delivery runner\ncore/delivery/steps/delivery" as Runner
++  component "Delivery checks\ncore/delivery/steps/delivery/checks" as Checks
++  component "Backlog groomer\nmodel/backlog/backlog_groom" as Groomer
++  component "Flow watch\ncore/observe/flow/flow" as FlowWatch
++  component "Merge pass\ncore/merge/steps/merge" as MergePass
++  component "CI hand-back\ncore/merge/ci/ci_handback" as Handback
+ 
+   BoardLoop --> Lanes : picks an issue
+   Lanes --> Runner
+@@ -28,17 +28,17 @@ component "dev-org work --loop" as Loop {
+   Handback --> Runner : one more turn
+ }
+ 
+-component "Engine registry\nagents/registry" as Registry
+-component "Claude Code\nagents/claude_code" as ClaudeCode
+-component "OpenCode\nagents/acp" as OpenCode
+-component "tmux sessions\ncore/tmux" as Tmux
++component "Engine registry\nadapters/agents/registry" as Registry
++component "Claude Code\nadapters/agents/claude_code" as ClaudeCode
++component "OpenCode\nadapters/agents/acp" as OpenCode
++component "tmux sessions\ncore/run/sessions/tmux" as Tmux
+ folder "Worktree per issue" as Worktree
+ 
+-component "GitHub gateway\ngateway/github" as Gateway
++component "GitHub gateway\nadapters/gateway/github" as Gateway
+ component "GitHub issues and board" as GhBoard
+ component "GitHub pull requests" as GhPr
+ component "GitHub Actions CI" as GhCi
+-database "Trace follow.jsonl\nstate/trace_file" as Trace
++database "Trace follow.jsonl\nfoundation/state/trace_file" as Trace
+ 
+ Human --> Views
+ Views --> Trace : reads
+diff --git a/docs/design/interface-shortcuts.md b/docs/design/interface-shortcuts.md
+index e7ad4f55f..ff221b93a 100644
+--- a/docs/design/interface-shortcuts.md
++++ b/docs/design/interface-shortcuts.md
+@@ -45,9 +45,9 @@ empty because the measure finds none; the quality ratchet refuses a new one
+ 
+ Each row is one shortcut found at `ee9fbef35`, with the area it belongs to
+ and the module that owns the call. The owner is the module the import was
+-moved to, or should move to: a service-layer wiring module (`board_wiring`,
+-`loop_wiring` and the like) or a contract in the core's common part
+-(`core.adapter_contracts`, `core.machines_door`, `core.refill_hotspots`).
++moved to, or should move to: a service-layer wiring module (`service.hosts.board_wiring`,
++`service.loop.loop_wiring` and the like) or a contract in the core's common part
++(`model.contracts.adapter_contracts`, `model.machines.machines_door`, `model.backlog.refill_hotspots`).
+ No row is marked `stays`: every shortcut has a module that can hold it, but
+ the next section shows that for most areas holding it there buys nothing.
+ One row names its helper by today's address: issue #4229 later moved the
+@@ -55,67 +55,67 @@ Rust coverage helper into one folder, as `agents.quality_rust.coverage`.
+ 
+ | Area | Module | File | Line | Imported name | Owner |
+ | --- | --- | --- | --- | --- | --- |
+-| Engine contract | `cli_shell` | `src/dev_org/entries/cli/cli_shell.py` | 25 | `agents.protocol.ATTEMPT_ENV` | `core.adapter_contracts` |
+-| Board and issues | `commands.approve` | `src/dev_org/entries/commands/approve.py` | 39 | `gateway.github.GitHubAdapter` | `board_wiring` |
+-| Board and issues | `commands.audit` | `src/dev_org/entries/commands/audit.py` | 38 | `gateway.board_dir.BoardDirAdapter` | `board_wiring` |
+-| Board and issues | `commands.evidence_split` | `src/dev_org/entries/commands/work/evidence_split.py` | 20 | `gateway.github.GitHubAdapter` | `board_wiring` |
+-| Board and issues | `commands.iteration` | `src/dev_org/entries/cli/iteration.py` | 24 | `gateway.github.GitHubAdapter` | `board_wiring` |
+-| Board and issues | `commands.ready_check` | `src/dev_org/entries/commands/ready_check.py` | 22 | `gateway.dependency_reads` | `board_wiring` |
+-| Board and issues | `commands.ready_check` | `src/dev_org/entries/commands/ready_check.py` | 23 | `gateway.board_read.expert_reads.expert_lines` | `board_wiring` |
+-| Board and issues | `commands.status` | `src/dev_org/entries/commands/status/show_object.py` | 187 | `gateway.github.GitHubAdapter` | `board_wiring` |
+-| Board and issues | `commands.status` | `src/dev_org/entries/commands/status/show_object.py` | 168 | `gateway.local.LocalBoard` | `board_wiring` |
+-| Board and issues | `commands.status` | `src/dev_org/entries/commands/status/show_object.py` | 168 | `gateway.local.LocalBoardAdapter` | `board_wiring` |
+-| Board and issues | `commands.status` | `src/dev_org/entries/commands/status/show_object.py` | 66 | `gateway.github_dir.GitHubDirAdapter` | `board_wiring` |
+-| Board and issues | `commands.stop_issue` | `src/dev_org/entries/commands/stop/stop_issue.py` | 19 | `gateway.board_dir.BOARD_DIR_ENV` | `board_wiring` |
+-| Board and issues | `commands.stop_issue` | `src/dev_org/entries/commands/stop/stop_issue.py` | 19 | `gateway.board_dir.BoardDirAdapter` | `board_wiring` |
+-| Board and issues | `commands.stop_issue` | `src/dev_org/entries/commands/stop/stop_issue.py` | 19 | `gateway.board_dir.BoardDirError` | `board_wiring` |
+-| Board and issues | `commands.stop_issue` | `src/dev_org/entries/commands/stop/stop_issue.py` | 20 | `gateway.clock.Clock` | `board_wiring` |
+-| Board and issues | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 71 | `gateway.github.GitHubAdapter` | `board_wiring` |
+-| Machines | `commands.flow` | `src/dev_org/entries/commands/flow/__init__.py` | 29 | `runtime.capacity.machine_places` | `loop_control` |
+-| Machines | `commands.node_work` | `src/dev_org/entries/commands/work/node_work.py` | 15 | `agents.ssh_lanes.NodeLanes` | `machines_choice` |
+-| Machines | `commands.node_work` | `src/dev_org/entries/commands/work/node_work.py` | 16 | `agents.ssh_node.ssh_nodes` | `machines_choice` |
+-| Machines | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 85 | `runtime.capacity.InFlight` | `loop_control` |
+-| Machines | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 85 | `runtime.capacity.machine_places` | `loop_control` |
+-| Machines | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 85 | `runtime.capacity.with_draining` | `loop_control` |
+-| Machines | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 86 | `runtime.disk_guard.disk_guard` | `loop_control` |
+-| Pull requests and CI | `commands.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.main_logs_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.red_partials_released_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.red_prs_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.red_run_source` | `loop_wiring` |
+-| Pull requests and CI | `commands.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.rerun_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 37 | `gateway.service.GatewayService` | `loop_wiring` |
+-| Pull requests and CI | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.give_up_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.holding_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.main_logs_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.open_prs_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.red_run_source` | `loop_wiring` |
+-| Pull requests and CI | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.rerun_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 80 | `gateway.github_sent_back.asking_on` | `loop_wiring` |
+-| Pull requests and CI | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 80 | `gateway.github_sent_back.sent_back_source` | `loop_wiring` |
+-| Pull requests and CI | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 80 | `gateway.github_sent_back.unasking_on` | `loop_wiring` |
+-| Quality measure | `commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 25 | `agents.quality_python_jobs` | `quality_reading` |
+-| Quality measure | `commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 25 | `agents.quality_rust.coverage` | `quality_reading` |
+-| Quality measure | `commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 26 | `agents.quality_python.PythonAdapter` | `quality_reading` |
+-| Quality measure | `commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 27 | `agents.quality_rust.RustAdapter` | `quality_reading` |
+-| Quality measure | `commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 27 | `agents.quality_rust.source_dir` | `quality_reading` |
+-| Engines | `commands.refill_wiring` | `src/dev_org/entries/commands/work/refill_wiring.py` | 15 | `agents.groom_proposer` | `engine_facts` |
+-| Engines | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 21 | `agents.engine_settings` | `engine_facts` |
+-| Engines | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 22 | `agents.diagnosis_engine.ClaudeCodeDiagnosis` | `engine_facts` |
+-| Engines | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 23 | `agents.groom_proposer.GroomProposer` | `engine_facts` |
+-| Engines | `commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 23 | `agents.groom_proposer.claude_print` | `engine_facts` |
+-| Idle refill | `commands.refill_wiring` | `src/dev_org/entries/commands/work/refill_wiring.py` | 16 | `agents.refill_hotspots.Hotspot` | `core.refill_hotspots` |
+-| Idle refill | `commands.refill_wiring` | `src/dev_org/entries/commands/work/refill_wiring.py` | 17 | `agents.refill_source.RefillSource` | `core.refill_hotspots` |
+-| Idle refill | `commands.refill_wiring` | `src/dev_org/entries/commands/work/refill_wiring.py` | 17 | `agents.refill_source.RefillStep` | `core.refill_hotspots` |
+-| Rented rooms | `commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 14 | `providers.job_request.JobRequest` | `attempts` |
+-| Rented rooms | `commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 15 | `providers.jobs.JobResult` | `core.machines_door` |
+-| Rented rooms | `commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 15 | `providers.jobs.new_key` | `attempts` |
+-| Rented rooms | `commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 15 | `providers.jobs.resolve_commit` | `attempts` |
+-| Rented rooms | `commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 15 | `providers.jobs.run_job` | `attempts` |
+-| Rented rooms | `commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 16 | `providers.spend.GO_SWITCH` | `core.machines_door` |
+-| Rented rooms | `commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 16 | `providers.spend.SpendGuard` | `core.machines_door` |
+-| Rented rooms | `commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 16 | `providers.spend.SpendRefused` | `core.machines_door` |
+-| Scenario boards | `commands.scenario` | `src/dev_org/entries/commands/scenario/__init__.py` | 11 | `gateway.scenario_board.GhScenarioBoard` | `scenario_wiring` |
+-| Scenario boards | `commands.scenario_run` | `src/dev_org/entries/commands/scenario/scenario_run.py` | 21 | `gateway.scenario_watch.GhCaseWatch` | `scenario_wiring` |
++| Engine contract | `entries.cli.cli_shell` | `src/dev_org/entries/cli/cli_shell.py` | 25 | `agents.protocol.ATTEMPT_ENV` | `model.contracts.adapter_contracts` |
++| Board and issues | `entries.commands.approve` | `src/dev_org/entries/commands/approve.py` | 39 | `gateway.github.GitHubAdapter` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.audit` | `src/dev_org/entries/commands/audit.py` | 38 | `gateway.board_dir.BoardDirAdapter` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.work.evidence_split` | `src/dev_org/entries/commands/work/evidence_split.py` | 20 | `gateway.github.GitHubAdapter` | `service.hosts.board_wiring` |
++| Board and issues | `entries.cli.iteration` | `src/dev_org/entries/cli/iteration.py` | 24 | `gateway.github.GitHubAdapter` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.ready_check` | `src/dev_org/entries/commands/ready_check.py` | 22 | `gateway.dependency_reads` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.ready_check` | `src/dev_org/entries/commands/ready_check.py` | 23 | `gateway.board_read.expert_reads.expert_lines` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.status` | `src/dev_org/entries/commands/status/show_object.py` | 187 | `gateway.github.GitHubAdapter` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.status` | `src/dev_org/entries/commands/status/show_object.py` | 168 | `gateway.local.LocalBoard` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.status` | `src/dev_org/entries/commands/status/show_object.py` | 168 | `gateway.local.LocalBoardAdapter` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.status` | `src/dev_org/entries/commands/status/show_object.py` | 66 | `gateway.github_dir.GitHubDirAdapter` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.stop.stop_issue` | `src/dev_org/entries/commands/stop/stop_issue.py` | 19 | `gateway.board_dir.BOARD_DIR_ENV` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.stop.stop_issue` | `src/dev_org/entries/commands/stop/stop_issue.py` | 19 | `gateway.board_dir.BoardDirAdapter` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.stop.stop_issue` | `src/dev_org/entries/commands/stop/stop_issue.py` | 19 | `gateway.board_dir.BoardDirError` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.stop.stop_issue` | `src/dev_org/entries/commands/stop/stop_issue.py` | 20 | `gateway.clock.Clock` | `service.hosts.board_wiring` |
++| Board and issues | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 71 | `gateway.github.GitHubAdapter` | `service.hosts.board_wiring` |
++| Machines | `entries.commands.flow` | `src/dev_org/entries/commands/flow/__init__.py` | 29 | `runtime.capacity.machine_places` | `service.loop.loop_control` |
++| Machines | `entries.commands.work.node_work` | `src/dev_org/entries/commands/work/node_work.py` | 15 | `agents.ssh_lanes.NodeLanes` | `service.hosts.machines_choice` |
++| Machines | `entries.commands.work.node_work` | `src/dev_org/entries/commands/work/node_work.py` | 16 | `agents.ssh_node.ssh_nodes` | `service.hosts.machines_choice` |
++| Machines | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 85 | `runtime.capacity.InFlight` | `service.loop.loop_control` |
++| Machines | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 85 | `runtime.capacity.machine_places` | `service.loop.loop_control` |
++| Machines | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 85 | `runtime.capacity.with_draining` | `service.loop.loop_control` |
++| Machines | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 86 | `runtime.disk_guard.disk_guard` | `service.loop.loop_control` |
++| Pull requests and CI | `entries.commands.merge.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.main_logs_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.merge.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.red_partials_released_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.merge.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.red_prs_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.merge.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.red_run_source` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.merge.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 30 | `gateway.github_ci_handback.rerun_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.merge.merge_step_wiring` | `src/dev_org/entries/commands/merge/merge_step_wiring.py` | 37 | `gateway.service.GatewayService` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.give_up_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.holding_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.main_logs_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.open_prs_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.red_run_source` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 72 | `gateway.github_ci_handback.rerun_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 80 | `gateway.github_sent_back.asking_on` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 80 | `gateway.github_sent_back.sent_back_source` | `service.loop.loop_wiring` |
++| Pull requests and CI | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 80 | `gateway.github_sent_back.unasking_on` | `service.loop.loop_wiring` |
++| Quality measure | `entries.commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 25 | `agents.quality_python_jobs` | `service.journal.quality_reading` |
++| Quality measure | `entries.commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 25 | `agents.quality_rust.coverage` | `service.journal.quality_reading` |
++| Quality measure | `entries.commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 26 | `agents.quality_python.PythonAdapter` | `service.journal.quality_reading` |
++| Quality measure | `entries.commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 27 | `agents.quality_rust.RustAdapter` | `service.journal.quality_reading` |
++| Quality measure | `entries.commands.quality` | `src/dev_org/entries/commands/quality/__init__.py` | 27 | `agents.quality_rust.source_dir` | `service.journal.quality_reading` |
++| Engines | `entries.commands.work.refill_wiring` | `src/dev_org/entries/commands/work/refill_wiring.py` | 15 | `agents.groom_proposer` | `service.delivery.engine_facts` |
++| Engines | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 21 | `agents.engine_settings` | `service.delivery.engine_facts` |
++| Engines | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 22 | `agents.diagnosis_engine.ClaudeCodeDiagnosis` | `service.delivery.engine_facts` |
++| Engines | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 23 | `agents.groom_proposer.GroomProposer` | `service.delivery.engine_facts` |
++| Engines | `entries.commands.work` | `src/dev_org/entries/commands/work/__init__.py` | 23 | `agents.groom_proposer.claude_print` | `service.delivery.engine_facts` |
++| Idle refill | `entries.commands.work.refill_wiring` | `src/dev_org/entries/commands/work/refill_wiring.py` | 16 | `agents.refill_hotspots.Hotspot` | `model.backlog.refill_hotspots` |
++| Idle refill | `entries.commands.work.refill_wiring` | `src/dev_org/entries/commands/work/refill_wiring.py` | 17 | `agents.refill_source.RefillSource` | `model.backlog.refill_hotspots` |
++| Idle refill | `entries.commands.work.refill_wiring` | `src/dev_org/entries/commands/work/refill_wiring.py` | 17 | `agents.refill_source.RefillStep` | `model.backlog.refill_hotspots` |
++| Rented rooms | `entries.commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 14 | `providers.job_request.JobRequest` | `service.delivery.attempts` |
++| Rented rooms | `entries.commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 15 | `providers.jobs.JobResult` | `model.machines.machines_door` |
++| Rented rooms | `entries.commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 15 | `providers.jobs.new_key` | `service.delivery.attempts` |
++| Rented rooms | `entries.commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 15 | `providers.jobs.resolve_commit` | `service.delivery.attempts` |
++| Rented rooms | `entries.commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 15 | `providers.jobs.run_job` | `service.delivery.attempts` |
++| Rented rooms | `entries.commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 16 | `providers.spend.GO_SWITCH` | `model.machines.machines_door` |
++| Rented rooms | `entries.commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 16 | `providers.spend.SpendGuard` | `model.machines.machines_door` |
++| Rented rooms | `entries.commands.sandbox` | `src/dev_org/entries/commands/sandbox.py` | 16 | `providers.spend.SpendRefused` | `model.machines.machines_door` |
++| Scenario boards | `entries.commands.scenario` | `src/dev_org/entries/commands/scenario/__init__.py` | 11 | `gateway.scenario_board.GhScenarioBoard` | `service.board.scenario_wiring` |
++| Scenario boards | `entries.commands.scenario.scenario_run` | `src/dev_org/entries/commands/scenario/scenario_run.py` | 21 | `gateway.scenario_watch.GhCaseWatch` | `service.board.scenario_wiring` |
+ 
+ Count by area: engine contract 1, board and issues 15, machines 7, pull
+ requests and CI 15, quality measure 5, engines 5, idle refill 3, rented
+@@ -138,7 +138,7 @@ The columns:
+   dropped from a command when none of its other shortcuts still needs it,
+   and the owner is added.
+ - *Now* is the measured sum on `a730ce858`, 26 December 2026. It is lower
+-  mostly because `commands.work` and others were split or slimmed since,
++  mostly because `entries.commands.work` and others were split or slimmed since,
+   not because of the doors. It is a dated reading, not pinned: every import
+   a command gains on main moves it, and a test that pinned it went red
+   three times without anything in the note being wrong. The test keeps
+@@ -154,15 +154,15 @@ passes the import through is **not worth doing**, the lesson of issue #4060.
+ 
+ | Area | Shortcuts | Commands | Owner and its layer | Before | After the move | Now | Owner imports the adapter | Verdict |
+ | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+-| Engine contract | 1 | `cli_shell` | `core.adapter_contracts`, core-common | 3 | 3 | 3 | no | worth doing |
+-| Board and issues | 15 | `commands.approve`, `commands.audit`, `commands.evidence_split`, `commands.iteration`, `commands.ready_check`, `commands.status`, `commands.stop_issue`, `commands.work` | `board_wiring`, service | 112 | 113 | 95 | yes, the gateway | not worth doing |
+-| Machines | 7 | `commands.flow`, `commands.node_work`, `commands.work` | `loop_control` and `machines_choice`, service | 59 | 58 | 51 | yes, the machines, the agents and the gateway | not worth doing |
+-| Pull requests and CI | 15 | `commands.merge_step_wiring`, `commands.work` | `loop_wiring`, service | 63 | 62 | 44 | yes, the gateway | not worth doing |
+-| Quality measure | 5 | `commands.quality` | `quality_reading`, service | 6 | 6 | 6 | yes, the agents | not worth doing |
+-| Engines | 5 | `commands.refill_wiring`, `commands.work` | `engine_facts`, service | 51 | 52 | 44 | yes, the agents | not worth doing |
+-| Idle refill | 3 | `commands.refill_wiring` | `core.refill_hotspots`, core-common | 5 | 6 | 5 | no | worth doing |
+-| Rented rooms | 8 | `commands.sandbox` | `attempts`, service, and `core.machines_door`, core-common | 2 | 3 | 3 | yes, `attempts` imports the machines | not worth doing |
+-| Scenario boards | 2 | `commands.scenario`, `commands.scenario_run` | `scenario_wiring`, service | 13 | 13 | 9 | yes, the gateway | not worth doing |
++| Engine contract | 1 | `entries.cli.cli_shell` | `model.contracts.adapter_contracts`, core-common | 3 | 3 | 3 | no | worth doing |
++| Board and issues | 15 | `entries.commands.approve`, `entries.commands.audit`, `entries.commands.work.evidence_split`, `entries.cli.iteration`, `entries.commands.ready_check`, `entries.commands.status`, `entries.commands.stop.stop_issue`, `entries.commands.work` | `service.hosts.board_wiring`, service | 112 | 113 | 95 | yes, the gateway | not worth doing |
++| Machines | 7 | `entries.commands.flow`, `entries.commands.work.node_work`, `entries.commands.work` | `service.loop.loop_control` and `service.hosts.machines_choice`, service | 59 | 58 | 51 | yes, the machines, the agents and the gateway | not worth doing |
++| Pull requests and CI | 15 | `entries.commands.merge.merge_step_wiring`, `entries.commands.work` | `service.loop.loop_wiring`, service | 63 | 62 | 44 | yes, the gateway | not worth doing |
++| Quality measure | 5 | `entries.commands.quality` | `service.journal.quality_reading`, service | 6 | 6 | 6 | yes, the agents | not worth doing |
++| Engines | 5 | `entries.commands.work.refill_wiring`, `entries.commands.work` | `service.delivery.engine_facts`, service | 51 | 52 | 44 | yes, the agents | not worth doing |
++| Idle refill | 3 | `entries.commands.work.refill_wiring` | `model.backlog.refill_hotspots`, core-common | 5 | 6 | 5 | no | worth doing |
++| Rented rooms | 8 | `entries.commands.sandbox` | `service.delivery.attempts`, service, and `model.machines.machines_door`, core-common | 2 | 3 | 3 | yes, `service.delivery.attempts` imports the machines | not worth doing |
++| Scenario boards | 2 | `entries.commands.scenario`, `entries.commands.scenario.scenario_run` | `service.board.scenario_wiring`, service | 13 | 13 | 9 | yes, the gateway | not worth doing |
+ 
+ ## What the numbers say
+ 
+@@ -171,15 +171,15 @@ passes the import through is **not worth doing**, the lesson of issue #4060.
+   module for one module.
+ - Two areas are real moves. `ATTEMPT_ENV` and the refill hotspot rule now
+   live in the core's common part, and their owners import no adapter. The
+-  refill move even raises the fan-out of `commands.refill_wiring` by one in
++  refill move even raises the fan-out of `entries.commands.work.refill_wiring` by one in
+   isolation, because its engine shortcut still needs the agents; it is
+   worth doing because the rule moved, not because a number fell.
+ - Seven areas only pass the import through a service-layer module that
+   imports the adapter itself. The shortcut count went to 0, but the
+   commands reach the same adapters as before.
+-- The rented rooms show the cost plainly: `commands.sandbox` went from 2
++- The rented rooms show the cost plainly: `entries.commands.sandbox` went from 2
+   modules to 3. Its spend and job-result names are contracts and belong in
+-  `core.machines_door`; the job-running names now pass through `attempts`.
++  `model.machines.machines_door`; the job-running names now pass through `service.delivery.attempts`.
+ 
+ ## What follows
+ 
+diff --git a/docs/design/module-map.md b/docs/design/module-map.md
+index 3c2e889b8..03cdcd75a 100644
+--- a/docs/design/module-map.md
++++ b/docs/design/module-map.md
+@@ -234,19 +234,19 @@ with the issue that delivered it, and `open` for one still to come.
+ | Slice | Moves | Files | Waits for | Issue |
+ |---|---|---|---|---|
+ | S0 | Branch names and generated-file names into core-common | model/names/branches.py (new), core/delivery.py, core/merge.py, gateway/github.py | none | done: issue #1053 |
+-| S1 | Settings, keys, pin and limits out of the service | settings/, service.py, conftest.py | none | done: issue #1038 |
++| S1 | Settings, keys, pin and limits out of the service | service/settings/, service.py, conftest.py | none | done: issue #1038 |
+ | S2 | Engine choice into the registry | adapters/agents/registry.py, service.py | S1 | done: issue #1020 |
+-| S3 | Loop run state, stop marker and restart | loop_control/, service.py, conftest.py | S1 | done: issue #1040 |
+-| S4 | The follow command | follow/, service.py | S3 | done: issue #1039 |
+-| S5 | Steer checks and session scope | steer/, service.py | S4 | done: issue #1586 |
+-| S6 | Board reads of the loop | gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | done: issue #1867 |
++| S3 | Loop run state, stop marker and restart | service/loop/loop_control/, service.py, conftest.py | S1 | done: issue #1040 |
++| S4 | The follow command | service/journal/follow/, service.py | S3 | done: issue #1039 |
++| S5 | Steer checks and session scope | service/delivery/steer/, service.py | S4 | done: issue #1586 |
++| S6 | Board reads of the loop | adapters/gateway/board_read/, service.py, tests patching `_fetch_open_issues` | S5 | done: issue #1867 |
+ | S7 | Worktree and branch housekeeping of the service | core/delivery/workspace/workspace/, service.py | S6 | done: issue #1924 |
+-| S8 | Event sinks into journal records | sinks/, service.py | S7 | done: issue #1935 |
+-| S9 | The attempts of the seamed path | attempts/, service.py | S2, S7, S8 | done: issues #2011, #1974, #2049, #2195 |
++| S8 | Event sinks into journal records | service/journal/sinks/, service.py | S7 | done: issue #1935 |
++| S9 | The attempts of the seamed path | service/delivery/attempts/, service.py | S2, S7, S8 | done: issues #2011, #1974, #2049, #2195 |
+ | S10 | The engine run of a delivery | service/delivery/attempts/run.py, service.py | S9 | done: issue #2224 (landed in commit `18506990`) |
+-| S11 | Loop wiring, escalation glue and tmux tick | loop_wiring/, service.py | S3, S6, S8, S10 | done: issues #1998, #2035, #2095 |
++| S11 | Loop wiring, escalation glue and tmux tick | service/loop/loop_wiring/, service.py | S3, S6, S8, S10 | done: issues #1998, #2035, #2095 |
+ | S12 | The loop's journal helpers into sinks | service/journal/sinks/loop_journal.py, service.py, entries/commands/work/__init__.py | S8 | done: issue #2267 (landed in commit `95857414`) |
+-| S13 | The service's last helpers: engine dispatch, start and restart | attempts/, loop_control/, service.py | S12 | done: issue #2303 (start, restart and drain lines; the engine dispatch helpers stay in the service, now under 800 lines) |
++| S13 | The service's last helpers: engine dispatch, start and restart | service/delivery/attempts/, service/loop/loop_control/, service.py | S12 | done: issue #2303 (start, restart and drain lines; the engine dispatch helpers stay in the service, now under 800 lines) |
+ | D1 | The delivery runner becomes a folder; pull request body leaves it | core/delivery/steps/delivery/, core/delivery/steps/delivery/pr_body.py | S0 | done: issue #1041 |
+ | D2 | Commit messages, trailers and changelog expunge | core/delivery/steps/delivery/messages.py | D1 | done: issue #1512 |
+ | D3 | Evidence: engine report, JUnit, criteria | core/delivery/steps/delivery/evidence.py | D2 | done: issue #1743 |
+diff --git a/spec/vocabulary.md b/spec/vocabulary.md
+index 13b268082..39484b42e 100644
+--- a/spec/vocabulary.md
++++ b/spec/vocabulary.md
+@@ -433,8 +433,8 @@ one that does not exist. When no such test can be named, the rule is
+ ```text
+ **BOARD-R14** `built` The loop never picks an issue labelled `type:epic`,
+ and never one that lacks the label `ready`. See BOARD-E6.
+-Proven by
+-`src/dev_org/core/board/loop/board_loop/tests/test_board.py::test_an_epic_is_not_eligible`.
++Proven by `src/dev_org/core/board/loop/board_loop/tests/test_board.py`,
++`test_an_epic_is_not_eligible`.
+ ```
+ 
+ **An example** is a caption line, then a marker line, then a fence, with no
+diff --git a/src/dev_org/adapters/agents/AGENTS.md b/src/dev_org/adapters/agents/AGENTS.md
+index 3952b9dfa..956d0037e 100644
+--- a/src/dev_org/adapters/agents/AGENTS.md
++++ b/src/dev_org/adapters/agents/AGENTS.md
+@@ -1,6 +1,6 @@
+ # The engine adapters
+ 
+-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
++Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
+ 
+ ## What it is for
+ 
+@@ -56,5 +56,5 @@ Only what `uses` in `module.toml` lists: of the core, its common part only. Call
+ 
+ ## Skills it loads
+ 
+-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
+-- [dev-org-responsibility-split](../../../skills/dev-org-responsibility-split/SKILL.md)
++- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
++- [dev-org-responsibility-split](../../../../skills/dev-org-responsibility-split/SKILL.md)
+diff --git a/src/dev_org/core/board/loop/board_loop/AGENTS.md b/src/dev_org/core/board/loop/board_loop/AGENTS.md
+index 3c930d019..5d3bfd3e9 100644
+--- a/src/dev_org/core/board/loop/board_loop/AGENTS.md
++++ b/src/dev_org/core/board/loop/board_loop/AGENTS.md
+@@ -1,6 +1,6 @@
+ # The board loop
+ 
+-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
++Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
+ 
+ ## What it is for
+ 
+@@ -56,5 +56,5 @@ happens when one fails. A fault here stops all work. `loop_wiring/` and `command
+ Only what `uses` in `module.toml` lists: core modules, never GitHub, tmux or an engine.
+ 
+ ## Skills it loads
+-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
+-- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md)
++- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
++- [dev-org-flow-diagnosis](../../../../../../skills/dev-org-flow-diagnosis/SKILL.md)
+diff --git a/src/dev_org/core/observe/flow/flow/AGENTS.md b/src/dev_org/core/observe/flow/flow/AGENTS.md
+index 7283b46e1..05c72878e 100644
+--- a/src/dev_org/core/observe/flow/flow/AGENTS.md
++++ b/src/dev_org/core/observe/flow/flow/AGENTS.md
+@@ -1,6 +1,6 @@
+ # The merge-rate measure and its diagnosis
+ ## What it is for
+-This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate. Its own tests are in `tests/`, its rules in [SPEC.md](SPEC.md), and a design note of its own goes in `docs/` here. Read this file, SPEC.md and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
++This folder measures how fast work merges, finds the cause of a fall, and files a lesson issue (epic #1146). It never changes a check or a PR to raise the rate. Its own tests are in `tests/`, its rules in [SPEC.md](SPEC.md), and a design note of its own goes in `docs/` here. Read this file, SPEC.md and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
+ 
+ ## What is here
+ - `__init__.py`: re-exports the names of `events.py`, and nothing else.
+@@ -56,4 +56,4 @@ This folder measures how fast work merges, finds the cause of a fall, and files
+ ## What it may use
+ Only what `uses` in `module.toml` lists (`tests/test_architecture.py`); the caller hands in trace and board.
+ ## Skills it loads
+-- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md) and [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
++- [dev-org-flow-diagnosis](../../../../../../skills/dev-org-flow-diagnosis/SKILL.md) and [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+diff --git a/src/dev_org/core/observe/watch/idle_watch/AGENTS.md b/src/dev_org/core/observe/watch/idle_watch/AGENTS.md
+index c2add5206..04bbbee7e 100644
+--- a/src/dev_org/core/observe/watch/idle_watch/AGENTS.md
++++ b/src/dev_org/core/observe/watch/idle_watch/AGENTS.md
+@@ -1,6 +1,6 @@
+ # The idle watch
+ 
+-Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
++Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) above it.
+ 
+ ## What it is for
+ 
+@@ -37,5 +37,5 @@ of `core/flow/last_look.py` and the send-back event names of
+ 
+ ## Skills it loads
+ 
+-- [dev-org-flow-diagnosis](../../../../skills/dev-org-flow-diagnosis/SKILL.md)
+-- [dev-org-architecture](../../../../skills/dev-org-architecture/SKILL.md)
++- [dev-org-flow-diagnosis](../../../../../../skills/dev-org-flow-diagnosis/SKILL.md)
++- [dev-org-architecture](../../../../../../skills/dev-org-architecture/SKILL.md)
+diff --git a/src/dev_org/entries/tui/SPEC.md b/src/dev_org/entries/tui/SPEC.md
+index 3d39047b3..58c82c600 100644
+--- a/src/dev_org/entries/tui/SPEC.md
++++ b/src/dev_org/entries/tui/SPEC.md
+@@ -1,19 +1,19 @@
+ # The terminal view: its rules
+ 
+ This is the terminal view's part of the specification. `dev-org top` opens
+-it. The shared principles P1 to P15 of [the operator surfaces](../../../spec/README.md)
++it. The shared principles P1 to P15 of [the operator surfaces](../../../../spec/README.md)
+ still hold here; this page holds what only the view must do. The decision
+ that gives the view a folder of its own is
+-[ADR-DEV-036](../../../decisions/ADR-DEV-036-modules-own-their-folder.md).
++[ADR-DEV-036](../../../../decisions/ADR-DEV-036-modules-own-their-folder.md).
+ 
+ ## What the view is built on
+ 
+ - **TUI-0. It is built on Textual with Rich.** The view is a Textual app
+   that draws with Rich, as
+-  [ADR-DEV-030](../../../decisions/ADR-DEV-030-project-hubs-under-a-parent-org.md)
++  [ADR-DEV-030](../../../../decisions/ADR-DEV-030-project-hubs-under-a-parent-org.md)
+   decided. It never reads keys from the terminal by hand (`termios`, `tty`,
+   `curses`). The approved demo in
+-  [docs/design/tui-demo](../../../docs/design/tui-demo/README.md) is the
++  [docs/design/tui-demo](../../../../docs/design/tui-demo/README.md) is the
+   reference for how the view looks and which keys it takes; a screen that
+   differs from it is wrong until the owner approves the change.
+   `tests/test_architecture.py::test_the_terminal_view_is_a_textual_app_and_reads_no_keys_by_hand`
+@@ -53,10 +53,10 @@ that gives the view a folder of its own is
+ 
+ The owner asked on 17 December 2026 for a view that shows how development
+ goes over time and points to where it gets stuck. The approved demo is
+-[`stats_demo.py`](../../../docs/design/tui-demo/stats_demo.py), with
++[`stats_demo.py`](../../../../docs/design/tui-demo/stats_demo.py), with
+ pictures in `docs/design/tui-demo/shots/stats-*.png`; TUI-0 holds for it as
+ for the first demo. It serves section 8.7 of the
+-[specification](../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development):
++[specification](../../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development):
+ development flow and bottlenecks, derived from the verified event history.
+ 
+ - **TUI-8. Stats comes from its own document.** A project's tabs end Now,
+@@ -96,13 +96,13 @@ development flow and bottlenecks, derived from the verified event history.
+ 
+ The owner asked on 17 and 18 December 2026 to follow code quality per
+ module, layer and system, and to see that it only gets better. The demo is
+-[`quality_demo.py`](../../../docs/design/tui-demo/quality_demo.py) on branch
++[`quality_demo.py`](../../../../docs/design/tui-demo/quality_demo.py) on branch
+ `devorg/quality-tab-demo`, shaped with the owner on 18 December. The
+ decisions behind it are on epic #1608, and TUI-0 holds for it as for the
+ first demo. It serves section 8.7 of the
+-[specification](../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development).
++[specification](../../../../dev-org-specification.md#87-modular-dashboard-and-insight-into-own-development).
+ How the numbers are made, for any language and any view of quality, is
+-[ADR-DEV-040](../../../decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md).
++[ADR-DEV-040](../../../../decisions/ADR-DEV-040-quality-measured-through-adapters-and-a-profile.md).
+ 
+ - **TUI-11. Quality comes from its own document.** A project's tabs end
+   Stats, **Quality**, Where, Settings. The tab draws the measurement document
+@@ -174,7 +174,7 @@ How the numbers are made, for any language and any view of quality, is
+   the module writes down, with an "and" in that sentence marked. Enter
+   folds a module out into its groups, coloured by sign, which suggest how
+   to split it. The
+-  [splitting skill](../../../skills/dev-org-responsibility-split/SKILL.md)
++  [splitting skill](../../../../skills/dev-org-responsibility-split/SKILL.md)
+   follows the same counting.
+ - **TUI-17. Moving is quick.** Switching views or moving a row costs at
+   most 100 ms of the view's own time on dev-org's own data. A test times
+diff --git a/src/dev_org/foundation/state/AGENTS.md b/src/dev_org/foundation/state/AGENTS.md
+index 114ee0f15..2f66856d8 100644
+--- a/src/dev_org/foundation/state/AGENTS.md
++++ b/src/dev_org/foundation/state/AGENTS.md
+@@ -37,25 +37,21 @@ them, and its folders' paths. Every module may build on it, so a change here can
+ - `generation_record/text.py`: prints a generation's record as text; it opens no file.
+ - `generation_record/scorecard.py`: the record's table that compares it with its parent.
+ - `generation_record/check.py`: refuses a generation's record whose shape is wrong.
+-- `trace_records/__init__.py`: moved here from `trace_records/__init__.py` by ADR-DEV-047.
+-- `trace_records/recovery.py`: moved here from `trace_records/recovery.py` by ADR-DEV-047.
+-- `trace_records/rented_rows.py`: moved here from `trace_records/rented_rows.py` by ADR-DEV-047.
+-- `trace_records/trace.py`: moved here from `trace_records/trace.py` by ADR-DEV-047.
+-- `trace_records/trace_tail.py`: moved here from `trace_records/trace_tail.py` by ADR-DEV-047.
++- `trace_records/__init__.py`: the trace readers' folder, with its own guide; it reads the loop's trace into records.
++- `trace_records/recovery.py`: the in-memory store the follow view's trace fallback loads a delivery into.
++- `trace_records/rented_rows.py`: which rented TrajRL machines run now, read from the trace.
++- `trace_records/trace.py`: the recovery trace a follow view falls back on, read into events.
++- `trace_records/trace_tail.py`: the loop's trace read a piece at a time, for the `follow` document.
+ 
+ ## How a record is written and read back
+ 
+-1. The caller builds a model from `models.py`, which checks the fields.
+-2. `save_` methods replace the row with the same ID; `append_event` only adds, and the database refuses a delete.
+-3. `PostgresStore` saves the model as JSON and commits at once; inside `atomic()` all land or none.
+-4. Reads such as `get_task` rebuild the model from that JSON: a new field needs a default.
+-5. Opening a `PostgresStore` creates missing tables, unless `read_only`; a later change is an entry in `MIGRATIONS`.
++The caller builds a model from `models.py`, which checks the fields. `save_` methods replace the row with the same ID; `append_event` only adds, and the database refuses a delete.
++`PostgresStore` saves the model as JSON and commits at once, all or none inside `atomic()`. Reads such as `get_task` rebuild the model from that JSON, so a new field needs a default; opening a `PostgresStore` creates missing tables unless `read_only`, and a later change is an entry in `MIGRATIONS`.
+ 
+ ## What it may use
+ 
+-No other dev-org module: `uses` in `module.toml` is empty, and `tests/test_architecture.py`
+-refuses such an import. Let the caller pass in what is needed. A new store method goes in its
+-record's contract and both stores; `src/dev_org/foundation/state/tests/test_store_contract.py` runs the same checks on each.
++No other dev-org module: `uses` in `module.toml` is empty, and `tests/test_architecture.py` refuses such an import.
++Let the caller pass in what is needed. A new store method goes in its record's contract and both stores; `src/dev_org/foundation/state/tests/test_store_contract.py` runs the same checks on each.
+ 
+ ## Skills it loads
+ 
+diff --git a/src/dev_org/service/journal/follow/AGENTS.md b/src/dev_org/service/journal/follow/AGENTS.md
+index fb8a7e35e..8646ebebd 100644
+--- a/src/dev_org/service/journal/follow/AGENTS.md
++++ b/src/dev_org/service/journal/follow/AGENTS.md
+@@ -1,6 +1,6 @@
+ # The follow module
+ 
+-Read this file and the repository's [AGENTS.md](../../../AGENTS.md) above it.
++Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above it.
+ 
+ ## What it is for
+ 
+@@ -20,7 +20,7 @@ back on. It writes no event, but releasing a hold takes a label off a PR.
+ - `tests/`: the tests of the printed view, under the guards of the shared `tests/` folder.
+ 
+ The trace readers it falls back on, `trace.py`, `trace_tail.py` and
+-`recovery.py`, live in [trace_records](../trace_records/AGENTS.md), which
++`recovery.py`, live in [trace_records](../../../foundation/state/trace_records/AGENTS.md), which
+ imports only the state layer (issue #5510).
+ 
+ ## How a trace line becomes a shown step
+@@ -50,5 +50,5 @@ terminal view or a command. `tests/test_architecture.py` checks it.
+ 
+ ## Skills it loads
+ 
+-- [dev-org-architecture](../../../skills/dev-org-architecture/SKILL.md)
+-- [dev-org-tui-responsiveness](../../../skills/dev-org-tui-responsiveness/SKILL.md)
++- [dev-org-architecture](../../../../../skills/dev-org-architecture/SKILL.md)
++- [dev-org-tui-responsiveness](../../../../../skills/dev-org-tui-responsiveness/SKILL.md)

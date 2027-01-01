@@ -278,7 +278,7 @@ _EVERY_ENTRY = (
     "core.merge.drafts",
     "core.merge.gate",
     "core.merge.main_watch",
-    "core.merge.pass",
+    "core.merge.steps",
     "core.observe",
     "core.observe.flow",
     "core.observe.graph",
@@ -326,7 +326,7 @@ _EVERY_ENTRY = (
 _NAMED_ENTRIES = {
     "adapters": ("agents/", "gateway/", "machines/"),
     "core.delivery": ("attempts/", "checks/", "failures/", "steps/", "workspace/"),
-    "core.merge": ("ci/", "drafts/", "gate/", "main_watch/", "pass/"),
+    "core.merge": ("ci/", "drafts/", "gate/", "main_watch/", "steps/"),
     "entries": ("api/", "cli/", "commands/", "tui/", "voice/"),
     "entries.commands.check": ("check_gates_timed", "check_plan", "check_speed", "check_workers"),
     "entries.commands.deliver": ("deliver_guard",),

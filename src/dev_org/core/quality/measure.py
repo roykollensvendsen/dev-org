@@ -60,6 +60,23 @@ def module_of(rel: Path, profile: Profile = CLEAN) -> str:
     return ".".join(parts[:end])
 
 
+def only_marks_a_package(rel: Path, facts: FileFacts, profile: Profile = CLEAN) -> bool:
+    """True for an ``__init__.py`` that only makes a grouping folder a package: no function, class or import.
+
+    Such a file is no module of its own (ADR-DEV-047, rule 6). The move adds
+    one to every new layer, area and domain folder so that Python and the
+    linters see a package; counted, each would be a new module with nothing
+    in it, and the module count would no longer match the one before. A split
+    folder's own init is measured as before, empty or not.
+    """
+    if rel.name != "__init__.py" or not rel.parent.parts:
+        return False
+    folder = ".".join(rel.parts[:-1])
+    if folder in profile.split or not profile.is_group(folder):
+        return False
+    return not (facts.functions or facts.classes or facts.imports or facts.type_imports or facts.dynamic_imports)
+
+
 def grade(value: float, cuts: tuple[float, ...], *, higher_better: bool = False) -> str:
     """The letter A to E: A when ``value`` passes the first cut, E when it passes none."""
     for letter, cut in zip("ABCD", cuts, strict=True):
@@ -297,6 +314,8 @@ def measure(
     read: dict[str, list[FileFacts]] = defaultdict(list)
     for path in adapter.files(root):
         facts = adapter.read(root, path)
+        if only_marks_a_package(path.relative_to(root), facts, profile):
+            continue
         mod = module_of(path.relative_to(root), profile)
         tally = tallies.setdefault(mod, _Tally(profile.limits))
         tally.read(facts)

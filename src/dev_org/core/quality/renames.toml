@@ -23,6 +23,7 @@
 "cli_shell" = "entries.cli.cli_shell"
 "cli_view" = "entries.cli.cli_view"
 "command_options" = "entries.cli.command_options"
+"command_positionals" = "entries.cli.command_positionals"
 "commands.__init__" = "entries.commands.__init__"
 "commands.already_on_main" = "entries.commands.work.already_on_main"
 "commands.answer" = "entries.commands.answer"
@@ -266,7 +267,9 @@
 "core.issue_line" = "model.board.issue_line"
 "core.iteration" = "core.generation.build.iteration"
 "core.iteration_report" = "core.generation.build.iteration_report"
-"core.job_log" = "core.merge.ci.job_log"
+# The job-log reader imports nothing and, since 1 Jan 2027, model.results.repeated_red
+# uses it, so it sits in that domain, below every user, not in core/merge/ci.
+"core.job_log" = "model.results.job_log"
 "core.junit_results" = "model.results.junit_results"
 "core.keep" = "core.board.loop.keep"
 "core.labels" = "model.names.labels"
@@ -299,7 +302,7 @@
 "core.maintainers" = "core.plan.modules.maintainers"
 "core.manifest" = "core.generation.extensions.manifest"
 "core.mend_ready" = "core.merge.main_watch.mend_ready"
-"core.merge" = "core.merge.pass.merge"
+"core.merge" = "core.merge.steps.merge"
 "core.merge_door" = "core.merge.gate.merge_door"
 "core.merge_pass" = "core.merge.gate.merge_pass"
 "core.merge_pass_clock" = "core.merge.gate.merge_pass_clock"

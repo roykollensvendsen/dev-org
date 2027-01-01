@@ -1,0 +1,57 @@
+diff --git a/src/dev_org/adapters/gateway/tests/test_core_gateway_contract.py b/src/dev_org/adapters/gateway/tests/test_core_gateway_contract.py
+index a47d131e2..6bdf91d23 100644
+--- a/src/dev_org/adapters/gateway/tests/test_core_gateway_contract.py
++++ b/src/dev_org/adapters/gateway/tests/test_core_gateway_contract.py
+@@ -37,9 +37,11 @@ def test_the_architecture_guard_refuses_a_core_import_of_the_gateway_protocol(
+     """Criterion 2: the real core passes the guard, and a planted import of the old address fails it."""
+     guard = test_architecture_adapter_imports
+     guard.test_the_core_and_the_service_import_no_adapter_layer()
+-    (tmp_path / "planted.py").write_text("from dev_org.gateway.protocol import Gateway\n", encoding="utf-8")
++    (tmp_path / "planted.py").write_text(
++        "from dev_org.adapters.gateway.protocol import Gateway\n", encoding="utf-8"
++    )
+     monkeypatch.setattr(guard, "CORE", tmp_path)
+-    with pytest.raises(AssertionError, match=r"planted\.py:1: imports dev_org\.gateway\.protocol"):
++    with pytest.raises(AssertionError, match=r"planted\.py:1: imports dev_org\.adapters\.gateway\.protocol"):
+         guard.test_the_core_and_the_service_import_no_adapter_layer()
+ 
+ 
+diff --git a/src/dev_org/core/observe/quality/quality/tests/test_quality_module_uses.py b/src/dev_org/core/observe/quality/quality/tests/test_quality_module_uses.py
+index bfe61254f..bbcdabb26 100644
+--- a/src/dev_org/core/observe/quality/quality/tests/test_quality_module_uses.py
++++ b/src/dev_org/core/observe/quality/quality/tests/test_quality_module_uses.py
+@@ -55,10 +55,12 @@ def test_an_unlisted_import_from_the_quality_code_is_refused(tmp_path: pathlib.P
+     sample = tmp_path / "quality"
+     sample.mkdir()
+     shutil.copy(QUALITY / DECLARED_USES, sample / DECLARED_USES)
+-    (sample / "fine.py").write_text("from dev_org.core.adapter_contracts.language import FileFacts\n")
+-    (sample / "stray.py").write_text("from dev_org.settings import Setting\n")
++    (sample / "fine.py").write_text(
++        "from dev_org.model.contracts.adapter_contracts.language import FileFacts\n"
++    )
++    (sample / "stray.py").write_text("from dev_org.service.settings import Setting\n")
+     assert undeclared_imports(sample, module_map.read_modules(SRC)) == [
+-        "dev_org.core.quality (stray.py) imports dev_org.settings.Setting, which it does not declare",
++        f"{NAME} (stray.py) imports dev_org.service.settings.Setting, which it does not declare",
+     ]
+ 
+ 
+diff --git a/src/dev_org/entries/tui/tests/test_tui_quality_layers.py b/src/dev_org/entries/tui/tests/test_tui_quality_layers.py
+index 0bd1560ea..9898bf54b 100644
+--- a/src/dev_org/entries/tui/tests/test_tui_quality_layers.py
++++ b/src/dev_org/entries/tui/tests/test_tui_quality_layers.py
+@@ -209,12 +209,8 @@ SUBLEVELS: dict[str, Any] = {
+                     "modules": [f"core.{m}" for m in BOTTOM],
+                     "users": {f"core.{m}": n for m, n in BOTTOM.items()},
+                 },
+-                {"level": 1, "modules": ["core.merge.steps.merge"], "users": {"core.merge.steps.merge": 1}},
+-                {
+-                    "level": 2,
+-                    "modules": ["core.board.loop.board_loop"],
+-                    "users": {"core.board.loop.board_loop": 0},
+-                },
++                {"level": 1, "modules": ["core.merge"], "users": {"core.merge": 1}},
++                {"level": 2, "modules": ["core.board_loop"], "users": {"core.board_loop": 0}},
+             ],
+         },
+         {

@@ -1,0 +1,522 @@
+diff --git a/src/dev_org/core/board/loop/board_loop/tests/test_board_loop_tests_place.py b/src/dev_org/core/board/loop/board_loop/tests/test_board_loop_tests_place.py
+index 8bb57185e..379962fe6 100644
+--- a/src/dev_org/core/board/loop/board_loop/tests/test_board_loop_tests_place.py
++++ b/src/dev_org/core/board/loop/board_loop/tests/test_board_loop_tests_place.py
+@@ -6,17 +6,20 @@ board loop alone, so it lies here and nothing in the shared folder names it.
+ 
+ from __future__ import annotations
+ 
++import tomllib
+ from pathlib import Path
+ 
+ from dev_org.core.delivery.checks.module_tests import read_modules
+ from dev_org.entries.commands import tests_owners
+ 
+ HERE = Path(__file__).parent
+-ROOT = HERE.parents[4]
++ROOT = HERE.parents[6]
+ MOVED = ("test_every_issue_has_a_reason.py",)
+ # The guide's and the uses list's tests read other modules too, so they are not held to one import (issue #6242).
+ GUARDS = ("test_board_loop_guide.py", "test_board_loop_module_uses.py")
+ EVERY = MOVED + GUARDS
++#: Where each module that lived at the top of the package went (ADR-DEV-047).
++RENAMES = ROOT / "src" / "dev_org" / "core" / "observe" / "quality" / "quality" / "renames.toml"
+ 
+ 
+ def test_no_moved_board_loop_test_is_back_in_the_shared_folder() -> None:
+@@ -28,7 +31,12 @@ def test_no_moved_board_loop_test_is_back_in_the_shared_folder() -> None:
+ 
+ 
+ def test_each_moved_test_imports_the_board_loop_alone() -> None:
+-    names = [module.name for module in read_modules(ROOT)]
++    # The layer and domain folders the move added declare a module each, with no code
++    # of their own to test: the moved test is held to the modules that have one.
++    moved = {
++        f"dev_org.{place}" for place in tomllib.loads(RENAMES.read_text(encoding="utf-8"))["renames"].values()
++    }
++    names = [module.name for module in read_modules(ROOT) if module.name in moved]
+     imports = {name: dict(tests_owners.imported_modules(HERE / name, names)) for name in MOVED}
+     assert imports == {name: {"dev_org.core.board.loop.board_loop": 1} for name in MOVED}
+ 
+diff --git a/src/dev_org/service/journal/follow/module.toml b/src/dev_org/service/journal/follow/module.toml
+index f39abc8aa..c84d808da 100644
+--- a/src/dev_org/service/journal/follow/module.toml
++++ b/src/dev_org/service/journal/follow/module.toml
+@@ -44,6 +44,9 @@ tests = [
+     "src/dev_org/core/observe/views/views/tests/test_tmux_views.py",
+     # Names this folder by its path, so a change here chooses it (issue #6144).
+     "tests/test_module_map.py",
++    # Read this folder by its new path after the layer-folder move (ADR-DEV-047).
++    "src/dev_org/core/observe/quality/quality/tests/test_stall_memory.py",
++    "src/dev_org/foundation/state/trace_records/tests/test_trace_records_outside_follow.py",
+ ]
+ 
+ # Who looks after the follow module: read by dev-org who and the delivery brief.
+diff --git a/tests/fixtures/quality_document_with_a_cycle.json b/tests/fixtures/quality_document_with_a_cycle.json
+index 84866121c..076711493 100644
+--- a/tests/fixtures/quality_document_with_a_cycle.json
++++ b/tests/fixtures/quality_document_with_a_cycle.json
+@@ -172,10 +172,10 @@
+   ],
+   [
+    "core.a",
+-   "state"
++   "foundation.state"
+   ],
+   [
+-   "state",
++   "foundation.state",
+    "cli"
+   ],
+   [
+@@ -184,7 +184,7 @@
+   ],
+   [
+    "tools",
+-   "state"
++   "foundation.state"
+   ]
+  ],
+  "modules": [
+@@ -388,7 +388,7 @@
+      "by_changes": [],
+      "by_imports": [
+       [
+-       "state/__init__.py"
++       "foundation/state/__init__.py"
+       ]
+      ],
+      "by_variables": []
+@@ -399,7 +399,7 @@
+    "layer": "state",
+    "lines": 1,
+    "lines_in_big_files": 0,
+-   "module": "state",
++   "module": "foundation.state",
+    "noqa": 0,
+    "over_10": 0,
+    "over_20": 0,
+@@ -412,7 +412,7 @@
+    "upward_imports": 1,
+    "upward_lines": [
+     {
+-     "file": "state/__init__.py",
++     "file": "foundation/state/__init__.py",
+      "from_layer": "state",
+      "line": 1,
+      "name": "cli",
+@@ -525,7 +525,7 @@
+    "to_layer": "core"
+   },
+   {
+-   "from": "state",
++   "from": "foundation.state",
+    "from_layer": "state",
+    "imports": 1,
+    "to": "cli",
+@@ -578,7 +578,7 @@
+    [
+     "cli",
+     "core.a",
+-    "state"
++    "foundation.state"
+    ]
+   ],
+   "modules": 5,
+@@ -604,7 +604,7 @@
+  },
+  "upward": [
+   {
+-   "from": "state",
++   "from": "foundation.state",
+    "imports": 1,
+    "to": "cli"
+   },
+diff --git a/tests/fixtures/quality_python_move.json b/tests/fixtures/quality_python_move.json
+index 897ead59e..45ea25380 100644
+--- a/tests/fixtures/quality_python_move.json
++++ b/tests/fixtures/quality_python_move.json
+@@ -20,7 +20,7 @@
+       "cc_mean": 3,
+       "coverage": null,
+       "extra_jobs": 0,
+-      "files": 2,
++      "files": 1,
+       "files_over_800": 0,
+       "functions": 1,
+       "functions_over_80": 0,
+@@ -34,7 +34,7 @@
+       },
+       "in_pain": 0,
+       "layer": "state",
+-      "lines": 13,
++      "lines": 12,
+       "lines_in_big_files": 0,
+       "modules": 1,
+       "modules_in_cycles": 0,
+@@ -114,10 +114,10 @@
+       "args": 2,
+       "body": 6,
+       "cc": 3,
+-      "file": "state/store.py",
++      "file": "foundation/state/store.py",
+       "flags": 1,
+       "length": 7,
+-      "module": "state",
++      "module": "foundation.state",
+       "name": "add"
+     },
+     {
+@@ -339,7 +339,7 @@
+       "distance": 1.0,
+       "fan_in": 1,
+       "fan_out": 0,
+-      "files": 2,
++      "files": 1,
+       "files_over_800": 0,
+       "functions": 1,
+       "functions_over_80": 0,
+@@ -359,7 +359,7 @@
+           "by_changes": [],
+           "by_imports": [
+             [
+-              "state/store.py"
++              "foundation/state/store.py"
+             ]
+           ],
+           "by_variables": []
+@@ -368,9 +368,9 @@
+         "mixed_words": []
+       },
+       "layer": "state",
+-      "lines": 13,
++      "lines": 12,
+       "lines_in_big_files": 0,
+-      "module": "state",
++      "module": "foundation.state",
+       "noqa": 0,
+       "over_10": 0,
+       "over_20": 0,
+@@ -390,10 +390,10 @@
+       "args": 2,
+       "body": 6,
+       "cc": 3,
+-      "file": "state/store.py",
++      "file": "foundation/state/store.py",
+       "flags": 1,
+       "length": 7,
+-      "module": "state",
++      "module": "foundation.state",
+       "name": "add"
+     },
+     {
+@@ -461,7 +461,7 @@
+     "coupling_points": 0,
+     "coverage": null,
+     "extra_jobs": 0,
+-    "files": 5,
++    "files": 4,
+     "files_over_800": 0,
+     "functions": 4,
+     "functions_over_80": 0,
+@@ -473,7 +473,7 @@
+       "responsibility": "A",
+       "size": "A"
+     },
+-    "lines": 33,
++    "lines": 32,
+     "lines_in_big_files": 0,
+     "module_cycles": [],
+     "modules": 4,
+@@ -517,10 +517,10 @@
+       "args": 2,
+       "body": 6,
+       "cc": 3,
+-      "file": "state/store.py",
++      "file": "foundation/state/store.py",
+       "flags": 1,
+       "length": 7,
+-      "module": "state",
++      "module": "foundation.state",
+       "name": "add"
+     },
+     {
+diff --git a/tests/test_architecture_reach.py b/tests/test_architecture_reach.py
+index 787c31e26..b125422df 100644
+--- a/tests/test_architecture_reach.py
++++ b/tests/test_architecture_reach.py
+@@ -30,7 +30,6 @@ UNWIRED_CORE: dict[str, str] = {
+             "core.plan.modules.contract_talk",
+             "core.delivery.steps.delivery.issue_text",
+             "core.delivery.steps.delivery.quality_proof",
+-            "model.results.generation_lock",
+             "core.generation.build.held_out",
+             "core.generation.build.iteration",
+             "core.generation.build.left_out",
+@@ -42,7 +41,6 @@ UNWIRED_CORE: dict[str, str] = {
+             "core.generation.build.task_set",
+             "core.generation.judge.tolerance",
+             "core.generation.switch.version",
+-            "model.slices.view_demo",
+             "core.delivery.workspace.workspace_prune",
+         ]
+     },
+diff --git a/tests/test_architecture_vendor_words.py b/tests/test_architecture_vendor_words.py
+index e6547a963..655ad195c 100644
+--- a/tests/test_architecture_vendor_words.py
++++ b/tests/test_architecture_vendor_words.py
+@@ -16,15 +16,22 @@ if TYPE_CHECKING:
+     from collections.abc import Iterator, Mapping
+ 
+ SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
+-FOLDERS = ("core", "policy", "state")
++#: The three folders, below ``src/dev_org`` in the layer folders of ADR-DEV-047.
++FOLDERS = ("core", "foundation/policy", "foundation/state")
+ #: Code and the settings that ship beside it; the Markdown guides are not source.
+ SOURCE_SUFFIXES = {".py", ".toml", ".yml"}
+ #: Matched inside longer names too, so ``TargonClient`` and ``subnets`` count.
+ VENDOR_WORDS = re.compile(r"targon|hippius|trajrl|bittensor|subnet", re.IGNORECASE)
+ 
+ #: Files that may hold a supplier's word, as ``path under src/dev_org: reason``.
+-#: Empty today. An entry whose file no longer needs it fails the test.
+-EXCEPTIONS: dict[str, str] = {}
++#: An entry whose file no longer needs it fails the test.
++EXCEPTIONS: dict[str, str] = {
++    "foundation/state/trace_records/rented_rows.py": (
++        "the trace records sat outside the three folders until the layer-folder move "
++        "(ADR-DEV-047) put them under foundation/state; the move switches on no check "
++        "that was off, so the word waits for its own issue"
++    ),
++}
+ 
+ 
+ def _source_files(src: pathlib.Path) -> Iterator[pathlib.Path]:
+@@ -73,21 +80,22 @@ def test_the_core_names_no_supplier() -> None:
+ 
+ def test_every_guarded_folder_is_really_read() -> None:
+     """A renamed folder must not leave the rule passing on nothing."""
+-    read = {path.relative_to(SRC).parts[0] for path in _source_files(SRC)}
++    names = [path.relative_to(SRC).as_posix() for path in _source_files(SRC)]
++    read = {folder for folder in FOLDERS for name in names if name.startswith(f"{folder}/")}
+     assert read == set(FOLDERS)
+ 
+ 
+ def test_a_made_up_core_file_that_names_a_supplier_is_refused(tmp_path: pathlib.Path) -> None:
+     _plant(tmp_path, "core/rent.py", '"""Rent a machine."""\n\nclient = TargonClient()\n')
+-    _plant(tmp_path, "policy/deep/limits.py", "# HIPPIUS and Bittensor\n")
+-    _plant(tmp_path, "state/module.toml", 'job = "trajrl_machines"\nplace = "subnets"\n')
+-    _plant(tmp_path, "gateway/rent.py", "import targon\n")
++    _plant(tmp_path, "foundation/policy/deep/limits.py", "# HIPPIUS and Bittensor\n")
++    _plant(tmp_path, "foundation/state/module.toml", 'job = "trajrl_machines"\nplace = "subnets"\n')
++    _plant(tmp_path, "adapters/gateway/rent.py", "import targon\n")
+     assert vendor_word_faults(tmp_path, {}) == [
+         "core/rent.py:3: Targon",
+-        "policy/deep/limits.py:1: HIPPIUS",
+-        "policy/deep/limits.py:1: Bittensor",
+-        "state/module.toml:1: trajrl",
+-        "state/module.toml:2: subnet",
++        "foundation/policy/deep/limits.py:1: HIPPIUS",
++        "foundation/policy/deep/limits.py:1: Bittensor",
++        "foundation/state/module.toml:1: trajrl",
++        "foundation/state/module.toml:2: subnet",
+     ]
+ 
+ 
+diff --git a/tests/test_ci_module_tests.py b/tests/test_ci_module_tests.py
+index 92e012cd9..a171bae82 100644
+--- a/tests/test_ci_module_tests.py
++++ b/tests/test_ci_module_tests.py
+@@ -38,6 +38,16 @@ VIEW_TESTS = (
+ STATE_FILE = "src/dev_org/foundation/state/store.py"
+ WHOLE_SUITE = {"code": "true", "docs": "false", "folders": "", "tests": ""}
+ DECLARED = _ci_changes.read_modules()
++#: The layer folders of ADR-DEV-047; a folder right inside one is a domain folder.
++LAYER_FOLDERS = ("foundation", "model", "adapters", "core", "service", "entries")
++#: The state's store file in the made-up checkout of the ``modules`` fixture.
++SAMPLE_STATE_FILE = "src/dev_org/state/store.py"
++
++
++def _is_domain(module: Any) -> bool:
++    """Whether a module is a domain folder such as ``src/dev_org/entries/commands``, which names no tests."""
++    parts = Path(module.folder).parts
++    return len(parts) == len(("src", "dev_org", "layer", "domain")) and parts[2] in LAYER_FOLDERS
+ 
+ 
+ def _classify(*paths: str, event: str = "pull_request", modules: list[Any] | None = None) -> dict[str, str]:
+@@ -72,10 +82,13 @@ def modules(tmp_path: Path) -> list[Any]:
+ 
+ 
+ def test_each_change_runs_its_modules_and_their_users_or_everything() -> None:
+-    """The repository's own declarations, with a test named for each module that names none yet."""
++    """The repository's own declarations, with a test named for each module that names none yet.
++
++    A domain folder's declaration lists uses for the folder guard only, so it is given no test.
++    """
+     named = [
+         module
+-        if module.tests
++        if module.tests or _is_domain(module)
+         else _ci_changes.Module(module.name, module.folder, module.uses, (module.name,))
+         for module in DECLARED
+     ]
+@@ -108,7 +121,7 @@ def test_each_change_runs_its_modules_and_their_users_or_everything() -> None:
+ 
+ 
+ def test_a_module_used_through_others_runs_all_their_tests(modules: list[Any]) -> None:
+-    result = _classify(STATE_FILE, modules=modules)
++    result = _classify(SAMPLE_STATE_FILE, modules=modules)
+     assert (
+         result["tests"]
+         == "src/dev_org/core/log/tests/test_log.py src/dev_org/core/report/tests/test_report.py tests/test_state.py"
+@@ -201,7 +214,7 @@ def test_an_affected_module_without_named_tests_runs_the_whole_suite(tmp_path: P
+     _module(tmp_path, "log", ["dev_org.state"], [])
+     declared = _ci_changes.read_modules(tmp_path)
+     assert _classify("src/dev_org/log/x.py", modules=declared) == WHOLE_SUITE
+-    assert _classify(STATE_FILE, modules=declared) == WHOLE_SUITE
++    assert _classify(SAMPLE_STATE_FILE, modules=declared) == WHOLE_SUITE
+ 
+ 
+ def test_every_push_to_main_runs_the_whole_suite(modules: list[Any]) -> None:
+diff --git a/tests/test_contracts_have_tests.py b/tests/test_contracts_have_tests.py
+index 39c6f33fb..f6894d6ed 100644
+--- a/tests/test_contracts_have_tests.py
++++ b/tests/test_contracts_have_tests.py
+@@ -51,6 +51,9 @@ def untested_contracts(source: Path) -> list[str]:
+     """Each contract under ``source`` whose module has no test that names it, as ``module:contract``."""
+     found = []
+     for page in sorted(source.rglob("contracts/*.md")):
++        if (page.parent / "__init__.py").is_file():
++            # The model layer's contracts domain (ADR-DEV-047) is a package, not a folder of pages.
++            continue
+         folder = page.parent.parent
+         name = ".".join(folder.relative_to(source).parts) + ":" + page.stem
+         if name not in _named_in(folder):
+diff --git a/tests/test_core_owned_contracts.py b/tests/test_core_owned_contracts.py
+index 0c5bf165e..b3f32a24b 100644
+--- a/tests/test_core_owned_contracts.py
++++ b/tests/test_core_owned_contracts.py
+@@ -11,6 +11,7 @@ from __future__ import annotations
+ import ast
+ import pathlib
+ import re
++import tomllib
+ 
+ ROOT = pathlib.Path(__file__).resolve().parents[1]
+ SRC = ROOT / "src" / "dev_org"
+@@ -18,9 +19,29 @@ DECISIONS = ROOT / "decisions"
+ RECORD = DECISIONS / "ADR-DEV-043-core-owns-adapter-contracts.md"
+ AMENDED = DECISIONS / "ADR-DEV-012-core-depends-on-contracts-not-concretes.md"
+ MODULE_MAP = ROOT / "docs" / "design" / "module-map.md"
++#: The contracts' folder as the record names it, from before the layer folders of ADR-DEV-047.
++RECORD_HOME = "core/adapter_contracts/"
+ NEW_HOME = "model/contracts/adapter_contracts/"
+-#: The packages that hold adapters, which the core stops importing.
++#: The packages that hold adapters, which the core stops importing, as the record names them.
+ ADAPTER_LAYERS = ("agents", "gateway", "providers", "runtime")
++#: Where the adapter packages sit now, below ``src/dev_org`` (ADR-DEV-047).
++ADAPTER_FOLDERS = ("adapters.agents", "adapters.gateway", "adapters.machines")
++#: The old measured name of each module and its name in the layer folders.
++RENAMES: dict[str, str] = tomllib.loads(
++    (SRC / "core" / "observe" / "quality" / "quality" / "renames.toml").read_text(encoding="utf-8")
++)["renames"]
++
++
++def now(path: str) -> str:
++    """A file or folder the record names, as it is called after the layer-folder move."""
++    parts = path.removesuffix("/").removesuffix(".py").split("/")
++    for size in range(len(parts), 0, -1):
++        old = ".".join(parts[:size])
++        if old in RENAMES:
++            parts = [*RENAMES[old].split("."), *parts[size:]]
++            break
++    moved = "/".join(parts)
++    return moved + "/" if path.endswith("/") else moved + ".py" * path.endswith(".py")
+ 
+ 
+ def _section(path: pathlib.Path, heading: str) -> str:
+@@ -60,15 +81,17 @@ def _file_of(target: str) -> str:
+     parts = target.split(".")[1:]
+     # The last part may be a class or a function inside the module, not a file.
+     for size in range(len(parts), 0, -1):
+-        name = "/".join(parts[:size]) + ".py"
+-        if (SRC / name).is_file():
+-            return name
++        name = "/".join(parts[:size])
++        if (SRC / f"{name}.py").is_file():
++            return f"{name}.py"
++        if (SRC / name / "__init__.py").is_file():
++            return f"{name}/__init__.py"
+     return f"{parts[0]}/__init__.py"
+ 
+ 
+ def adapter_files(core: pathlib.Path) -> set[str]:
+     """The adapter-layer files the code under ``core`` imports."""
+-    layers = tuple(f"dev_org.{layer}." for layer in ADAPTER_LAYERS)
++    layers = tuple(f"dev_org.{layer}." for layer in ADAPTER_FOLDERS)
+     targets = {
+         target
+         for path in core.rglob("*.py")
+@@ -82,7 +105,8 @@ def test_the_record_gives_the_core_the_contracts_and_says_why_not_otherwise() ->
+     """Criterion 1: the owner, the folder, and each rejected option with its reason."""
+     decision = " ".join(_section(RECORD, "## Decision").split())
+     assert "The core owns the contracts adapters fulfil." in decision
+-    assert f"`src/dev_org/{NEW_HOME}`" in decision
++    assert f"`src/dev_org/{RECORD_HOME}`" in decision
++    assert now(RECORD_HOME) == NEW_HOME
+ 
+     options = _section(RECORD, "## Options considered").split("\n- ")[1:]
+     rejected = [" ".join(option.split()) for option in options if "Rejected" in option]
+@@ -106,7 +130,7 @@ def test_the_record_names_the_modules_their_layer_and_how_long_an_old_address_li
+     named = set(re.findall(r"`dev_org\.([a-z_.]+)`", context))
+     files = {name.replace(".", "/") + ".py" for name in named}
+     assert files == {row[1] for row in _moves()}
+-    old_paths = {name for name in named if (SRC / (name.replace(".", "/") + ".py")).is_file()}
++    old_paths = {name for name in named if (SRC / now(name.replace(".", "/") + ".py")).is_file()}
+     assert old_paths == {"agents.protocol", "gateway.protocol"}, "an old address outlived its last reader"
+ 
+     decision = " ".join(_section(RECORD, "## Decision").split())
+@@ -120,9 +144,9 @@ def test_the_record_lists_every_protocol_module_the_core_imports_in_order() -> N
+     """Criterion 2: no core import of an adapter layer is missing, and ADR-DEV-012 is amended."""
+     moves = _moves()
+     assert [row[0] for row in moves] == [str(step) for step in range(1, len(moves) + 1)]
+-    assert [row for row in moves if not row[3].startswith(NEW_HOME)] == []
++    assert [row for row in moves if not row[3].startswith(RECORD_HOME)] == []
+ 
+-    listed = {row[1] for row in moves} | {row[0] for row in _others()}
++    listed = {now(row[1]) for row in moves} | {now(row[0]) for row in _others()}
+     unlisted = adapter_files(SRC / "core") - listed
+     assert unlisted == set(), f"ADR-DEV-043 does not say where these core imports go: {unlisted}"
+ 
+@@ -145,7 +169,9 @@ def test_the_older_record_says_which_part_is_replaced_and_the_index_lists_the_ne
+ 
+ def test_each_listed_module_is_still_at_its_old_or_its_new_place() -> None:
+     """A renamed module would leave the plan pointing at nothing."""
+-    gone = [row[1] for row in _moves() if not ((SRC / row[1]).is_file() or (SRC / row[3]).is_file())]
++    gone = [
++        row[1] for row in _moves() if not ((SRC / now(row[1])).is_file() or (SRC / now(row[3])).is_file())
++    ]
+     assert gone == []
+ 
+ 
+@@ -160,14 +186,14 @@ def test_the_module_map_links_the_record_from_its_section_on_layers() -> None:
+ def test_a_new_core_import_of_an_adapter_is_found(tmp_path: pathlib.Path) -> None:
+     """Both import forms are read, and an import of the core's own code is left out."""
+     (tmp_path / "merge").mkdir()
+-    (tmp_path / "a.py").write_text("from dev_org.gateway.local import LocalBoard\n")
++    (tmp_path / "a.py").write_text("from dev_org.adapters.gateway.local import LocalBoard\n")
+     (tmp_path / "merge" / "b.py").write_text(
+-        "from dev_org.core import labels\ndef f():\n    import dev_org.runtime.podman\n"
++        "from dev_org.model.names import labels\ndef f():\n    import dev_org.adapters.machines.runtime.podman\n"
+     )
+-    (tmp_path / "c.py").write_text("from dev_org.agents import AgentAdapter, registry\n")
++    (tmp_path / "c.py").write_text("from dev_org.adapters.agents import AgentAdapter, registry\n")
+     assert adapter_files(tmp_path) == {
+-        "agents/__init__.py",
+-        "agents/registry.py",
+-        "gateway/local.py",
+-        "runtime/podman.py",
++        "adapters/agents/__init__.py",
++        "adapters/agents/registry.py",
++        "adapters/gateway/local.py",
++        "adapters/machines/runtime/podman.py",
+     }

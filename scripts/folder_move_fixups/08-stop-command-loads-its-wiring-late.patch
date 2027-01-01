@@ -1,0 +1,24 @@
+diff --git a/src/dev_org/entries/commands/stop/__init__.py b/src/dev_org/entries/commands/stop/__init__.py
+index 4fa55c665..c8470357f 100644
+--- a/src/dev_org/entries/commands/stop/__init__.py
++++ b/src/dev_org/entries/commands/stop/__init__.py
+@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
+ 
+ from dev_org.core.run.sessions.tmux import live
+ from dev_org.entries.cli import cli_shell
+-from dev_org.entries.commands.stop import stop_continuation, stop_issue, stop_issue_wiring
++from dev_org.entries.commands.stop import stop_continuation, stop_issue
+ from dev_org.foundation.state import forms
+ from dev_org.service.delivery import attempt_records
+ from dev_org.service.loop.loop_control import show_stop_loop, stop_loop
+@@ -45,6 +45,10 @@ def stop(args: argparse.Namespace) -> int:
+         return stop_loop(args)
+     # A hand-back continuation is running work too (issue #1377).
+     stop_continuation.record_running_continuation(number)
++    # Imported here: the package is the stop command's own folder now, and importing
++    # its stand-alone parts must not load the wiring that reaches the gateway.
++    from dev_org.entries.commands.stop import stop_issue_wiring  # noqa: PLC0415
++
+     return stop_issue_wiring.stop_issue(args, number=number)
+ 
+ 
