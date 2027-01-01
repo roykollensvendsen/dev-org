@@ -30,7 +30,15 @@ from dev_org.core.adapter_contracts.engine import DeliveryPartialError, EngineEr
 from dev_org.core.checks_handback import Room, hand_back_red_checks, red_check_decision, room_at_red
 from dev_org.core.ci_handback import stop_after_merge
 from dev_org.core.comments.out_of_draft import ChecksRun
-from dev_org.core.delivery import check_tests, collect_first, endings, history_rewrite, late_checks, on_main
+from dev_org.core.delivery import (
+    check_tests,
+    collect_first,
+    endings,
+    history_rewrite,
+    late_checks,
+    on_main,
+    operator_comments,
+)
 from dev_org.core.delivery.attempt_steps import AttemptStepsMixin
 from dev_org.core.delivery.checks import ChecksMixin
 from dev_org.core.delivery.closing_report import engine_closing
@@ -138,6 +146,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         _draft_kept: bool
         _ended_facts: dict[str, object]
         _continued_pr: str | None
+        operator_login: str | None  # whose comments reach the engine (BOARD-R12)
         architecture_directive: Callable[[], str]  # the runner's mandate procedure
 
     def _run_attempt(  # noqa: PLR0913 - the attempt's five delivery fields plus the branch and the review amendment
@@ -207,11 +216,20 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         directive += full_folder_note(parse_issue(run.issue_text).expected_files, root)
         # A continued draft's prompt names what failed last time (issue #944).
         mandate = (
-            f"{run.issue_text}{directive}{retry_failures.note(self._git, run.branch, self._continued_pr)}"
+            f"{run.issue_text}{self._operator_comments(run)}{directive}"
+            f"{retry_failures.note(self._git, run.branch, self._continued_pr)}"
         )
         if not review_amendment:
             return mandate
         return f"{mandate}\n\n{review_amendment}"
+
+    def _operator_comments(self, run: _Run) -> str:
+        """The operator's comments for the mandate; each stranger's is recorded as left out (BOARD-R12)."""
+        comments = operator_comments.read_comments(self.gateway, run.external_id, self.operator_login)
+        ids = {"task_id": run.task.id, "attempt_id": run.attempt.id, "external_id": run.external_id}
+        for record in operator_comments.left_out_records(comments, ids=ids, when=self._now().isoformat()):
+            self._emit(record)
+        return operator_comments.mandate_part(comments)
 
     def _run_engine(self, run: _Run, review_amendment: str) -> None:
         """Run the engine once, noting its commit, or end the attempt on an engine error."""
