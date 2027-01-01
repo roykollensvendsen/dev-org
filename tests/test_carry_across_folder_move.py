@@ -126,15 +126,30 @@ def test_the_conflict_step_carries_first_and_records_its_own_event(
 ) -> None:
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "carry_across_move.py").write_text("")
-    answers = {"gh": "old-branch\n", "git": "", sys.executable: "carried cleanly: abc123\n"}
+    answers = {"git": "", sys.executable: "carried cleanly: abc123\n"}
     monkeypatch.setattr(  # type: ignore[attr-defined]
         folder_carry, "run_program", lambda args, **_: ProgramRun(0, answers[args[0]], "", {}, [])
     )
     events: list[tuple[str, dict[str, object]]] = []
     handed: list[str] = []
     step = folder_carry.carrying_first(
-        lambda pr: handed.append(pr) or "its engine", tmp_path, lambda *e: events.append(e)
+        lambda pr: handed.append(pr) or "its engine", _Branches, tmp_path, lambda *e: events.append(e)
     )
     assert step("6673") == "the folder move carry"
     assert handed == []
     assert events == [("merge.folder_move_carried", {"pr": "6673", "branch": "old-branch", "head": "abc123"})]
+
+
+def test_a_pr_whose_branch_github_does_not_name_goes_straight_on(tmp_path: pathlib.Path) -> None:
+    handed: list[str] = []
+    step = folder_carry.carrying_first(lambda pr: handed.append(pr) or "its engine", object, tmp_path, print)
+    assert step("6673") == "its engine"
+    assert handed == ["6673"]
+
+
+class _Branches:
+    """GitHub that names the head branch of each pull request."""
+
+    @staticmethod
+    def pr_head(*, pr: str) -> dict[str, object]:
+        return {"head": "abc", "branch": "old-branch", "body": pr}
