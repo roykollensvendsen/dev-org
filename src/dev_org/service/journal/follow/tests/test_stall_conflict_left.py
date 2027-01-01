@@ -21,9 +21,12 @@ from dev_org.core.observe.watch.stall.watch import CONFLICT_LEFT_LIMIT as LIMIT
 from dev_org.model.board.board import pick, slice_reasons
 from dev_org.model.slices.slice_parser import parse_slice
 from dev_org.service.journal.follow import needs
+from dev_org.service.loop.loop_wiring import stall_facts
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from dev_org.adapters.gateway.github import GitHubAdapter
 
 RULE = "conflict-left"
 
@@ -255,3 +258,41 @@ def test_a_red_pull_request_is_named_once_its_conflict_is_gone(conflicted: share
     assert "red-ready-pr" not in _stalled_rules(conflicted)
     conflicted.at(71)
     assert "red-ready-pr" in _stalled_rules(conflicted)
+
+
+@pytest.fixture
+def reads(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """How many pull requests the stall watch read from GitHub in each pass."""
+    counts: list[int] = []
+    read = stall_facts.with_stall_facts
+
+    def counted(snapshots: Sequence[Mapping[str, object]], adapter: GitHubAdapter) -> list[dict[str, object]]:
+        counts.append(len(snapshots))
+        return read(snapshots, adapter)
+
+    monkeypatch.setattr(stall_facts, "with_stall_facts", counted)
+    return counts
+
+
+@pytest.mark.parametrize(
+    ("before", "change"),
+    [
+        ({}, {"head": "second"}),
+        ({"labels": ("needs:human",)}, {"labels": ()}),
+        ({}, {"state": "blocked"}),
+        ({"checks": _RED}, {"state": "blocked"}),
+    ],
+    ids=["new-commit", "hold-lifted", "conflict-gone", "red-conflict-gone"],
+)
+def test_issue_6742_a_change_on_the_stand_in_github_is_read_again(
+    conflicted: shared.Loop, reads: list[int], before: dict[str, object], change: dict[str, object]
+) -> None:
+    """The cause of the red main: the watch keeps settled facts until GitHub shows a change.
+
+    The stand-in changed without moving the pull request's last update or main's
+    head, so the merge pass never read it again and the rules judged old facts.
+    """
+    conflicted.at(0, **before)
+    conflicted.at(1)
+    conflicted.at(2, **change)
+    assert reads == [1, 0, 1]
