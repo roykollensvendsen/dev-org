@@ -489,6 +489,10 @@ class GatewayService:
         """The comment bodies of an issue, oldest first; a board that cannot read them raises."""
         return list(cast("list[str]", self._board_call("issue_comments")(external_id)))
 
+    def issue_comments_authored(self, external_id: str) -> list[dict[str, object]]:
+        """Each comment of an issue with its author, oldest first; a board that cannot read them raises."""
+        return list(cast("list[dict[str, object]]", self._board_call("issue_comments_authored")(external_id)))
+
     def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
         """Change an issue's fields, such as closing it, through the board."""
         self.board.update_issue(external_id, fields)

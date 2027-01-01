@@ -223,6 +223,18 @@ class GitHubAdapter(
         comments = self._api_pages(f"/repos/{self.repo}/issues/{number}/comments")
         return [str(comment.get("body") or "") for comment in comments]
 
+    def issue_comments_authored(self, external_id: str) -> list[dict[str, object]]:
+        """Every comment of the issue with its author's login, oldest first (BOARD-R12)."""
+        number = external_id.removeprefix("GH-")
+        comments = self._api_pages(f"/repos/{self.repo}/issues/{number}/comments")
+        return [
+            {
+                "author": str((comment.get("user") or {}).get("login") or ""),
+                "body": str(comment.get("body") or ""),
+            }
+            for comment in comments
+        ]
+
     def open_issues_labelled(self, label: str) -> list[dict[str, object]]:
         """The open issues (never pull requests) that carry one label: number, title and labels."""
         query = urllib.parse.urlencode({"state": "open", "labels": label})
