@@ -88,6 +88,12 @@ _LEFT_OUT_WIDTH = 60
 #: The zone the record's text prints its times in: the operator's own.
 _OPERATOR_ZONE = "Europe/Oslo"
 
+#: The columns a head line and a ``NEEDS YOU`` line may take, for a phone (GEN-R7).
+_NARROW = 40
+
+#: The mark a cut head line ends in, as the iteration's report cuts its own (LOG-R15).
+_ELLIPSIS = "…"
+
 
 # ---------------------------------------------------------------------------
 # The printed form: GEN-E5, printed from the twin GEN-E15
@@ -129,7 +135,10 @@ def _head(
     needs_you: list[object],
     scorecard: list[Mapping[str, object]],
 ) -> list[str]:
-    """The head: the file's name and its count, the verdict, when, and the tiers."""
+    """The head: the file's name and its count, the verdict, when, and the tiers.
+
+    Every line fits 40 columns: a longer one is cut after a whole word (GEN-R7).
+    """
     count = len(needs_you)
     head = [f"GENERATION {generation}: {count} {'needs you' if count == 1 else 'need you'}"]
     head.append(verdict if verdict == "baseline" else f"candidate: {verdict}")
@@ -146,7 +155,7 @@ def _head(
             text = _tier_text(tier, scorecard)
             head.append(_TIER_LABELS[tier].ljust(_TIER_LINE_WIDTH) + text)
     head.extend(_closing(verdict, twin))
-    return head
+    return [_cut(line) for line in head]
 
 
 def _closing(verdict: str, twin: Mapping[str, object]) -> list[str]:
@@ -348,9 +357,54 @@ def _needs_you(needs_you: list[object]) -> list[str]:
         asks = item.get("asks", "")
         issue = item.get("issue")
         title = f"#{issue} " if issue is not None else ""
-        lines.append(f"? {title}{asks}")
-        lines.extend(f"  {line}" for line in as_list(item.get("lines")))
+        lines.extend(_narrow_wrap(f"{title}{asks}", first="? "))
+        for line in as_list(item.get("lines")):
+            lines.extend(_narrow_wrap(str(line), first="  "))
     return lines
+
+
+def _cut(text: str) -> str:
+    """A head line within 40 columns: cut after its last whole word that leaves room.
+
+    The cut line ends in an ellipsis; a first word too long for the room is
+    cut at the edge instead.
+    """
+    if len(text) <= _NARROW:
+        return text
+    keep = _NARROW - len(_ELLIPSIS)
+    head = text[: keep + 1]
+    kept = head.rsplit(" ", 1)[0].rstrip() if " " in head else ""
+    return f"{kept or text[:keep]}{_ELLIPSIS}"
+
+
+def _narrow_wrap(text: str, *, first: str) -> list[str]:
+    """One ask, or a line under it, wrapped at words within 40 columns.
+
+    No word is lost: further lines are indented by two, and a word wider
+    than the room is broken at the edge.
+    """
+    rest = "  "
+    lines: list[str] = []
+    prefix = first
+    current = ""
+    for word in _pieces(text.split(), _NARROW - len(rest)):
+        candidate = f"{current} {word}" if current else word
+        if current and len(prefix) + len(candidate) > _NARROW:
+            lines.append(prefix + current)
+            prefix = rest
+            current = word
+        else:
+            current = candidate
+    lines.append((prefix + current).rstrip())
+    return lines
+
+
+def _pieces(words: list[str], room: int) -> list[str]:
+    """The words, each one wider than ``room`` broken into pieces that fit it."""
+    pieces: list[str] = []
+    for word in words:
+        pieces.extend(word[start : start + room] for start in range(0, len(word), room))
+    return pieces
 
 
 #: Where a NEXT block's value starts: after ``NEXT`` and the three spaces GEN-E13 shows.
