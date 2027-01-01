@@ -22,11 +22,9 @@ from typing import NoReturn, cast
 
 from dev_org.core.observe.log.log.field_checks import (
     _EVENT_ID,
-    _NEVER_NULL_CHECKS,
     InvalidRecordError,
     LogError,
     _check_field_type,
-    _check_for,
     _invalid,
     _is_int,
     _is_timestamp,
@@ -56,11 +54,9 @@ __all__ = [
     "_invalid",
     "_is_int",
     "asker_words",
-    "event_schema",
     "idle_words",
     "make_record",
     "pause_words",
-    "payload_field_type",
     "stop_words",
     "validate_record",
     "word_for",
@@ -194,33 +190,6 @@ def _conditional(event_type: str) -> dict[str, tuple[str, ...]]:
         for outcome, fields in cast("dict[str, object]", raw).items()
         if isinstance(outcome, str) and isinstance(fields, list)
     }
-
-
-def payload_field_type(field_name: str) -> str:
-    """The type one payload field is checked as, named by its check ("any" when unchecked)."""
-    check = _NEVER_NULL_CHECKS.get(field_name) or _check_for(field_name)
-    if check is None:
-        return "any"
-    parts = getattr(check, "keywords", {}).get("parts", ())
-    name = getattr(check, "func", check).__name__.removeprefix("_check_")
-    return f"{name}({','.join(parts)})" if parts else name
-
-
-def _typed(fields: Sequence[str]) -> dict[str, str]:
-    """Each field's name with the type it is checked as."""
-    return {name: payload_field_type(name) for name in fields}
-
-
-def event_schema() -> dict[str, object]:
-    """The ``dev-org.event.v1`` shape as data: its fields, events and typed payloads (LOG-R22)."""
-    events = {
-        name: {
-            "required": _typed(_required(name)),
-            "conditional": {outcome: _typed(fields) for outcome, fields in _conditional(name).items()},
-        }
-        for name in sorted(EVENT_CATALOGUE)
-    }
-    return {"schema": SCHEMA, "record_fields": sorted(_RECORD_FIELDS), "events": events}
 
 
 def _outcome_word(event_type: str, payload: Mapping[str, object], words: tuple[str, ...]) -> str:

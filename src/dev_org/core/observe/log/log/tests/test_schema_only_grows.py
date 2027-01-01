@@ -17,7 +17,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from dev_org.core.observe.log.log.schema import SCHEMA, event_schema, payload_field_type
+from dev_org.core.observe.log.log.event_shape import event_schema
+from dev_org.core.observe.log.log.field_checks import payload_field_type
+from dev_org.core.observe.log.log.schema import SCHEMA
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -27,7 +29,7 @@ KEPT = Path(__file__).with_name("event_schema_v1.json")
 #: How to record names the schema adds, said in every message of this test.
 HOW_TO_ADD = (
     "To record names the schema only adds, rewrite the kept file from the live schema:\n"
-    '  uv run python -c "import json; from dev_org.core.observe.log.log.schema import event_schema; '
+    '  uv run python -c "import json; from dev_org.core.observe.log.log.event_shape import event_schema; '
     'print(json.dumps(event_schema(), indent=2, sort_keys=True))" '
     f"> {KEPT.relative_to(KEPT.parents[7])}"
 )
