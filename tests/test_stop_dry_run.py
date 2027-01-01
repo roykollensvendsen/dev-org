@@ -14,6 +14,7 @@ import pytest
 
 from dev_org import attempt_records, cli, loop_control
 from dev_org.cli_shell import CliError, Code
+from dev_org.commands import status
 from dev_org.commands import stop as stop_command
 from dev_org.core import attempt_claim
 from dev_org.state import forms
@@ -34,6 +35,8 @@ def rig(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path
     monkeypatch.setenv("DEVORG_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.setenv("DEVORG_BOARD_DIR", str(tmp_path / "board"))
     monkeypatch.setattr(loop_control, "STOP_MARKER", forms.loop_stop_path())
+    # The real stop ends on the count of what needs the operator; no real board is read for it.
+    monkeypatch.setattr(status, "needs_you_numbers", frozenset)
     (tmp_path / "board").mkdir()
     card = {"cards": [{"number": 13, "column": "Running", "labels": ["ready"], "now": "running"}]}
     (tmp_path / "board" / "project.json").write_text(json.dumps(card), encoding="utf-8")
