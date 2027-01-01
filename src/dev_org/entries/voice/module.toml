@@ -14,6 +14,7 @@ uses = [
 tests = [
     "src/dev_org/entries/voice/tests/test_login_end_time.py",
     "src/dev_org/entries/voice/tests/test_needs_listed_last.py",
+    "src/dev_org/entries/voice/tests/test_news_within_a_minute.py",
     "src/dev_org/entries/voice/tests/test_stall_needs_you.py",
     "src/dev_org/entries/voice/tests/test_unknown_events_skipped.py",
     "src/dev_org/entries/voice/tests/test_voice_code_once.py",
