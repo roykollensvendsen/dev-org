@@ -45,6 +45,7 @@ page (slice 3) builds on the same contract.
 
 from __future__ import annotations
 
+from dev_org.core.observe.log.log.cleanup_words import cleanup_lines
 from dev_org.core.observe.log.log.field_checks import LogReadRefusedError
 from dev_org.core.observe.log.log.loop_log import LoopLog
 from dev_org.core.observe.log.log.schema import (
@@ -65,7 +66,6 @@ from dev_org.core.observe.log.log.schema import (
     LogRecord,
     OperatorLogWriteRefusedError,
     UnknownEventError,
-    cleanup_lines,
     idle_words,
     make_record,
     pause_words,
