@@ -100,6 +100,7 @@ class Record:
     unnamed_why: str = ""
     known_writer: bool = False
     real_home: tuple[str, ...] = ()
+    found_by_rerun: bool = False
 
 
 #: What a change found by comparing the folders says when no child of a test was alive.
@@ -237,6 +238,24 @@ def name_writer(path: str, writer: str, why: str) -> None:
     for index, seen in enumerate(_RECORDS):
         if seen.outside and seen.path == path:
             _RECORDS[index] = replace(seen, writer=writer, unnamed_why=why)
+
+
+def name_rerun(path: str, writers: list[str]) -> None:
+    """Put the end-of-session rerun's answer on the change at ``path`` (issue #5211).
+
+    One writer pins the change; none, or several, keeps the suspects and says so.
+    """
+    for index, seen in enumerate(_RECORDS):
+        if seen.outside and seen.path == path:
+            _RECORDS[index] = _after_rerun(seen, writers)
+
+
+def _after_rerun(seen: Record, writers: list[str]) -> Record:
+    """``seen`` with the rerun's one writer, or with why the rerun did not narrow it."""
+    if len(writers) == 1:
+        return replace(seen, writer=writers[0], found_by_rerun=True)
+    answer = f"rerun found writers: {', '.join(writers)}" if writers else "rerun found no writer"
+    return replace(seen, unnamed_why="; ".join(filter(None, [seen.unnamed_why, answer])))
 
 
 def name_known_writer(path: str, writer: str) -> None:
@@ -390,6 +409,8 @@ def _who(record: Record) -> str:
     """The one test that wrote a snapshot-only change and the others, or every suspect and why."""
     if record.known_writer:
         return f"writer: {record.writer}"
+    if record.found_by_rerun:
+        return f"written by {record.writer} (found by rerun)"
     everyone = _all_suspects(record)
     single = _single_starter(record)
     if single:
