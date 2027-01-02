@@ -66,7 +66,7 @@ def test_doctor_prints_the_isolation_note_on_every_call(
     assert _isolation_block(lines) == NOTE_LINES
     code, lines = _doctor(monkeypatch, capsys, model=MODEL_MISSING)
     assert code == 1
-    assert lines[0] == "1 of 14 missing: model, 1 note"
+    assert lines[0] == "1 of 15 missing: model, 1 note"
     assert _isolation_block(lines) == WIDE_NOTE_LINES
 
 
