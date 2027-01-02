@@ -524,6 +524,39 @@ def test_issue_4315s_picks_after_pr_4332_was_drafted_are_not_re_picks() -> None:
     ]
 
 
+#: The red-PR sweep's hand-back of drafted PR #4332, as a send-back the loop may answer.
+_RED_4332 = SentBack(pr="4332", review=Review(state="CI_FAILED", submitted_at=""), event="ci.handback")
+
+
+def _look_at_4315(*, ready: bool, picked: list[str]) -> None:
+    """One fresh loop run seeing PR #4332 ready, or drafted and handed back by the sweep."""
+    board = [dataclasses.replace(issue("4315"), has_open_pr=True, has_ready_pr=ready)]
+    loop = BoardLoop(
+        fetch=lambda: board,
+        deliver=lambda chosen: picked.append(chosen.external_id),
+        on_event=lambda *_: None,
+    )
+    sent = None if ready else _RED_4332
+    loop.review_retry = ReviewRetry(source=lambda _issue: sent)
+    loop.run_once()
+
+
+def _loop_picks_4315(looks: list[bool]) -> list[str]:
+    """The picks of issue #4315 over one look per entry, ``True`` meaning PR #4332 is ready."""
+    picked: list[str] = []
+    for ready in looks:
+        _look_at_4315(ready=ready, picked=picked)
+    return picked
+
+
+def test_the_loop_picks_issue_4315_only_while_the_sweep_holds_pr_4332_as_a_draft() -> None:
+    """Issue #4391: over the evening's looks, only the two after a draft pick; ready looks refuse."""
+    # 16.55 ready, 17.20 drafted, 17.45 ready, 17.55 drafted, 18.05 ready again
+    looks = [True, False, True, False, True]
+    assert _loop_picks_4315(looks) == ["4315", "4315"]
+    assert _loop_picks_4315([True] * 5) == []
+
+
 def test_a_draft_before_the_latest_ready_end_leaves_the_pr_ready() -> None:
     """Issue #4391: PR #4332 drafted, then delivered ready again, is ready at the next pick."""
     drafted_at = datetime(2026, 12, 25, 17, 17, tzinfo=UTC)
