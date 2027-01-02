@@ -49,7 +49,7 @@ def ev(
 
 # Model A (claude-code/a-model): picked twice, its PR 1 passed CI first try.
 # Model B (opencode/b-model): picked once, its PR 2 failed CI first try.
-# The third PR has no session start recorded, so it counts under unknown.
+# The third PR has no session start recorded, so it counts under unknown/unknown.
 ROWS = [
     ev("loop.picked", 135, "a"),
     ev("session.started", 133, "a", model="a-model"),
@@ -112,7 +112,7 @@ def test_the_models_part_lists_every_engine_and_model_hour_by_hour(
     assert isinstance(per_hour, dict)
     assert "claude-code/a-model" in per_hour
     assert "opencode/b-model" in per_hour
-    assert "claude-code/unknown" in per_hour
+    assert "unknown/unknown" in per_hour
     for row in per_hour.values():
         assert len(row["opened"]) == 24
         assert len(row["merged"]) == 24
@@ -150,6 +150,7 @@ def test_a_pull_request_whose_model_was_not_recorded_counts_under_unknown() -> N
     """Two recorded models and one unrecorded pull request pin all three rows."""
     per_hour = _models()["per_hour"]
     rows = sorted(per_hour)
-    assert rows == ["claude-code/a-model", "claude-code/unknown", "opencode/b-model"]
-    # The unrecorded PR is the one that merged at 30 minutes ago, under unknown.
-    assert sum(per_hour["claude-code/unknown"]["merged"]) == 1
+    assert rows == ["claude-code/a-model", "opencode/b-model", "unknown/unknown"]
+    # The unrecorded PR is the one that merged at 30 minutes ago; with no session
+    # start its engine is unknown too, whatever wrote its opening (issue #6905).
+    assert sum(per_hour["unknown/unknown"]["merged"]) == 1

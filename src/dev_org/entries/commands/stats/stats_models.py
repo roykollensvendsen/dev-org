@@ -47,22 +47,43 @@ def _key(engine: str, model: str) -> str:
     return f"{engine}/{model}"
 
 
-def _models_of(events: Iterable[Event]) -> dict[tuple[str, object], str]:
-    """The model of each delivery, read from its recorded session start."""
+def _named(payload: dict[str, object]) -> str | None:
+    """The model a record names, or None for none or the word ``unknown``."""
+    model = payload.get("model")
+    return model if isinstance(model, str) and model and model != UNKNOWN else None
+
+
+def _usage_models(events: Iterable[Event]) -> dict[tuple[str, object], str]:
+    """The model each attempt's first ``session.usage`` that names one recorded."""
     out: dict[tuple[str, object], str] = {}
+    for e in events:
+        model = _named(_payload(e)) if e.get("event_type") == "session.usage" else None
+        if model is not None:
+            out.setdefault((str(e.get("task_id")), e.get("attempt_id")), model)
+    return out
+
+
+def _sessions_of(events: list[Event]) -> dict[tuple[str, object], tuple[str, str]]:
+    """The engine and model of each delivery, read from its session start and usage.
+
+    The engine is the source of the attempt's ``session.started``. The model is
+    the one the start names, else the one its first usage record names.
+    """
+    used = _usage_models(events)
+    out: dict[tuple[str, object], tuple[str, str]] = {}
     for e in events:
         if e.get("event_type") != "session.started":
             continue
-        model = _payload(e).get("model")
-        if isinstance(model, str) and model:
-            out[(str(e.get("task_id")), e.get("attempt_id"))] = model
+        key = (str(e.get("task_id")), e.get("attempt_id"))
+        model = _named(_payload(e)) or used.get(key, UNKNOWN)
+        out[key] = (str(e.get("source") or UNKNOWN), model)
     return out
 
 
 def _openings(
-    events: Iterable[Event], models: dict[tuple[str, object], str]
+    events: Iterable[Event], sessions: dict[tuple[str, object], tuple[str, str]]
 ) -> dict[str, tuple[str, str, datetime, str]]:
-    """Each PR's engine, model, opening time and task, from its recorded opening."""
+    """Each PR's engine, model, opening time and task, from its attempt and its opening."""
     out: dict[str, tuple[str, str, datetime, str]] = {}
     for e in events:
         if e.get("event_type") != "pr.opened":
@@ -71,13 +92,9 @@ def _openings(
         when = _when(e.get("occurred_at"))
         if pr is None or when is None:
             continue
-        key = (str(e.get("task_id")), e.get("attempt_id"))
-        out[str(pr)] = (
-            str(e.get("source") or UNKNOWN),
-            models.get(key, UNKNOWN),
-            when,
-            str(e.get("task_id")),
-        )
+        task = str(e.get("task_id"))
+        engine, model = sessions.get((task, e.get("attempt_id")), (UNKNOWN, UNKNOWN))
+        out[str(pr)] = (engine, model, when, task)
     return out
 
 
@@ -204,7 +221,7 @@ def models(
     hours: int,
 ) -> dict[str, object]:
     """The window's per-model pull requests, as the stats document carries them."""
-    openings = _openings(events, _models_of(events))
+    openings = _openings(events, _sessions_of(events))
     merged = _merged(events, prs)
     pairs = _pairs(openings, merged)
     first = _first_run_passes(prs, runs, openings)
