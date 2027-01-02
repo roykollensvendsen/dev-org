@@ -48,6 +48,12 @@ def test_adding_a_module_selects_the_layer_map_and_architecture_tests() -> None:
     assert "tests/test_architecture.py" in tests
 
 
+def test_adding_a_gateway_module_selects_the_gateway_guide_test() -> None:
+    """A new gateway file must be named in the folder's guide, so its test runs (issue #6891)."""
+    tests = _planned_tests("A\tsrc/dev_org/adapters/gateway/new_thing.py\n")
+    assert "tests/test_gateway_guide.py" in tests
+
+
 def test_editing_a_module_does_not_select_the_layer_map_test() -> None:
     """An edit to an existing module keeps the narrow choice."""
     assert LAYER_MAP not in _planned_tests(f"M\t{EDITED_MODULE}\n")
