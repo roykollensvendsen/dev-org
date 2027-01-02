@@ -10,6 +10,7 @@ model sends the next attempt one model up.
 from __future__ import annotations
 
 import argparse
+import json
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -32,7 +33,7 @@ from dev_org.entries.commands.work import engine_lanes_wiring
 from dev_org.model.board.board import BoardIssue
 from dev_org.service import settings
 from dev_org.service.delivery import engine_choice, engine_facts
-from dev_org.service.delivery.attempts.run import asked_claude_model
+from dev_org.service.delivery.attempts.run import asked_claude_model, start_model
 
 if TYPE_CHECKING:
     import pathlib
@@ -184,3 +185,28 @@ def test_the_pick_names_the_model_its_lane_runs() -> None:
     loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
     picked = [payload for kind, payload in events if kind == "loop.picked"]
     assert [(p["external_id"], p["model"]) for p in picked] == [("7", "sonnet")]
+
+
+def _settings(folder: pathlib.Path, name: str, model: str) -> None:
+    """A Claude Code settings file in ``folder``'s ``.claude`` naming ``model``."""
+    (folder / ".claude").mkdir(parents=True, exist_ok=True)
+    (folder / ".claude" / name).write_text(json.dumps({"model": model}), encoding="utf-8")
+
+
+def test_the_session_start_names_the_model_claude_codes_settings_set(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no model asked, the start names the settings' model, the local file winning (issue #6905)."""
+    home, where = tmp_path / "home", tmp_path / "workspace"
+    monkeypatch.setenv("HOME", str(home))
+    spec = registry.lookup(CLAUDE)
+    assert spec is not None
+    adapter = spec.build(registry.EngineBuild(trace_path=tmp_path / "follow.jsonl", model=None))
+    assert start_model("", adapter, where) == ""  # no settings anywhere: the start says unknown
+    _settings(home, "settings.json", "opus")
+    assert start_model("", adapter, where) == "opus"
+    _settings(where, "settings.json", "sonnet")
+    _settings(where, "settings.local.json", "claude-opus-5-5")
+    assert start_model(None, adapter, where) == "claude-opus-5-5"
+    assert start_model("haiku", adapter, where) == "haiku"  # an asked model comes first
+    assert start_model("", object(), where) == ""  # an engine that cannot say names none
