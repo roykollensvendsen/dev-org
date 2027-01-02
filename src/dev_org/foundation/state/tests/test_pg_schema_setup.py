@@ -21,6 +21,7 @@ EXPECTED_STEPS = (
     "CREATE OR REPLACE FUNCTION devorg_events_deny_delete()",
     "DROP TRIGGER IF EXISTS devorg_events_no_delete ON devorg_events",
     "CREATE TRIGGER devorg_events_no_delete BEFORE DELETE ON devorg_events",
+    "CREATE INDEX IF NOT EXISTS devorg_events_attempt ON devorg_events (",
     "CREATE TABLE IF NOT EXISTS devorg_knowledge_records (",
     "CREATE TABLE IF NOT EXISTS devorg_operations (",
     "CREATE TABLE IF NOT EXISTS devorg_sessions (",
