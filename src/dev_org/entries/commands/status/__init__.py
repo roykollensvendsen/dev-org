@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -75,6 +76,7 @@ from dev_org.entries.commands.status.render import (
 from dev_org.entries.commands.status.standing_trace import StandingTrace
 from dev_org.entries.commands.status.trace_kinds import STATUS_KINDS
 from dev_org.foundation.state.trace_records.trace import RawTraceTail, records_of
+from dev_org.foundation.support import hub_repo
 from dev_org.service import settings
 
 if TYPE_CHECKING:
@@ -107,14 +109,25 @@ def status(args: argparse.Namespace) -> int:
         overview = read_overview([], getattr(args, "repo", None))
         cli_shell.result(json.dumps(overview_document(overview)))
         return 0
-    records = records_of(settings.CONFIG_DIR / "follow.jsonl", STATUS_KINDS)
-    seen = read_overview(records, getattr(args, "repo", ""))
+    seen = _read_side_by_side(getattr(args, "repo", "") or hub_repo.hub_repository())
     lines = overview_lines(seen)
     _show_hint(seen)
     for line in lines:
         cli_shell.result(line)
     # A source that could not be read still shows its view, then exits 3 (CLI-R18).
     return int(cli_shell.Exit.OK if seen.board_ok and seen.log_ok else cli_shell.Exit.UNREACHABLE)
+
+
+def _read_side_by_side(repo: str) -> Overview:
+    """The overview, the board read while the trace is read (issue #6750).
+
+    The board read waits on GitHub and the trace read works the disk, so
+    side by side the slower of the two sets the time, not their sum.
+    """
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        board = pool.submit(_board, repo)
+        records = records_of(settings.CONFIG_DIR / "follow.jsonl", STATUS_KINDS)
+        return read_overview(records, repo, board=lambda _repo: board.result())
 
 
 def _show_hint(seen: Overview) -> None:

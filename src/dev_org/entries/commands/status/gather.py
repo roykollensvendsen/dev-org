@@ -728,13 +728,18 @@ class Overview:
         return len(merged), len(failed), len(partial)
 
 
-def read_overview(trace_records: list[dict[str, object]], repo: str | None = None) -> Overview:
-    """Read the hub's board (or ``repo``) and the log once, and sort every open issue into a block."""
+def read_overview(
+    trace_records: list[dict[str, object]],
+    repo: str | None = None,
+    *,
+    board: Callable[[str], list[BoardIssue]] | None = None,
+) -> Overview:
+    """Read the board of ``repo`` (or ``board``'s answer) and the log once, and sort every open issue."""
     now = _seam("_now")()
     repo = repo or hub_repo.hub_repository()
     board_ok, board_error = True, ""
     try:
-        issues = _seam("_board")(repo)
+        issues = (board or _seam("_board"))(repo)
     except Exception as error:  # noqa: BLE001 - every board failure is one answer: paused
         issues, board_ok, board_error = [], False, str(error)
     store = _seam("_store")()
