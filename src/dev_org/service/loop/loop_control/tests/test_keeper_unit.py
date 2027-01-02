@@ -94,10 +94,30 @@ def test_a_stop_marker_holds_the_loop_down_after_a_restart() -> None:
 @pytest.mark.usefixtures("home")
 def test_the_service_names_the_installed_program_never_a_checkout() -> None:
     """An installed copy names its own Python; this test's checkout writes no service at all."""
-    installed = {"install_kind": "installed", "install_path": "/x", "install_commit": None}
+    installed = INSTALLED.parent.parent / "lib" / "python3.12" / "site-packages" / "dev_org"
     assert keeper_unit.installed_python(installed) == pathlib.Path(sys.executable)
-    checkout = {"install_kind": "checkout", "install_path": "/src", "install_commit": "abc"}
-    assert keeper_unit.installed_python(checkout) is None
+    assert keeper_unit.installed_python(pathlib.Path("/src/dev-org/src/dev_org")) is None
     assert install_copy.install_facts()["install_kind"] == "checkout"
     assert keeper_unit.ensure_service() is None
     assert not keeper_unit.service_path().exists()
+
+
+def _no_child(*args: object, **kwargs: object) -> None:
+    """Stands in for ``subprocess.Popen``: any child is a failure (CLI-R26)."""
+    del kwargs
+    pytest.fail(f"the installed check started a process: {args}")
+
+
+def test_the_installed_check_runs_no_child_process(
+    monkeypatch: pytest.MonkeyPatch, home: pathlib.Path
+) -> None:
+    """Whether the copy is installed is read from its path alone, so ``dev-org start`` starts nothing."""
+    monkeypatch.setattr(subprocess, "Popen", _no_child)
+    site = pathlib.Path("/usr/lib/python3/dist-packages/dev_org")
+    monkeypatch.setattr(install_copy, "PACKAGE_DIR", site)
+    assert keeper_unit.runs_installed()
+    path = keeper_unit.ensure_service()
+    assert path == home / ".config" / "systemd" / "user" / keeper_unit.SERVICE_NAME
+    assert _exec_start(path)[0] == sys.executable
+    monkeypatch.setattr(install_copy, "PACKAGE_DIR", pathlib.Path("/src/dev-org/src/dev_org"))
+    assert not keeper_unit.runs_installed()

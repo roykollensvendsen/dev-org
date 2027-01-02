@@ -16,13 +16,12 @@ from __future__ import annotations
 
 import pathlib
 import sys
-from typing import TYPE_CHECKING
 
 from dev_org.foundation.state import forms
 from dev_org.service.loop.loop_control import install_copy
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
+#: The folders an installer puts a Python package in; a checkout's source lies elsewhere.
+INSTALL_FOLDERS = frozenset({"site-packages", "dist-packages"})
 
 #: The service's file name in the user's service folder.
 SERVICE_NAME = "dev-org-keeper.service"
@@ -84,10 +83,19 @@ def enable(path: pathlib.Path) -> None:
     link.symlink_to(path)
 
 
-def installed_python(facts: Mapping[str, object] | None = None) -> pathlib.Path | None:
+def runs_installed(package_dir: pathlib.Path | None = None) -> bool:
+    """Whether the package folder lies in an installer's folder, asked without git.
+
+    ``dev-org start`` starts no process (CLI-R26), so this reads only the path:
+    an installed copy lies under ``site-packages``, a checkout's source does not.
+    """
+    folder = package_dir or install_copy.PACKAGE_DIR
+    return not INSTALL_FOLDERS.isdisjoint(folder.parts)
+
+
+def installed_python(package_dir: pathlib.Path | None = None) -> pathlib.Path | None:
     """The Python of the installed program this process runs, or None from a checkout."""
-    found = facts if facts is not None else install_copy.install_facts()
-    if found.get("install_kind") != "installed":
+    if not runs_installed(package_dir):
         return None
     return pathlib.Path(sys.executable)
 
@@ -113,6 +121,7 @@ __all__ = [
     "ensure_service",
     "installed_python",
     "keep_command",
+    "runs_installed",
     "service_path",
     "unit_text",
     "write_if_changed",
