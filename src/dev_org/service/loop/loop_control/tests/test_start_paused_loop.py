@@ -106,6 +106,50 @@ def test_start_keeps_a_refusal_pause_until_its_reset(capsys: pytest.CaptureFixtu
     assert pause.path.exists()
 
 
+def _paused_on_refusal(hours: int) -> RefusalPauseFile:
+    """A provider-refusal pause whose limit resets ``hours`` from now (DEL-R20)."""
+    resumes = (datetime.now(UTC) + timedelta(hours=hours)).isoformat()
+    pause = RefusalPauseFile()
+    pause.store({"reason": "limit_reached", "error": "limit", "resumes": resumes})
+    return pause
+
+
+def test_start_lifts_both_pauses_when_both_causes_are_gone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AC1: checks pass on main and the reset has passed; start lifts both pauses and exits 0."""
+    assert _start(capsys)[0] == 0
+    checks, refusal = _paused_on_checks(), _paused_on_refusal(-1)
+    _main_check(monkeypatch, passes=True)
+
+    code, out = _start(capsys)
+
+    assert code == 0
+    assert "the pause for broken checks is lifted" in out
+    assert refusal_pause.LIFTED in out
+    assert "the loop is running" in out
+    assert not checks.path.exists()
+    assert not refusal.path.exists()
+
+
+def test_start_held_on_checks_leaves_a_refusal_pause_alone(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AC2: checks still fail on main; start exits 1 and leaves the refusal pause as it was."""
+    assert _start(capsys)[0] == 0
+    _paused_on_checks()
+    refusal = _paused_on_refusal(-1)
+    before = refusal.path.read_text(encoding="utf-8")
+    _main_check(monkeypatch, passes=False)
+
+    code, out = _start(capsys)
+
+    assert code == 1
+    assert "stays paused on broken checks" in out
+    assert refusal_pause.LIFTED not in out
+    assert refusal.path.read_text(encoding="utf-8") == before
+
+
 def test_start_tests_the_pause_cause_again(
     capsys: pytest.CaptureFixture[str], state_dir: pathlib.Path
 ) -> None:
