@@ -35,6 +35,7 @@ from dev_org.model.results.red_runs import (
     red_run,
     relief_comment,
 )
+from dev_org.model.results.released_failures import failure_note, released_tests
 from dev_org.model.results.rework_comments import Comment, comments_brief
 
 if TYPE_CHECKING:
@@ -513,30 +514,38 @@ def _release_if_red(
 ) -> bool:
     """Close ``partial`` when it is red and its issue ready; GitHub is asked only as far as needed."""
     held = (running is not None and running(partial.issue)) or github.checks_in_progress(pr=partial.number)
-    checks = [] if held else _red_checks(github, partial.number, partial.head)
-    ready = bool(checks) and _ready(github, partial.issue)
-    if not releases(held=held, red_checks=checks, ready=ready):
+    jobs = [] if held else _red_jobs(github, partial.number, partial.head)
+    checks = [str(job.get("name") or "") for job in jobs]
+    issue = github.read_issue(partial.issue) if checks else {}
+    if not releases(held=held, red_checks=checks, ready=_ready(issue)):
         return False
-    comment = partial_release_comment(partial.number, checks)
+    _release(github, partial, jobs, str(issue.get("body") or ""))
+    return True
+
+
+def _release(github: PartialReleaser, partial: PartialPr, jobs: list[dict[str, object]], body: str) -> None:
+    """Close the red ``partial`` PR, with a comment on it and on its issue."""
+    comment = partial_release_comment(partial.number, [str(job.get("name") or "") for job in jobs])
     github.add_issue_comment(partial.number, comment)
     github.release_partial_pr(
         pr=partial.number, branch=partial.branch, head_sha=partial.head, issue=partial.issue
     )
-    github.add_issue_comment(partial.issue, comment)
-    return True
+    # The issue is told which tests failed, so the next attempt starts from them (issue #6848).
+    tests = released_tests(str(job.get("log") or "") for job in jobs)
+    github.add_issue_comment(partial.issue, comment + failure_note(tests, body))
 
 
-def _red_checks(github: CiReader, pr: str, head: str) -> list[str]:
-    """The names of the checks that failed on ``head``; none when the head is unknown."""
+def _red_jobs(github: CiReader, pr: str, head: str) -> list[dict[str, object]]:
+    """The required jobs that failed on ``head``; none when the head is unknown."""
     if not head:
         return []
     jobs = [j for j in github.failed_check_jobs(pr=pr) if j.get("head_sha") == head]
-    return [str(j.get("name") or "") for j in jobs if j.get("required") is not False]
+    return [j for j in jobs if j.get("required") is not False]
 
 
-def _ready(github: PartialReleaser, issue: str) -> bool:
-    """Whether ``issue`` carries the ready label, so releasing its draft lets it be picked."""
-    labels = github.read_issue(issue).get("labels")
+def _ready(issue: Mapping[str, object]) -> bool:
+    """Whether the issue carries the ready label, so releasing its draft lets it be picked."""
+    labels = issue.get("labels")
     return isinstance(labels, list) and READY_LABEL in labels
 
 
