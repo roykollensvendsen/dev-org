@@ -73,6 +73,7 @@ class TransitSteps:
     split_wait: Wait | None = None  # how the bound is waited; a test uses the loop's clock (issue #5986)
     machine_full: Callable[[], dict[str, object] | None] | None = None  # no start while full (issue #4114)
     _mend_alone: bool = False  # a mend passed the load guard, so the look starts it alone (issue #4417)
+    cycle_begins: Callable[[], None] | None = None  # the cycle's board reads share one read (issue #6873)
 
     if TYPE_CHECKING:
         # Defined by BoardLoop; declared for the type checker only.
@@ -96,6 +97,14 @@ class TransitSteps:
             self.tmux_tick()
         except Exception as error:  # noqa: BLE001 - a tmux tick is best-effort, never a loop failure
             self._emit("loop.tmux_tick_failed", {"error": str(error)})
+
+    def _begin_cycle(self) -> None:
+        """Tell the caller a cycle begins, so every board read until the next shares one (issue #6873).
+
+        A fault is one ``loop.cycle_failed`` naming ``cycle_begins``, and the cycle still runs.
+        """
+        if self.cycle_begins is not None:
+            guarded_step("cycle_begins", self.cycle_begins, self._emit)
 
     def _look_tmux_tick(self) -> None:
         """The look's own tmux tick: a fault is one ``loop.cycle_failed`` naming ``tmux_tick`` (issue #5551).

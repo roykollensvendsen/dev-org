@@ -8,8 +8,11 @@ import subprocess
 import pytest
 
 from dev_org.adapters.gateway.board_read import kept_copy, read_backoff, reads
+from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.entries.commands import work
 from dev_org.foundation.state import forms
 from dev_org.model.board.board import BoardIssue
+from dev_org.service.hosts import board_wiring
 
 #: GitHub's answer on 02.01, which names no time to wait.
 _LIMITED = "GraphQL: API rate limit already exceeded for installation ID 186465155"
@@ -77,6 +80,39 @@ def test_one_cycle_makes_one_live_read(clock: _Clock) -> None:
     assert runner.issue_reads == 2
     assert all(read == reads_in_cycle[0] for read in reads_in_cycle)
     assert isinstance(reads_in_cycle[-1], reads.CompleteRead)
+
+
+def test_the_running_loop_reads_the_live_board_once_a_cycle() -> None:
+    runner = _CountingRunner()
+    asked: list[int] = []
+
+    def board() -> list[BoardIssue]:
+        asked.append(1)
+        return reads.fetch_open_issues("o/r", run=runner)
+
+    def blockage_check() -> bool:
+        board()  # an upkeep step that needs the board as well
+        return False
+
+    loop = BoardLoop(
+        fetch=board, deliver=lambda _issue: None, select_fn=lambda *_a, **_k: None, on_event=lambda *_a: None
+    )
+    loop.blockage_check = blockage_check
+    loop.cycle_begins = read_backoff.new_cycle
+
+    loop.run(max_cycles=3, sleep=lambda _s: None, interval_s=0)
+
+    assert len(asked) > 3
+    assert runner.issue_reads == 3
+
+
+def test_the_work_command_marks_each_cycle_of_its_loop() -> None:
+    loop = BoardLoop(fetch=list, deliver=lambda _issue: None)
+
+    work.wire_steps(loop, "owner/repo")
+
+    assert loop.cycle_begins is board_wiring.new_board_cycle
+    assert board_wiring.new_board_cycle is read_backoff.new_cycle
 
 
 def test_without_a_loop_cycle_each_read_is_live() -> None:
