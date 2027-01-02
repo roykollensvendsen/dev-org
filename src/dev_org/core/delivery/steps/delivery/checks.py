@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
 from dev_org.core.delivery.checks.checks_handback import NARROWED, failing_tests
+from dev_org.core.delivery.checks.lint_first import no_lint
 from dev_org.core.delivery.checks.module_tests import CHANGED_FILES_ENV, CHOSEN_TESTS_ENV
 from dev_org.core.delivery.steps.delivery import check_tests, late_checks, local_tests, red_tests
 from dev_org.core.delivery.steps.delivery.check_env import checks_environment
@@ -39,7 +40,7 @@ from dev_org.model.results.red_runs import MAIN_RED, known_red
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from dev_org.foundation.state.models import Attempt, Task
 
@@ -213,6 +214,9 @@ class ChecksMixin:
 
     #: The project's lint gate, which a late delivery still runs: it takes seconds (issue #5147).
     lint_commands: tuple[str, ...] = ()
+
+    #: The lint gates over the changed files, run before the full checks (issue #6329).
+    lint_for: Callable[[Sequence[str]], tuple[str, ...]] = staticmethod(no_lint)
 
     #: The tests a pull request is red on in CI, read by the caller from its trace (issue #5501).
     red_tests_of: Callable[[str], tuple[str, ...]] = staticmethod(red_tests.none_named)
