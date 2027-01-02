@@ -102,7 +102,7 @@ def test_start_keeps_a_refusal_pause_until_its_reset(capsys: pytest.CaptureFixtu
 
     assert code == 1
     assert f"  why:  the provider's limit resets at {resumes}; {refusal_pause.WAITS}\n" in out
-    assert "  next: nothing: the loop resumes by itself at the reset" in out
+    assert "  next: nothing; the loop resumes by itself at the reset" in out
     assert pause.path.exists()
 
 
