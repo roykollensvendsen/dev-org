@@ -70,12 +70,13 @@ _LIMIT_KEYS: tuple[str, ...] = (
     "free_memory_floor",
     "load_per_core",
     "free_disk_floor",
+    "no_merge_after",
 )
 
 #: Which keys are durations (a whole number above zero plus ``s``/``m``/``h``)
 #: and which are plain whole-number counts.
 DURATION_KEYS: frozenset[str] = frozenset(
-    {"look_every", "attempt_time", "quiet_after", "local_checks_time", "checks_time"}
+    {"look_every", "attempt_time", "quiet_after", "local_checks_time", "checks_time", "no_merge_after"}
 )
 _COUNT_KEYS: frozenset[str] = frozenset(
     {"attempts_per_issue", "running_at_once", "cores_per_delivery", "load_per_core"}
@@ -112,6 +113,9 @@ DEFAULT_LITERALS: dict[str, str] = {
     "load_per_core": "2",
     # Below this much free room on the working-copy disk no attempt starts (issue #5092).
     "free_disk_floor": "2G",
+    # Nothing merged for this long while a green pull request waits: dev-org is stuck (DEL-R59, issue #6821).
+    # Three hours is the bound the stuck-repair step already used.
+    "no_merge_after": "3h",
 }
 
 #: Seconds in one minute and one hour, for ``parse_duration``.
@@ -189,6 +193,7 @@ class Limits:
     free_memory_floor: int = 3 * 1024**3
     load_per_core: int = 2
     free_disk_floor: int = 2 * 1024**3
+    no_merge_after_s: int = 3 * 60 * 60
 
 
 def parse_duration(text: str, *, key: str, file: str | None = None, line: int | None = None) -> int:
@@ -333,6 +338,7 @@ def parse_limits(text: str, *, file: str | None = None) -> Limits:
         free_memory_floor=resolve("free_memory_floor", values["free_memory_floor"]),
         load_per_core=resolve("load_per_core", values["load_per_core"]),
         free_disk_floor=resolve("free_disk_floor", values["free_disk_floor"]),
+        no_merge_after_s=resolve("no_merge_after", values["no_merge_after"]),
     )
 
 
