@@ -25,6 +25,7 @@ uses = [
     "dev_org.core.observe.quality.quality.groom",
     "dev_org.core.observe.quality.quality.history",
     "dev_org.core.observe.quality.quality.measure",
+    "dev_org.core.observe.quality.quality.module_folders",
     "dev_org.core.observe.quality.quality.profile",
     "dev_org.core.observe.quality.quality.project_store",
     "dev_org.core.observe.quality.quality.stability",
