@@ -11,7 +11,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.board.issues.inbox import accept_ready
-from dev_org.core.board.loop.board_loop.branch_holds import hold_for_branches
 from dev_org.core.board.loop.board_loop.fix_first import WaitingFix, hold_for_fixes, journal_change
 from dev_org.core.board.loop.board_loop.human_wait import hold_for_human, human_wait_reason
 from dev_org.core.board.loop.board_loop.open_pr_limit import (
@@ -29,7 +28,13 @@ from dev_org.core.plan.modules import maintainers
 from dev_org.foundation.support import memory_jump
 from dev_org.model.board import stuck_work
 from dev_org.model.board.board import AttemptText, BoardIssue, held_reason, slice_reasons
-from dev_org.model.board.board_files import declared_files, held_by_open_prs, held_by_sessions, held_files
+from dev_org.model.board.board_files import (
+    declared_files,
+    held_by_open_prs,
+    held_by_sessions,
+    held_files,
+    hold_for_branches,
+)
 from dev_org.model.board.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.model.names.labels import STOPPED_LABEL
 
