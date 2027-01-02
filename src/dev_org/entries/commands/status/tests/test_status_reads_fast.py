@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.core.board.issues import status_door
 from dev_org.entries.commands.status import gather
 from dev_org.entries.commands.status.merged_today import merged_today
 from dev_org.entries.commands.status.trace_kinds import STATUS_KINDS
@@ -180,3 +181,15 @@ def test_todays_endings_read_only_the_attempts_that_ended_today() -> None:
     endings = gather._today_endings(log, frozenset(), now=now, merged={"900"})  # type: ignore[arg-type]
     assert endings["merged"] == {"0", "900"}
     assert (log.task_reads, log.attempt_reads) == (0, 1)
+
+
+def test_the_flow_row_reads_the_index_status_built(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Status asks for the FLOW row's event types too, so that row scans no byte of the trace again."""
+    trace = _write_trace(tmp_path / "follow.jsonl", 500)
+    records_of(trace, STATUS_KINDS)
+    scanned: list[int] = []
+    monkeypatch.setattr(kind_index, "_index_block", lambda _block, start, *_rest: scanned.append(start))
+    status_door.flow_lines(trace)
+    assert scanned == []

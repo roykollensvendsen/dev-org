@@ -48,8 +48,9 @@ RECOVER_DRAFTS = 0.4
 #: Lane use back above this share of the configured lanes (issue #3629).
 RECOVER_LANES = 0.6
 _WANTED = ("pr.merged", DROPPED, RECOVERED, *lane_measure.EVENTS)
-#: What the status line's figures read: no lanes, so no picks or skips.
-_STATUS_WANTED = ("pr.merged", "delivery.ended", DROPPED, RECOVERED)
+#: What the status line's figures read: no lanes, so no picks or skips. ``dev-org status`` asks
+#: for these in its own first read of the trace, so the trace is scanned once (issue #6750).
+FLOW_KINDS = ("pr.merged", "delivery.ended", DROPPED, RECOVERED)
 
 
 @dataclass(frozen=True)
@@ -295,7 +296,7 @@ def status_document(trace: Path, now: datetime | None = None) -> dict[str, objec
     so the trace's index finds those few lines; the skipped picks, most of the
     trace, are never parsed (issue #6750).
     """
-    records = [r for r in records_of(trace, _STATUS_WANTED) if r.get("event_type") in _STATUS_WANTED]
+    records = [r for r in records_of(trace, FLOW_KINDS) if r.get("event_type") in FLOW_KINDS]
     figures = measure(records, now or datetime.now(UTC))
     return {**figures.as_payload(), "low": last_alarm(records)}
 
