@@ -542,37 +542,25 @@ loop_running() {
     pgrep -f "$LOOP_PATTERN" >/dev/null 2>&1
 }
 
-#: How long the loop may go without journaling any event before it is treated
-#: as stuck. A live engine session journals a session.started / task.progress
-#: at least every poll (5 s); a loop whose session hangs (a cold engine that
-#: never answers) would sit alive and silent for the whole night. The lease
-#: TTL (issue #253) makes the restart safe: the stuck run's claim expires and
-#: a fresh loop takes the issue over.
-STUCK_AFTER_S=1200   # 20 minutes: an in-flight attempt gets its full 30-min window, a real hang still dies
+#: How long the loop may go without journaling any event before the watch
+#: logs it as quiet. Silence alone never ends an attempt (DEL-R18, issue
+#: #6768): a quiet loop is logged once and left running, never killed.
+QUIET_AFTER_S=1200   # 20 minutes
 LOOP_EVENTS="${LOOP_EVENTS:-$HOME/.config/dev-org/follow.jsonl}"
 #: Where scripts/night-blockage.sh writes its operator notice; the health
 #: call names it when a blockage is active.
 BLOCKED_FILE="${BLOCKED_FILE:-$HOME/.config/dev-org/BLOCKED.md}"
 
-loop_stuck() {
-    # A loop is stuck only when it has been alive long enough to have
-    # journaled something and then gone silent. The loop's own start time is
-    # the baseline: a freshly started loop (or one whose trace was cleared)
-    # must not be killed before it has had a chance to write. Once the loop
-    # has been running for more than STUCK_AFTER_S, the trace's newest event
-    # must be recent; an old one means the engine session is hanging.
+loop_quiet() {
+    # A loop is quiet when it has been alive long enough to have journaled
+    # something and then gone silent. The loop's own start time is the
+    # baseline: a freshly started loop (or one whose trace was cleared) is not
+    # quiet before it has had a chance to write.
     #
-    # A live delivery session is not a hang, even when the trace is silent:
-    # the engine can sit in one long model request without writing progress
-    # for longer than the stuck window (observed Dec 2026: the 1200s kill took
-    # a live delivery — mid-edit, no commit, no PR — leaving an aborted
-    # worktree behind, five BLOCKED episodes in twelve hours, issue #529). The
-    # engine's own trace is the authoritative signal for a live session
-    # (issue #529): the app's core decides it from the recorded session, so a
-    # session that runs as a separate process the pgrep pattern below would
-    # miss is still recognised. A live delivery process carries the same
-    # meaning. Either way the loop is busy: wait, never kill, and log why so a
-    # night that sits silent for 20+ minutes stays explainable.
+    # A live delivery session is busy, not quiet, even when the trace is
+    # silent: the engine can sit in one long model request (issue #529). The
+    # engine's own trace decides a live session, and a live delivery process
+    # carries the same meaning; either is logged as a wait.
     local loop_pid last last_epoch started_epoch now live
     loop_pid=$(pgrep -f "$LOOP_PATTERN" | head -1)
     [ -n "$loop_pid" ] || return 1
@@ -580,22 +568,19 @@ loop_stuck() {
     started_epoch=$(LC_ALL=C ps -o lstart= -p "$loop_pid" 2>/dev/null | LC_ALL=C xargs -I{} date -d "{}" +%s 2>/dev/null || echo 0)
     now=$(date +%s)
     # Not stuck before the loop has had its full window to journal.
-    [ "$started_epoch" -gt 0 ] && [ $((now - started_epoch)) -lt "$STUCK_AFTER_S" ] && return 1
+    [ "$started_epoch" -gt 0 ] && [ $((now - started_epoch)) -lt "$QUIET_AFTER_S" ] && return 1
     last_epoch=$(last_event_epoch)
-    [ "$last_epoch" -gt 0 ] && [ $((now - last_epoch)) -gt "$STUCK_AFTER_S" ] || return 1
-    # The trace went silent for the whole stuck window. A live engine session
-    # is not a hang, however it runs; the process guard adds a second net.
+    [ "$last_epoch" -gt 0 ] && [ $((now - last_epoch)) -gt "$QUIET_AFTER_S" ] || return 1
     live=$(live_trace_session)
     if [ -n "$live" ]; then
-        log "wait (live session $live); trace silent >${STUCK_AFTER_S}s"
+        log "wait (live session $live); trace silent >${QUIET_AFTER_S}s"
         return 1
     fi
     if live_delivery_running; then
-        log "wait (live delivery process); trace silent >${STUCK_AFTER_S}s"
+        log "wait (live delivery process); trace silent >${QUIET_AFTER_S}s"
         return 1
     fi
-    # Genuinely hung: silent for the window and no live session at all.
-    return 0
+    return 0  # silent for the window and no live session at all
 }
 
 #: The live delivery engine session the trace records, or empty when none is
@@ -1117,7 +1102,7 @@ run_pin_trial() {
     return 1
 }
 
-#: Start a loop that is not running (never over a live delivery), restart one on a code advance or stuck;
+#: Start a loop that is not running (never over a live delivery), restart one on a code advance;
 #: a stale checkout is synced first (t-GH-1404), and the operator's pause touches nothing (issue #6640).
 . "$SCRIPT_DIR/night-watch-stale-sync.sh" 2>/dev/null || stale_sync_before_start() { return 0; }
 . "$SCRIPT_DIR/night-watch-block-lift.sh" 2>/dev/null || lift_measured_block() { return 0; }
@@ -1133,16 +1118,11 @@ ensure_loop_healthy() {
     # (operator decision 2026-12-09): the request is boundary-graceful, so a
     # mid-flight delivery finishes; the fresh loop then runs the merged code.
     loop_code_advanced && return
-    if loop_stuck; then
-        log "loop stuck: no event for >${STUCK_AFTER_S}s; restarting"
-        kill_loop_processes
-        sleep 2
-        start_loop_without_stepping_on_live_delivery
-    fi
+    if loop_quiet; then note_quiet_loop; else forget_quiet_loop; fi  # never a kill (DEL-R18, issue #6768)
 }
 
 #: The loop's pid record, its kill and its end report (issue #2256).
-. "$SCRIPT_DIR/night-watch-loop-pid.sh" 2>/dev/null || { rig_waits_for_loop() { return 1; }; stop_lingering_loop() { return 0; }; }
+. "$SCRIPT_DIR/night-watch-loop-pid.sh" 2>/dev/null || { rig_waits_for_loop() { return 1; }; stop_lingering_loop() { return 0; }; note_quiet_loop() { :; }; forget_quiet_loop() { :; }; }
 . "$SCRIPT_DIR/night-watch-loop-env.sh" 2>/dev/null || read_loop_env() { log "loop settings not read again: night-watch-loop-env.sh is missing"; }
 
 start_loop() {

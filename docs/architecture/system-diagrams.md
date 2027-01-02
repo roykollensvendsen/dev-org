@@ -111,7 +111,7 @@ sequenceDiagram
     end
 ```
 
-The night watch (`scripts/night-watch.sh`) is a thin shell loop the operator starts once. It keeps the delivery loop alive and logs each action to its own log, which the Upkeep view reads (`entries/cli/upkeep.py`). A loop is stuck only when the trace stayed silent past the bound with no live engine session (`loop_stuck`); the lease on a claim lets the new loop take the old one's work safely. A loop the operator stopped with `dev-org stop` stays held: the run state in `loop_control` holds merging and board reads, even in a loop the watch started again.
+The night watch (`scripts/night-watch.sh`) is a thin shell loop the operator starts once. It keeps the delivery loop alive and logs each action to its own log, which the Upkeep view reads (`entries/cli/upkeep.py`). A loop whose trace stayed silent past the bound with no live engine session is quiet (`loop_quiet`): the watch logs that once and leaves it running, since silence alone never ends an attempt (DEL-R18). A loop whose process is gone is started again, and the lease on a claim lets the new loop take the old one's work safely. A loop the operator stopped with `dev-org stop` stays held: the run state in `loop_control` holds merging and board reads, even in a loop the watch started again.
 
 ## Sequence: the flow watch notices a falling merge rate
 

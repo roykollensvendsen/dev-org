@@ -242,7 +242,7 @@ def test_a_live_delivery_stops_the_watch_from_killing_a_silent_loop() -> None:
     assert probe.stdout.strip() == "yes"
     watch = (SCRIPT.parent / "night-watch.sh").read_text(encoding="utf-8")
     assert "live_delivery_running" in watch  # the guard exists in the watch
-    assert "A live delivery session is not a hang" in watch  # and documents the rule
+    assert "A live delivery session is busy, not quiet" in watch  # and documents the rule
 
 
 def test_the_watch_never_kills_a_silent_loop_with_a_trace_open_session() -> None:
@@ -265,9 +265,9 @@ def test_the_watch_never_kills_a_silent_loop_with_a_trace_open_session() -> None
     # A session open in the trace makes the loop busy: wait, never kill.
     assert "wait (live session" in watch
     assert "trace silent >" in watch
-    # Both guards sit before the kill: a genuinely hung loop (no session at
-    # all) still reaches the kill-and-restart (issue #486).
-    assert "restarting" in watch
+    # A loop silent with no session at all is only quiet: logged, never
+    # killed (DEL-R18, issue #6768).
+    assert "note_quiet_loop" in watch
     assert "no live session" in watch
 
 
