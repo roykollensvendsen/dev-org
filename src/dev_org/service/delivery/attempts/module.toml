@@ -15,6 +15,7 @@ uses = [
     "dev_org.adapters.agents:remote-engine@1",
     "dev_org.adapters.agents:sandbox-engine@2",
     "dev_org.adapters.machines.providers.job_request",
+    "dev_org.adapters.machines.providers.node_engine_end",
     "dev_org.adapters.machines.providers.jobs",
     "dev_org.adapters.machines.providers.sandbox_io",
     "dev_org.adapters.machines.providers.spend",
