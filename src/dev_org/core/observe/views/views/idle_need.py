@@ -17,14 +17,11 @@ import re
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
+from dev_org.core.observe.views.views.idle_spell import OWNER_WORDS
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
-#: Words in a skip reason that say the item waits on the owner's own decision.
-OWNER_WORDS = re.compile(
-    r"needs:human|human decision|the owner|protected|decision record|ADR-DEV-\d+",
-    re.IGNORECASE,
-)
 #: The records that close an open spell.
 _ENDS = frozenset({"flow.idle_ended", "flow.relieved", "flow.lesson_filed", "flow.lesson_commented"})
 _NUMBER = re.compile(r"#(\d+)")
@@ -98,7 +95,8 @@ def waits_on_owner(spell: Mapping[str, object], owner_items: Iterable[str] = ())
     item = str(top["item"])
     if _number(item) in {_number(held) for held in owner_items}:
         return True
-    return any(OWNER_WORDS.search(reason) for reason in _reasons(spell, item))
+    words = " ".join(_reasons(spell, item)).lower()
+    return any(word in words for word in OWNER_WORDS)
 
 
 def _age_minutes(spell: Mapping[str, object], read_at: datetime) -> int:
