@@ -7,12 +7,14 @@ on:
   push:
     branches: [main]
 
-# One run per ref. On a pull request a new push cancels the run it superseded.
+# One run per pull request: a new push cancels the run it superseded.
 # On main a run always finishes: merges land every few minutes, faster than a
 # run takes, so cancelling left main with no verdict for hours and the loop
-# kept acting on an old red one. GitHub still keeps only the newest waiting run.
+# kept acting on an old red one. GitHub keeps only the newest waiting run of a
+# group, so each run on main has a group of its own and never waits to be
+# replaced either (issue #6955).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Nothing here writes to the repository, its issues or its packages.
