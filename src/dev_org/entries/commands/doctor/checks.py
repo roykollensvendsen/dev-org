@@ -354,15 +354,21 @@ def _check_keeper() -> Row:
 
     It only reads the user's service folder; it runs nothing and changes nothing.
     """
-    if keeper_unit.is_installed() and keeper_unit.is_enabled():
-        return Row("keeper", "ok", "the keeper's service starts at login or boot")
-    found = "is switched off" if keeper_unit.is_installed() else "is not installed"
+    if not keeper_unit.is_installed():
+        return _keeper_missing("is not installed", keeper_unit.INSTALL_COMMAND)
+    if not keeper_unit.is_enabled():
+        return _keeper_missing("is switched off", keeper_unit.ENABLE_COMMAND)
+    return Row("keeper", "ok", "the keeper's service starts at login or boot")
+
+
+def _keeper_missing(found: str, command: str) -> Row:
+    """The keeper's row when its service is absent or off, naming the command that puts it right."""
     return Row(
         "keeper",
         "MISSING",
         f"the keeper's service {found}, so after a restart of the hub the loop stays down",
         fix="install the keeper's service and turn it on:",
-        command=keeper_unit.ENABLE_COMMAND,
+        command=command,
     )
 
 

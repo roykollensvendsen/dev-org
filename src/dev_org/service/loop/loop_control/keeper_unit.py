@@ -36,6 +36,9 @@ UNIT_NAME = SERVICE_NAME
 #: The command that enables the service and starts the keeper now.
 ENABLE_COMMAND = f"systemctl --user enable --now {UNIT_NAME}"
 
+#: The command that writes and enables the service from the installed program.
+INSTALL_COMMAND = "dev-org start"
+
 #: The target whose start starts the service: the user's own session.
 WANTED_BY = "default.target"
 
@@ -143,6 +146,7 @@ def ensure_service(
 
 __all__ = [
     "ENABLE_COMMAND",
+    "INSTALL_COMMAND",
     "SERVICE_NAME",
     "UNIT_NAME",
     "ensure_service",
