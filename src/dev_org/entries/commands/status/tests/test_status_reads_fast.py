@@ -117,3 +117,12 @@ def test_an_unended_last_line_and_a_rotated_trace_are_read(tmp_path: pathlib.Pat
     assert len(records_of(trace, STATUS_KINDS)) == 3
     trace.write_text(json.dumps({"type": "loop.stopped", "at": 1}) + "\n", encoding="utf-8")
     assert records_of(trace, STATUS_KINDS) == [{"type": "loop.stopped", "at": 1}]
+
+
+def test_reading_the_trace_writes_no_file(tmp_path: pathlib.Path) -> None:
+    """The index lives in memory: reading leaves the trace's folder as it was, and a fresh run scans again."""
+    trace = _write_trace(tmp_path / "follow.jsonl", 500)
+    assert len(records_of(trace, STATUS_KINDS)) == 5
+    kind_index.forget()
+    assert len(records_of(trace, STATUS_KINDS)) == 5
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["follow.jsonl"]

@@ -1,13 +1,17 @@
-"""Where each event type was written in the trace, kept beside it so a reader scans only what is new.
+"""Where each event type was written in the trace, held in memory so a reader scans only what is new.
 
 Issue #6750.
 
 A reader of a few event types, such as ``dev-org status``, used to test every
-line of a 600 MB trace in Python on every call. This keeps a small index file
-next to the trace: the byte offset of each line of the types asked for, and how
-far the trace was scanned. The next call scans only the bytes added since, and
-reads the indexed lines by seeking to them. A trace that was rotated or cut
+line of a 600 MB trace in Python on every call. This finds the lines of the
+types asked for with one regular-expression search per large block of bytes,
+and keeps the byte offset of each, and how far the trace was scanned, in memory
+for the run. A later call in the same run scans only the bytes added since,
+and reads the indexed lines by seeking to them. A trace that was rotated or cut
 short is scanned again from the start.
+
+The index is never written to disk: ``status`` and ``health`` are read-only
+commands and must leave no file behind (``tests/test_health_one_screen.py``).
 """
 
 from __future__ import annotations
@@ -15,18 +19,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, BinaryIO
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Collection, Iterable
-
-#: The index lives beside the trace under the trace's own name and this ending.
-INDEX_SUFFIX = ".kinds.json"
-
-#: The shape of the index file; an index of another shape is thrown away.
-_VERSION = 1
 
 #: How many bytes from the start of the trace tell one trace from a rotated one.
 _HEAD = 512
@@ -39,7 +38,7 @@ _CHUNK = 8 * 1024 * 1024
 class KindIndex:
     """The offsets of the lines of some event types, up to ``end`` bytes into the trace."""
 
-    head: str
+    head: bytes
     kinds: frozenset[str]
     end: int = 0
     offsets: dict[str, list[int]] = field(default_factory=dict)
@@ -49,9 +48,11 @@ class KindIndex:
         return sorted(offset for kind in kinds for offset in self.offsets.get(kind, ()))
 
 
-def index_path(trace: pathlib.Path) -> pathlib.Path:
-    """The index file that belongs to ``trace``."""
-    return trace.with_name(trace.name + INDEX_SUFFIX)
+#: The indexes of this run, one for each trace read, by the trace's path.
+_INDEXES: dict[str, KindIndex] = {}
+
+#: One reader at a time moves an index on, since the loop reads from more than one thread.
+_LOCK = threading.Lock()
 
 
 def kind_offsets(trace: pathlib.Path, kinds: Collection[str]) -> tuple[list[int], int]:
@@ -60,60 +61,40 @@ def kind_offsets(trace: pathlib.Path, kinds: Collection[str]) -> tuple[list[int]
     The bytes past the returned end are a last line still being written; the
     caller reads them itself. A trace that cannot be read has no lines.
     """
+    with _LOCK:
+        return _offsets_locked(trace, kinds)
+
+
+def _offsets_locked(trace: pathlib.Path, kinds: Collection[str]) -> tuple[list[int], int]:
+    """:func:`kind_offsets` while the lock is held."""
     try:
         with trace.open("rb") as handle:
-            index = _current_index(trace, handle.read(_HEAD).hex(), frozenset(kinds))
-            if index.end > os.fstat(handle.fileno()).st_size:
-                # Cut short under the same first bytes: nothing indexed can be trusted.
-                index = KindIndex(head=index.head, kinds=index.kinds)
-            before = index.end
+            head = handle.read(_HEAD)
+            index = _current_index(str(trace), head, frozenset(kinds), os.fstat(handle.fileno()).st_size)
             _scan(handle, index)
     except OSError:
         return [], 0
-    if index.end != before:
-        _save(trace, index)
+    _INDEXES[str(trace)] = index
     return index.lines_of(kinds), index.end
 
 
-def _current_index(trace: pathlib.Path, head: str, kinds: frozenset[str]) -> KindIndex:
-    """The stored index when it still fits this trace and these kinds, else a new empty one."""
-    stored = _load(trace)
-    if stored is None or stored.head != head:
+def forget() -> None:
+    """Drop every index of this run, so the next read scans each trace from the start."""
+    with _LOCK:
+        _INDEXES.clear()
+
+
+def _current_index(key: str, head: bytes, kinds: frozenset[str], size: int) -> KindIndex:
+    """The index kept for this trace when it still fits it and these kinds, else a new empty one."""
+    kept = _INDEXES.get(key)
+    if kept is None or kept.head != head[: len(kept.head)] or kept.end > size:
+        # New, rotated, or cut short: nothing indexed can be trusted.
         return KindIndex(head=head, kinds=kinds)
-    if kinds <= stored.kinds:
-        return stored
-    # A new kind was asked for: scan again for it and for every kind kept before.
-    return KindIndex(head=head, kinds=stored.kinds | kinds)
-
-
-def _load(trace: pathlib.Path) -> KindIndex | None:
-    """The index stored beside the trace, or None when there is none or it cannot be read."""
-    try:
-        data = json.loads(index_path(trace).read_text(encoding="utf-8"))
-        if data.get("version") != _VERSION:
-            return None
-        offsets = {str(kind): [int(at) for at in ats] for kind, ats in data["offsets"].items()}
-        return KindIndex(str(data["head"]), frozenset(data["kinds"]), int(data["end"]), offsets)
-    except OSError, ValueError, KeyError, TypeError, AttributeError:
-        return None
-
-
-def _save(trace: pathlib.Path, index: KindIndex) -> None:
-    """Store the index beside the trace in one step; a trace in a folder it cannot write to keeps none."""
-    data = {
-        "version": _VERSION,
-        "head": index.head,
-        "kinds": sorted(index.kinds),
-        "end": index.end,
-        "offsets": index.offsets,
-    }
-    target = index_path(trace)
-    partial = target.with_name(f"{target.name}.{os.getpid()}.part")
-    try:
-        partial.write_text(json.dumps(data), encoding="utf-8")
-        partial.replace(target)
-    except OSError:
-        partial.unlink(missing_ok=True)
+    if not kinds <= kept.kinds:
+        # A new kind was asked for: scan again for it and for every kind kept before.
+        return KindIndex(head=head, kinds=kept.kinds | kinds)
+    kept.head = head
+    return kept
 
 
 def _scan(reader: BinaryIO, index: KindIndex) -> None:

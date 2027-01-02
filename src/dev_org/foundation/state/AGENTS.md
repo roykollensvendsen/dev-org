@@ -4,8 +4,7 @@ Read this file and the repository's [AGENTS.md](../../../../AGENTS.md) above it.
 
 ## What it is for
 
-This folder keeps what dev-org must still know after a restart: its records, the stores that hold
-them, and its folders' paths. Every module may build on it, so a change here can reach all of them.
+This folder keeps what dev-org must still know after a restart: its records, the stores that hold them, and its folders' paths. Every module may build on it, so a change here can reach all of them.
 
 ## What is here
 
@@ -39,6 +38,7 @@ them, and its folders' paths. Every module may build on it, so a change here can
 - `generation_record/scorecard.py`: the record's table that compares it with its parent.
 - `generation_record/check.py`: refuses a generation's record whose shape is wrong.
 - `trace_records/__init__.py`: the trace readers' folder, with its own guide; it reads the loop's trace into records.
+- `trace_records/kind_index.py`: where each event type a reader asks for sits in the trace, held in memory for the run.
 - `trace_records/recovery.py`: the in-memory store the follow view's trace fallback loads a delivery into.
 - `trace_records/rented_rows.py`: which rented TrajRL machines run now, read from the trace.
 - `trace_records/trace.py`: the recovery trace a follow view falls back on, read into events.
