@@ -217,7 +217,8 @@ _ERROR_LINE = re.compile(r"error|failed|assert|traceback|exception|timed out", r
 #: The most failures a prompt names, so a broken suite does not flood it.
 MOST_NAMED = 12
 #: pytest's closing count when it counted a failed or errored test, as ``1 failed`` (issue #5567).
-_PYTEST_COUNTED = re.compile(r"\b[1-9]\d* (?:failed|errors?)\b")
+#: A linter's ``Found 1 error.`` (ruff, mypy) is no test's count (issue #6329).
+_PYTEST_COUNTED = re.compile(r"(?<!Found )\b[1-9]\d* (?:failed|errors?)\b")
 #: A traceback's location line, as ``tests/test_x.py:310: AssertionError``.
 _LOCATION = re.compile(r"^([\w./-]+\.py):\d+: \S.*$")
 
