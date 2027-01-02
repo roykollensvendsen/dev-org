@@ -10,6 +10,7 @@ attempt is settled by the real rule.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -83,13 +84,17 @@ class _Log:
 
 
 def _place_of_13(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], log: _Log, attempt: SimpleNamespace
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    log: _Log,
+    attempt: SimpleNamespace,
+    issue: BoardIssue = _ISSUE,
 ) -> tuple[str, str]:
     """Run ``dev-org status`` and return the head issue 13 stands under and its state line."""
     monkeypatch.setenv("LC_ALL", "C.UTF-8")
     monkeypatch.delenv("COLUMNS", raising=False)
     monkeypatch.setattr(status_module, "_now", lambda: NOW)
-    monkeypatch.setattr(status_module, "_board", lambda _repo: [_ISSUE])
+    monkeypatch.setattr(status_module, "_board", lambda _repo: [issue])
     monkeypatch.setattr(status_module, "_store", lambda: log)
     monkeypatch.setattr(status_module, "_attempt_of", lambda _store, _number: attempt)
     monkeypatch.setattr(loop_control, "STOP_MARKER", SimpleNamespace(exists=lambda: False))
@@ -127,9 +132,14 @@ def test_status_lists_the_issue_under_running_from_start_through_checks_and_push
 def test_status_moves_the_issue_out_of_running_when_its_pull_request_opens(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Criterion 2: the pull request opening takes the issue out of RUNNING, into CHECKING."""
+    """Criterion 2: the pull request opening takes the issue out of RUNNING, into CHECKING.
+
+    The board shows the open pull request while the store still holds the
+    attempt as running, the gap between the push and the attempt's end.
+    """
     log = _Log([*_PUSHED, _event("pr.opened", 1, pr=77)])
-    head, state = _place_of_13(monkeypatch, capsys, log, _attempt())
+    opened = dataclasses.replace(_ISSUE, has_open_pr=True)
+    head, state = _place_of_13(monkeypatch, capsys, log, _attempt(), opened)
     assert head == "CHECKING"
     assert state.startswith("checking")
 
