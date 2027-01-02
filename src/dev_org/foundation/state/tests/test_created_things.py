@@ -93,7 +93,8 @@ def test_the_record_is_written_before_git_makes_the_working_copy(tmp_path: pathl
 
     expected = [_row(WORKING_COPY, str(root / branch)), _row(LOCAL_BRANCH, branch)]
     assert [(args[:2], rows) for args, rows in runner.seen] == [(("worktree", "add"), expected)]
-    assert _rows(forms.state_dir()) == expected
+    # The first push adds the remote branch to the record (GIT-R2, DEL-R36).
+    assert _rows(forms.state_dir()) == [*expected, _row(REMOTE_BRANCH, branch)]
 
 
 def test_a_reused_working_copy_is_not_recorded_again(tmp_path: pathlib.Path) -> None:
@@ -110,14 +111,14 @@ def test_a_reused_working_copy_is_not_recorded_again(tmp_path: pathlib.Path) -> 
 
 
 def test_a_branch_that_was_there_before_is_not_claimed(tmp_path: pathlib.Path) -> None:
-    """Only the working copy is dev-org's own when somebody else made the branch."""
+    """Only the working copy, and the remote branch it pushes first, are dev-org's own."""
     workspace, root = _worktree_repo(tmp_path)
     branch = "devorg/77-improve-the-docs"
     _git(workspace, "branch", branch)
 
     assert _runner(workspace, root).deliver(external_id="GH-77")["branch"] == branch
 
-    assert _rows(forms.state_dir()) == [_row(WORKING_COPY, str(root / branch))]
+    assert _rows(forms.state_dir()) == [_row(WORKING_COPY, str(root / branch)), _row(REMOTE_BRANCH, branch)]
 
 
 def test_a_delivery_in_the_shared_checkout_records_its_new_branch(tmp_path: pathlib.Path) -> None:
