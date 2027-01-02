@@ -30,6 +30,7 @@ from dev_org.entries.cli import cli_view
 from dev_org.entries.commands.status import health_gather as _health
 from dev_org.entries.commands.status.dead_drafts import dead_draft_lines
 from dev_org.entries.commands.status.gather import AT_ONCE, ATTEMPT_BUDGET, MAX_SHOWN, Entry, Overview, _View
+from dev_org.entries.commands.status.main_checks_line import main_checks_lines
 from dev_org.model.names.labels import READY_LABEL
 from dev_org.service import settings
 from dev_org.service.delivery.attempts.settle import DIED_NO_ENDING
@@ -317,6 +318,7 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(_block("NEXT", f"{len(ready)} ready, {len(waiting)} waiting", blocks["next"], view))
     lines.extend(ready_fault_lines(overview.ready_faults))
     lines.extend(dead_draft_lines(overview.trace_records, now))  # a repair the merge pass made (issue #6120)
+    lines.extend(main_checks_lines(overview.trace_records, now))  # main judged by an old run (issue #6955)
     counts = f"{today_merged} merged, {today_failed} failed, {today_partial} partial"
     lines.extend(_block("TODAY", counts, blocks["today"], view))
     lines.extend([*overview.flow_lines(), backlog_agreement.agreement_line(_agreement(overview)), ""])

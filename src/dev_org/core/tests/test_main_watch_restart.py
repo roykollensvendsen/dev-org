@@ -49,7 +49,7 @@ def _journal(tmp_path: Path, *kinds: str) -> Path:
 def _first_look(journal: Path) -> list[str]:
     events: list[str] = []
     gateway = cast("MainWatchGateway", GreenMain())
-    step = MainWatchStep(gateway, lambda kind, _: events.append(kind))
+    step = MainWatchStep(gateway, lambda kind, _: events.append(kind), now=lambda: T0)
     step.red = journalled_red(journal)
     assert step.look() is False
     return events
