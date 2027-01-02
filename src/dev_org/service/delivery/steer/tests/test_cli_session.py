@@ -59,7 +59,9 @@ def _start_event(*, engine: str, project_id: str) -> Event:
 
 def test_an_engine_without_a_transcript_reports_unavailable(monkeypatch, capsys) -> None:
     """A second engine with no transcript surface is offline, not empty."""
-    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="codex", project_id="p-1")])
+    monkeypatch.setattr(
+        steer, "durable_task_events", lambda _task: [_start_event(engine="codex", project_id="p-1")]
+    )
 
     with pytest.raises(CliError) as refusal:
         cli.session(_args())
@@ -72,7 +74,9 @@ def test_an_engine_without_a_transcript_reports_unavailable(monkeypatch, capsys)
 
 def test_a_caller_outside_the_task_scope_is_denied(monkeypatch, capsys) -> None:
     """A caller whose project is outside the task's scope is refused."""
-    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(
+        steer, "durable_task_events", lambda _task: [_start_event(engine="acp", project_id="p-1")]
+    )
 
     with pytest.raises(CliError) as refusal:
         cli.session(_args(project_id="p-999"))
@@ -84,7 +88,9 @@ def test_a_caller_outside_the_task_scope_is_denied(monkeypatch, capsys) -> None:
 
 def test_a_caller_with_no_identity_is_denied(monkeypatch, capsys) -> None:
     """Missing identity claims are refused by default, not guessed."""
-    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(
+        steer, "durable_task_events", lambda _task: [_start_event(engine="acp", project_id="p-1")]
+    )
 
     with pytest.raises(CliError) as refusal:
         cli.session(_args(actor_id="", project_id=""))
@@ -97,7 +103,9 @@ def test_a_caller_with_no_identity_is_denied(monkeypatch, capsys) -> None:
 
 def test_an_in_scope_caller_reads_the_redacted_transcript(monkeypatch, capsys) -> None:
     """A verified in-scope caller renders the transcript from the engine store."""
-    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(
+        steer, "durable_task_events", lambda _task: [_start_event(engine="acp", project_id="p-1")]
+    )
 
     class _Store:
         def session_exists(self, _session_id: str) -> bool:
@@ -124,7 +132,9 @@ def test_an_in_scope_caller_reads_the_redacted_transcript(monkeypatch, capsys) -
 
 def test_dev_org_session_reads_the_store_the_wiring_hands_it(monkeypatch, capsys) -> None:
     """The real ``dev-org session`` command line opens the store the wiring chooses (issue #4035)."""
-    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(
+        steer, "durable_task_events", lambda _task: [_start_event(engine="acp", project_id="p-1")]
+    )
     asked: list[str] = []
 
     class _Store:
@@ -153,7 +163,7 @@ def test_dev_org_session_reads_the_store_the_wiring_hands_it(monkeypatch, capsys
 
 def test_no_recorded_session_says_so_honestly(monkeypatch, capsys) -> None:
     """A task with no recorded session reports that, regardless of identity."""
-    monkeypatch.setattr(steer, "durable_events", list)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: [])
 
     code = cli.session(_args())
 
@@ -166,7 +176,7 @@ _ARGV = ["session", "--task", "t-GH-170", "--actor", "roy", "--org", "o-1", "--r
 
 def test_dev_org_session_with_a_read_log_and_no_session_prints_one_line(monkeypatch, capsys) -> None:
     """A log that was read and holds no session is one stdout line and exit 0 (CLI-R8, issue #5473)."""
-    monkeypatch.setattr(steer, "durable_events", list)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: [])
 
     code = cli.main([*_ARGV, "--project", "p-1"])
 
@@ -177,7 +187,7 @@ def test_dev_org_session_with_a_read_log_and_no_session_prints_one_line(monkeypa
 
 def test_dev_org_session_with_an_unreadable_log_exits_3_naming_the_log(monkeypatch, capsys) -> None:
     """A log that cannot be read is an error naming it and exit 3, never "nothing" (issue #5473)."""
-    monkeypatch.setattr(steer, "durable_events", lambda: None)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: None)
 
     code = cli.main([*_ARGV, "--project", "p-1"])
 
@@ -190,7 +200,9 @@ def test_dev_org_session_with_an_unreadable_log_exits_3_naming_the_log(monkeypat
 
 def test_dev_org_session_for_a_caller_outside_the_scope_exits_4(monkeypatch, capsys) -> None:
     """A caller who may not read the session gets an error and exit 4, nothing on stdout (issue #5473)."""
-    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(
+        steer, "durable_task_events", lambda _task: [_start_event(engine="acp", project_id="p-1")]
+    )
 
     code = cli.main([*_ARGV, "--project", "p-999"])
 
@@ -202,7 +214,9 @@ def test_dev_org_session_for_a_caller_outside_the_scope_exits_4(monkeypatch, cap
 
 def test_a_typed_actor_without_an_issued_identity_is_not_allowed(monkeypatch, capsys) -> None:
     """A typed --actor with no issued token, or another actor's token, is refused (issue #271)."""
-    monkeypatch.setattr(steer, "durable_events", lambda: [_start_event(engine="acp", project_id="p-1")])
+    monkeypatch.setattr(
+        steer, "durable_task_events", lambda _task: [_start_event(engine="acp", project_id="p-1")]
+    )
     monkeypatch.delenv(issued_tokens.OPERATOR_ENV)
     with pytest.raises(CliError) as refusal:
         cli.session(_args())

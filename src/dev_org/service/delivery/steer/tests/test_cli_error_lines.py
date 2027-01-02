@@ -112,7 +112,7 @@ def test_each_refusal_shape_prints_at_most_three_lines_on_stderr(
 ) -> None:
     """Criteria 1 and 3: the real command is refused in its own code, in three lines at most."""
     if refusal.log_read:
-        monkeypatch.setattr(steer, "durable_events", _started)
+        monkeypatch.setattr(steer, "durable_task_events", lambda _task: _started())
     argv = refusal.typed(board)
     code, lines = _run(argv, capsys)
     assert code == refusal.exit_code, f"dev-org {' '.join(argv)} exited {code}: {lines}"

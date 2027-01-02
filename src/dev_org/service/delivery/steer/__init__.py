@@ -17,7 +17,7 @@ from dev_org.foundation.support import issued_tokens
 from dev_org.foundation.support.access_levels import AccessLevel, role_access_level
 from dev_org.foundation.support.identity import IdentityDeniedError, PrincipalContext, verify_identity
 from dev_org.service.hosts.hub_store import open_hub_store
-from dev_org.service.journal.follow.watch import durable_events
+from dev_org.service.journal.follow.watch import durable_events, durable_task_events
 from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
@@ -36,6 +36,7 @@ __all__ = [
     "_session_record_for_task",
     "_steer_event",
     "durable_events",
+    "durable_task_events",
 ]
 
 
@@ -197,7 +198,7 @@ def _session_record_for_task(task_id: str, attempt_id: str | None = None) -> dic
     scope can be selected (issue #193), the same rule
     ``_session_id_for_attempt`` applies.
     """
-    events = durable_events()
+    events = durable_task_events(task_id)
     if events is None:
         raise cli_errors.log_unreadable()
     found = _newest_session(events, task_id, attempt_id)
