@@ -67,6 +67,20 @@ PARTIAL_RELEASE_ATTEMPTS = 3
 #: open for long: three attempts at one second each.
 PARTIAL_RELEASE_BACKOFF_S = 1
 
+#: Every way the runner's ``deliver`` ends (RUN-R2, issue #6867). No path may
+#: lose the engine's work or keep the issue's claim, so each name has a row in
+#: the table of kill tests (``tests/test_every_end_keeps_work.py``), and a new
+#: path is added here together with its row.
+EXIT_PATHS: tuple[str, ...] = (
+    "opened",  # a ready pull request opened
+    "opened_draft",  # out of time: a draft pull request opened
+    "already_on_main",  # the branch adds nothing to main, which holds the work
+    "stopped_at_prepare",  # refused before the engine ran
+    "engine_failed",  # the engine's own error
+    "provider_refused",  # the provider refused to serve: stopped, never failed (DEL-R20)
+    "crashed",  # any other exception out of the attempt
+)
+
 #: The words the ``checks`` field of a draft's ``delivery.ended`` takes (DEL-R12).
 CHECKS_PASSED, CHECKS_FAILED, CHECKS_NOT_RUN = "passed", "failed", "not run"
 

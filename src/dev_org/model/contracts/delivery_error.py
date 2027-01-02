@@ -8,6 +8,9 @@ offers the same class under its old name.
 The refusal of a delivery that never started, and its diagnosis, sit here for
 the same reason: the board loop can recognise one without importing the runner
 (issue #2819). ``dev_org.core.delivery.steps.delivery`` offers both under their old names.
+
+Each kind of delivery error here is a way a delivery stops, so a new kind comes
+with its row in the delivery runner's table of kill tests (RUN-R2, issue #6867).
 """
 
 from __future__ import annotations
