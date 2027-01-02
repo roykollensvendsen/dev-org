@@ -2,7 +2,7 @@
 
 Each check returns a plain row (name, state, what was found, and the way
 to fix it) and prints nothing; the report renders the rows. Every check
-except ``log``, ``tmux`` and ``leftovers`` is required for a delivery. A
+except ``log``, ``tmux``, ``keeper`` and ``leftovers`` is required for a delivery. A
 source that is down is a finding here, never an error. A credential's
 place is named, never its value.
 """
@@ -29,6 +29,7 @@ from dev_org.model.machines import hub_checks
 from dev_org.service import settings
 from dev_org.service.hosts import hub_facts
 from dev_org.service.loop import checkout_staleness, loop_control
+from dev_org.service.loop.loop_control import keeper_unit
 
 #: The repository doctor checks, as ``status`` and ``next`` name it.
 REPO = "roykollensvendsen/dev-org"
@@ -53,12 +54,14 @@ CHECK_NAMES: tuple[str, ...] = (
     "log",
     "tmux",
     "loop",
+    "keeper",
     "leftovers",
 )
 
 #: The checks a delivery does not need (DEL-R32): their absence is a
-#: finding, but never the exit code.
-NOT_REQUIRED = frozenset({"log", "tmux", "leftovers"})
+#: finding, but never the exit code. A missing keeper stops no delivery
+#: today; it only keeps the loop down after a restart of the hub.
+NOT_REQUIRED = frozenset({"log", "tmux", "keeper", "leftovers"})
 
 #: How many stray branches the leftovers row names before the ellipsis.
 MAX_STRAY_SHOWN = 5
@@ -100,6 +103,7 @@ def _rows() -> list[Row]:
         _check_log(),
         _check_tmux(),
         _check_loop(),
+        _check_keeper(),
         _check_leftovers(),
     ]
 
@@ -343,6 +347,23 @@ def _check_loop() -> Row:
     if loop_control.STOP_MARKER.exists():
         return Row("loop", "ok", "stopped by the operator")
     return Row("loop", "ok", "not running; no other loop on this hub")
+
+
+def _check_keeper() -> Row:
+    """The loop keeper's service: in place and enabled, so the loop comes back after a restart (DEL-R17).
+
+    It only reads the user's service folder; it runs nothing and changes nothing.
+    """
+    if keeper_unit.is_installed() and keeper_unit.is_enabled():
+        return Row("keeper", "ok", "the keeper's service starts at login or boot")
+    found = "is switched off" if keeper_unit.is_installed() else "is not installed"
+    return Row(
+        "keeper",
+        "MISSING",
+        f"the keeper's service {found}, so after a restart of the hub the loop stays down",
+        fix="install the keeper's service and turn it on:",
+        command=keeper_unit.ENABLE_COMMAND,
+    )
 
 
 def _check_leftovers() -> Row:
