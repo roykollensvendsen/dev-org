@@ -44,6 +44,7 @@ uses = [
     "dev_org.core.observe.log.log",
     "dev_org.core.plan.modules.module_scope",
     "dev_org.core.delivery.checks.module_tests",
+    "dev_org.core.delivery.checks.lint_first",
     "dev_org.core.delivery.workspace.processes",
     "dev_org.core.delivery.failures.provider_refusal",
     "dev_org.core.observe.quality.quality.folder_size",
