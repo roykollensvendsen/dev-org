@@ -28,6 +28,7 @@ from dev_org.core.observe.quality.quality import delivery_effect as quality_deli
 from dev_org.core.observe.quality.quality import groom as quality_groom
 from dev_org.core.observe.quality.quality import history as quality_history
 from dev_org.core.observe.quality.quality import measure as quality
+from dev_org.core.observe.quality.quality import module_folders as quality_module_folders
 from dev_org.core.observe.quality.quality import profile as quality_profile
 from dev_org.core.observe.quality.quality import project_store
 from dev_org.entries.tui import quality_head
@@ -172,6 +173,11 @@ def read_cuts() -> tuple[float, ...]:
     except OSError, ValueError:
         cuts = quality_profile.CLEAN.cuts
     return tuple(cuts.get(quality_propagation.CUTS_KEY, quality_propagation.DEFAULT_CUTS))
+
+
+def module_folders_line(doc: dict[str, Any]) -> str:
+    """The Summary's second line: how much each module's folder holds of its own (issue #5856)."""
+    return f" [dim]{quality_module_folders.totals_line(doc.get(quality_module_folders.FIELD))}[/dim]"
 
 
 def project_name(doc: dict[str, Any]) -> str:
@@ -504,10 +510,11 @@ class QualityTab(Vertical, can_focus=True):
         """The line under the view: the ratchet's state, or the system's bottleneck."""
         if self.view == quality_trend.VIEW and self.doc:
             return quality_trend.ratchet(self.doc)
-        return (
-            quality_rows.bottleneck(self.doc)
-            or "No quality document kept yet: run dev-org quality --record in its checkout."
-        )
+        line = quality_rows.bottleneck(self.doc)
+        if not line:
+            return "No quality document kept yet: run dev-org quality --record in its checkout."
+        held = self.view == "Summary" and quality_module_folders.FIELD in self.doc
+        return f"{line}\n{module_folders_line(self.doc)}" if held else line
 
     @on(DataTable.RowSelected, "#quality_t")
     def _fold(self, event: DataTable.RowSelected) -> None:
