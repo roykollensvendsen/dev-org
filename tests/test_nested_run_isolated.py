@@ -150,3 +150,10 @@ def test_a_crashed_child_fails_with_the_start_of_its_report() -> None:
     assert "INTERNALERROR> boom" in shown
     assert "line 38" in shown
     assert "line 39" not in shown
+
+
+def test_an_isolated_child_watches_neither_of_the_operators_folders(tmp_path: pathlib.Path) -> None:
+    """The live night watch writes the config folder, so the child gets its own (issue #6951)."""
+    env = isolated_env(tmp_path, {})
+    for setting in (forms.STATE_DIR_ENV, forms.CONFIG_DIR_ENV):
+        assert pathlib.Path(env[setting]).parent == tmp_path

@@ -37,11 +37,17 @@ def this_checkouts_command() -> str | None:
 
 
 def isolated_env(tmp_path: pathlib.Path, base: dict[str, str] | None = None) -> dict[str, str]:
-    """The parent's environment, with a state folder only the child uses."""
+    """The parent's environment, with a state and a config folder only the child uses.
+
+    The child's folder guard watches both folders the settings name. With only
+    the state moved, it still watched the operator's real config folder, where
+    the live night watch writes its heartbeat, and blamed the test (issue #6951).
+    """
     env = dict(os.environ if base is None else base)
-    own_state = tmp_path / "child-state"
-    own_state.mkdir(exist_ok=True)
-    env[forms.STATE_DIR_ENV] = str(own_state)
+    for setting, name in ((forms.STATE_DIR_ENV, "child-state"), (forms.CONFIG_DIR_ENV, "child-config")):
+        own = tmp_path / name
+        own.mkdir(exist_ok=True)
+        env[setting] = str(own)
     return env
 
 
