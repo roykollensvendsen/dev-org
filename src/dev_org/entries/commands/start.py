@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from dev_org.entries.cli import cli_shell
+from dev_org.entries.cli import cli_shell, durable_store
 from dev_org.entries.commands import wiring
 from dev_org.entries.commands.work import loop_once
+from dev_org.service.loop import cli_errors
 from dev_org.service.loop.loop_control import keeper, start_loop
 from dev_org.service.loop.loop_control import start as loop_start
 
@@ -48,11 +49,17 @@ def keep(args: argparse.Namespace) -> int:
     started again as ``dev-org work --loop``; a running loop, a stopped one and
     one that ended cleanly are left alone. ``dev-org keep --once`` looks once and
     exits 0, whether or not it started a loop.
+
+    A loop cannot run without its log, so the endless keeper refuses at once
+    (exit 3) when the log cannot be reached, rather than looking for ever at a
+    loop it could never start (CLI-R4, CLI-R18).
     """
     parts = keeper.installed_parts()
     if getattr(args, "once", False):
         started = keeper.keep_once(parts)
         cli_shell.result("keep: started the lost loop" if started else "keep: nothing to start")
         return 0
+    if durable_store.open_store(read_only=True) is None:
+        raise cli_errors.log_unreadable()
     keeper.keep(parts)
     return 0

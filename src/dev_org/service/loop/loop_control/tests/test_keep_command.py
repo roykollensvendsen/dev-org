@@ -17,7 +17,7 @@ import pytest
 
 from dev_org import cli
 from dev_org.core.board.loop import loop_lock
-from dev_org.entries.cli import completion
+from dev_org.entries.cli import completion, durable_store
 from dev_org.entries.cli.command_options import COMMAND_OPTIONS
 from dev_org.entries.cli.completion import COMMAND_HELP
 from dev_org.foundation.state import forms
@@ -88,8 +88,22 @@ def test_keep_runs_the_keeper_until_stopped(monkeypatch: pytest.MonkeyPatch) -> 
         return 0
 
     monkeypatch.setattr(keeper, "keep", record)
+    monkeypatch.setattr(durable_store, "open_store", lambda **_kwargs: object())
     assert cli.main(["keep"]) == 0
     assert [p.start for p in kept] == [keeper.start_loop_process]
+
+
+@pytest.mark.usefixtures("state")
+def test_keep_refuses_at_once_when_the_log_cannot_be_reached(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A loop cannot run without its log, so the endless keeper ends with exit 3, not never (CLI-R4)."""
+    kept: list[keeper.KeeperParts] = []
+    monkeypatch.setattr(keeper, "keep", lambda parts, **_kwargs: kept.append(parts) or 0)
+    monkeypatch.setattr(durable_store, "open_store", lambda **_kwargs: None)
+    assert cli.main(["keep"]) == 3
+    assert kept == []
+    assert "the log cannot be read" in capsys.readouterr().err
 
 
 def test_keep_is_in_the_table_help_and_completion(capsys: pytest.CaptureFixture[str]) -> None:
