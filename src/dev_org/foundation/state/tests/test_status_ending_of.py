@@ -50,7 +50,8 @@ def _store_with(
     if partial:
         store.append_event(_event(task.id, newest.id, "attempt.ended", {"outcome": "partial"}))
     if merged:
-        store.append_event(_event(task.id, None, "pr.merged", {}))
+        # The attempt's own merge; a merge today that names no attempt comes from the trace (issue #6750).
+        store.append_event(_event(task.id, newest.id, "pr.merged", {}))
     return store
 
 
