@@ -74,8 +74,8 @@ from dev_org.service.loop.loop_control.machine_room import places as machine_pla
 from dev_org.service.loop.loop_control.refusal_pause import RefusalPauseFile
 from dev_org.service.loop.loop_wiring import escalation as loop_escalation
 from dev_org.service.loop.loop_wiring import handback as loop_handback
+from dev_org.service.loop.loop_wiring import kept_partial, merge_gateway
 from dev_org.service.loop.loop_wiring import main_mend as loop_main_mend
-from dev_org.service.loop.loop_wiring import merge_gateway
 from dev_org.service.loop.loop_wiring import merge_pass as loop_merge_pass
 from dev_org.service.loop.loop_wiring import refill_step as loop_refill
 from dev_org.service.loop.loop_wiring import stall_facts as loop_stall_facts
@@ -590,10 +590,14 @@ def _build_loop(
         if getattr(args, "loop", False)
         else look,
         deliver=lanes.deliver,
-        # Held back: CI wait (issue #1322), diagnosis wait (issue #2029), unknown engine label (issue #4473).
+        # Held back: CI wait (issue #1322), diagnosis wait (issue #2029, #6848), unknown engine label (#4473).
         select_fn=engine_label.selecting(
             engine_label.hold_rule(args),
-            loop_retry_gate(args.repo).selecting(ready_on_ci_round.skipping_waiting(pick)),
+            loop_retry_gate(args.repo).selecting(
+                kept_partial.SameFailureHold(lambda: _groom_board(args.repo)).selecting(
+                    ready_on_ci_round.skipping_waiting(pick)
+                )
+            ),
         ),
         on_event=loop_stall_facts.unexplained_idle_sink(
             on_event, lambda: flow_lessons._adapter(args.repo, wiring.flow_lesson_parts())
