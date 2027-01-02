@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.model.contracts.delivery_error import DeliveryRefusedError
-from dev_org.model.names.labels import ACCEPTED_LABEL, PARTIAL_LABEL, READY_LABEL
+from dev_org.model.names.labels import ACCEPTED_LABEL, NEEDS_HUMAN_LABEL, PARTIAL_LABEL, READY_LABEL
 
 if TYPE_CHECKING:
     import collections.abc
@@ -181,6 +181,33 @@ def issues_held_by_ready_prs(
     return issues_held_by_open_prs(ready, branch_issue=branch_issue)
 
 
+def prs_waiting_on_human(
+    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
+    *,
+    branch_issue: collections.abc.Callable[[str], str],
+) -> dict[str, str]:
+    """Issue number to the open pull request of it that carries ``needs:human`` (issue #6790).
+
+    On 02.01 issue #6756 was delivered again while PR #6781 waited for the
+    owner, because only the merge pass read that label.
+    """
+    waiting: dict[str, str] = {}
+    for pr in prs:
+        if NEEDS_HUMAN_LABEL not in _label_names(pr):
+            continue
+        numbers = {branch_issue(str(pr.get("headRefName") or ""))} | closed_by_body(str(pr.get("body") or ""))
+        for number in numbers - {""}:
+            waiting.setdefault(number, str(pr.get("number") or ""))
+    return waiting
+
+
+def _label_names(pr: collections.abc.Mapping[str, object]) -> set[str]:
+    """The names of a pull request's labels, as objects or plain strings."""
+    raw = pr.get("labels")
+    items = raw if isinstance(raw, list) else []
+    return {str(item.get("name")) if isinstance(item, dict) else str(item) for item in items}
+
+
 def pr_claims(
     prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
     *,
@@ -227,10 +254,7 @@ def _kept_for_retry(pr: collections.abc.Mapping[str, object]) -> bool:
     wait) and stays open so the next attempt continues it (issue #942): its
     own issue stays pickable.
     """
-    raw = pr.get("labels")
-    items = raw if isinstance(raw, list) else []
-    names = {str(item.get("name")) if isinstance(item, dict) else str(item) for item in items}
-    return bool(pr.get("isDraft")) and names == {PARTIAL_LABEL}
+    return bool(pr.get("isDraft")) and _label_names(pr) == {PARTIAL_LABEL}
 
 
 # A dead hold: an open pull request or branch that serves a closed issue. The
