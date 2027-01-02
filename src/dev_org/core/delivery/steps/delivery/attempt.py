@@ -345,9 +345,7 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         verification = hand_back_red_checks(  # a red check with time left goes back once (t-GH-1330)
             first,
             budget=room,
-            engine_turn=lambda prompt, left: self.engine.deliver_issue(
-                task=task, attempt=attempt, mandate=prompt, budget=f"{left}s", workspace=str(workspace)
-            ),
+            engine_turn=partial(self._engine_turn, run),
             republish=republish,
             reverify=partial(verify, only_tests=room.narrowed_to),
         )
