@@ -10,6 +10,10 @@ The service names the installed program, never a development checkout
 (DEL-R35): a copy that runs from a checkout writes nothing. The file is
 written once, and again only when its text changed, for example after an
 upgrade moved the installed program.
+
+Whether the service is in place and switched on is read without running
+``systemctl`` (OD-DEL-7): the file is there, and systemd records an enabled
+service as a link in a ``*.wants`` folder beside it, so a check changes nothing.
 """
 
 from __future__ import annotations
@@ -26,6 +30,12 @@ INSTALL_FOLDERS = frozenset({"site-packages", "dist-packages"})
 #: The service's file name in the user's service folder.
 SERVICE_NAME = "dev-org-keeper.service"
 
+#: The keeper's service, as systemd names it; the same name as ``SERVICE_NAME``.
+UNIT_NAME = SERVICE_NAME
+
+#: The command that enables the service and starts the keeper now.
+ENABLE_COMMAND = f"systemctl --user enable --now {UNIT_NAME}"
+
 #: The target whose start starts the service: the user's own session.
 WANTED_BY = "default.target"
 
@@ -33,6 +43,17 @@ WANTED_BY = "default.target"
 def service_path(folder: pathlib.Path | None = None) -> pathlib.Path:
     """Where the keeper's service file lies: the user's own service folder."""
     return (folder or forms.user_service_dir()) / SERVICE_NAME
+
+
+def is_installed(folder: pathlib.Path | None = None) -> bool:
+    """Whether the keeper's service file is in place."""
+    return service_path(folder).is_file()
+
+
+def is_enabled(folder: pathlib.Path | None = None) -> bool:
+    """Whether a target wants the keeper's service, so it starts at login or boot."""
+    root = folder or forms.user_service_dir()
+    return root.is_dir() and any(wants.exists() for wants in root.glob(f"*.wants/{UNIT_NAME}"))
 
 
 def keep_command(python: pathlib.Path) -> list[str]:
@@ -121,9 +142,13 @@ def ensure_service(
 
 
 __all__ = [
+    "ENABLE_COMMAND",
     "SERVICE_NAME",
+    "UNIT_NAME",
     "ensure_service",
     "installed_python",
+    "is_enabled",
+    "is_installed",
     "keep_command",
     "runs_installed",
     "service_path",

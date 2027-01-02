@@ -104,11 +104,12 @@ def state_dir() -> Path:
 
 
 def user_service_dir() -> Path:
-    """The user's own systemd service folder, where the keeper's service lies (DEL-R17).
+    """The user's own systemd service folder, where the keeper's service lies (DEL-R17, OD-DEL-7).
 
     ``XDG_CONFIG_HOME`` moves it when set, as systemd itself reads it;
     otherwise it is ``~/.config/systemd/user``. It is systemd's folder, not
-    dev-org's, so ``DEVORG_CONFIG_DIR`` never moves it.
+    dev-org's, so it sits outside the two folders of DEL-R28 and
+    ``DEVORG_CONFIG_DIR`` never moves it.
     """
     xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
     if xdg:
