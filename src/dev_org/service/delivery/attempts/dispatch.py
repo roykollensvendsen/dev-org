@@ -5,11 +5,13 @@ that starts an engine, so the choice of dispatch node lives beside them
 (issue #2226). The builder of the concrete remote adapter, ``_remote_engine``,
 lives here too (issue #2306), as does the delivery's durable lease,
 ``_delivery_lease`` (issue #2468). The attempts call both at call time from
-this module, so a test replaces them here.
+this module, so a test replaces them here. The choice of engine for a board
+lane's issue, ``choose_lane_engine``, lives here as well (issue #4932).
 """
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import os
 from datetime import UTC, datetime
@@ -18,10 +20,13 @@ from typing import TYPE_CHECKING
 from dev_org.adapters.agents.remote_engine import RemoteEngine, SSHRemoteTransport
 from dev_org.model.contracts.delivery_error import DeliveryError
 from dev_org.model.names.branches import delivery_branch
+from dev_org.service import settings
+from dev_org.service.delivery import engine_choice, engine_facts
 
 if TYPE_CHECKING:
-    import argparse
     from collections.abc import Callable
+
+    from dev_org.model.board.board import BoardIssue
 
 #: The dispatch nodes a delivery can run on (ADR-DEV-037; the documented
 #: pair-matrix docs/cross-engine-cross-node-matrix.md). ``local`` runs the
@@ -108,6 +113,39 @@ def _delivery_lease(
         "claimed_at": datetime.now(UTC).isoformat(),
     }
     return claim_key, claim
+
+
+def _today() -> str:
+    """Today's date on this machine, the day a Claude Code attempt counts on."""
+    return datetime.now().astimezone().date().isoformat()
+
+
+def choose_lane_engine(
+    args: argparse.Namespace,
+    issue: BoardIssue,
+    *,
+    on_event: Callable[[str, dict[str, object]], None],
+    today: str | None = None,
+) -> argparse.Namespace:
+    """A copy of the arguments with this issue's engine, its choice traced.
+
+    The trace's ``loop.engine_chosen`` names the engine and why it was chosen,
+    including when the Claude Code cap sent the issue back to the configured one.
+    It moved here from the work command (issue #4932).
+    """
+    choice = engine_choice.loop_engine_choice(
+        issue=str(issue.external_id),
+        labels=issue.labels,
+        configured=engine_facts.configured_engine(args, settings.project_settings()),
+        ledger=engine_facts.engine_attempts_ledger(),
+        cap=engine_facts.claude_code_attempts_per_day(settings.claude_code_settings()),
+        today=today or _today(),
+    )
+    on_event(
+        "loop.engine_chosen",
+        {"external_id": issue.external_id, "title": issue.title, "engine": choice.engine, "why": choice.why},
+    )
+    return argparse.Namespace(**{**vars(args), "engine": choice.engine, "claude_model": choice.model})
 
 
 def _remote_engine(*, delegate: object, node_id: str) -> RemoteEngine | None:
