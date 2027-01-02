@@ -25,7 +25,7 @@ from textual.widgets import OptionList, Static
 from textual_plotext import PlotextPlot
 
 from dev_org.entries.tui import stats_box
-from dev_org.entries.tui.stats_charts import DRAWERS
+from dev_org.entries.tui.stats_charts import DRAWERS, NOTES
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -50,6 +50,7 @@ CHARTS = (
     "Merged per start",
     "Main red",
     "Failures diagnosed",
+    "PRs by model",
 )
 
 
@@ -288,4 +289,4 @@ class StatsTab(Vertical, can_focus=True):
             return empty_note(doc)
         drawer(plot, doc, curve=self.curve)
         _set_time_axis(plot, doc)
-        return stats_box.panel(doc)
+        return NOTES.get(self.chart, stats_box.panel)(doc)
