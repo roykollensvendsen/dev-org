@@ -103,6 +103,20 @@ def state_dir() -> Path:
     return Path(home) / ".local" / "state" / "dev-org" if home else Path(".local") / "state" / "dev-org"
 
 
+def user_service_dir() -> Path:
+    """The folder the operator's own user services live in (OD-DEL-7).
+
+    The service that starts the loop keeper at login or boot is the user's,
+    not dev-org's, so it sits outside the two folders of DEL-R28:
+    ``systemd/user`` under ``XDG_CONFIG_HOME``, else under ``~/.config``.
+    """
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if xdg:
+        return Path(xdg) / "systemd" / "user"
+    home = os.environ.get("HOME", "").strip()
+    return Path(home) / ".config" / "systemd" / "user" if home else Path(".config") / "systemd" / "user"
+
+
 def project_start_dir() -> Path:
     """The folder a paused project start keeps its answers in (issue #4379)."""
     return state_dir() / "project-start"
@@ -499,5 +513,6 @@ __all__ = [
     "sandbox_key_path",
     "scratch_dir",
     "state_dir",
+    "user_service_dir",
     "work_dir",
 ]
