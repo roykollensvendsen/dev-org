@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.plan.groom.groom_step import step_parts
 from dev_org.core.plan.groom.stopped_groom import regroom_stopped
 from dev_org.model.backlog.backlog_groom import (
     Emit,
@@ -26,12 +27,9 @@ from dev_org.model.backlog.backlog_groom import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
     from dev_org.model.board.board import BoardIssue
-
-    #: Files the trim issues full guides need, given the round's issues (issue #3845).
-    Trim = Callable[[Sequence[BoardIssue], Emit], object]
 
 __all__ = ["NOTHING_TO_GROOM", "NO_LANE", "NO_STEP", "Propose", "groom_after_empty_look", "groom_free_lanes"]
 
@@ -91,7 +89,7 @@ def _file_trims(candidates: Sequence[BoardIssue], propose: Propose | None, emit:
 
     The step's ``trim`` callable files them; a failing one is journaled and the round goes on.
     """
-    trim: Trim | None = getattr(propose, "trim", None)
+    trim = step_parts(propose).trim
     if trim is None:
         return
     try:
@@ -105,7 +103,7 @@ def _close_repeats(candidates: Sequence[BoardIssue], propose: Propose | None, em
 
     The step's ``repeats`` callable closes them; a failing one is journaled and the round goes on.
     """
-    repeats: Trim | None = getattr(propose, "repeats", None)
+    repeats = step_parts(propose).repeats
     if repeats is None:
         return
     try:
@@ -119,7 +117,7 @@ def _join_small(candidates: Sequence[BoardIssue], propose: Propose | None, emit:
 
     The step's ``joins`` callable decides and writes them; a failing one is journaled and the round goes on.
     """
-    joins: Trim | None = getattr(propose, "joins", None)
+    joins = step_parts(propose).joins
     if joins is None:
         return
     try:
@@ -133,7 +131,7 @@ def _draft_coupling(candidates: Sequence[BoardIssue], propose: Propose | None, e
 
     The step's ``coupling`` callable decides and files it; a failing one is journaled and the round goes on.
     """
-    coupling: Trim | None = getattr(propose, "coupling", None)
+    coupling = step_parts(propose).coupling
     if coupling is None:
         return
     try:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
 from dev_org.foundation.archive.backlog.join_small import join_small_issues, joinable, joins
 from dev_org.model.board.board import BoardIssue
@@ -137,7 +138,7 @@ def test_the_idle_groom_round_joins_the_two_of_four_ready_board_issues() -> None
     def propose(_need: GroomNeed) -> bool:
         return False
 
-    propose.joins = lambda found, emit: join_small_issues(found, board, emit)  # type: ignore[attr-defined]
-    groom_after_empty_look(issues, propose, lambda name, data: events.append((name, data)), lane_free=True)
+    step = GroomStep(propose, joins=lambda found, emit: join_small_issues(found, board, emit))
+    groom_after_empty_look(issues, step, lambda name, data: events.append((name, data)), lane_free=True)
     assert [closed for closed, _ in board.closed] == ["GH-11", "GH-12"]
     assert ("groom.issues_joined", {"issue": "900", "replaced": ["GH-11", "GH-12"]}) in events

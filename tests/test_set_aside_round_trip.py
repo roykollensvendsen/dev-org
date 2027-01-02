@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dev_org.core.delivery.steps.delivery.stopped_note import last_allowed
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
 from dev_org.model.backlog.set_aside import SET_ASIDE_EVENT, aside_of, came_back, waits_for
 from dev_org.model.board.board import BoardIssue, wait_reasons
@@ -52,17 +53,14 @@ class _Board:
         self.body = str(fields.get("body", self.body))
 
 
-class _Step:
-    def __init__(self, board: _Board) -> None:
-        adapter = BoardStopped(lambda: board, Path(), "engine:claude")
-        adapter.evidence = lambda _issue: ()  # type: ignore[method-assign,assignment]
-        # The ledger is the repository's own; the board double keeps what the groomer allows instead.
-        adapter.allow = lambda number, allowed: board.allowed.append((number, allowed))  # type: ignore[method-assign]
-        self.read_stopped, self.write_stopped = adapter.read_stopped, adapter.write_stopped
-
-    def __call__(self, need: object) -> bool:
-        del need
-        return False
+def _step(board: _Board) -> GroomStep:
+    adapter = BoardStopped(lambda: board, Path(), "engine:claude")
+    adapter.evidence = lambda _issue: ()  # type: ignore[method-assign,assignment]
+    # The ledger is the repository's own; the board double keeps what the groomer allows instead.
+    adapter.allow = lambda number, allowed: board.allowed.append((number, allowed))  # type: ignore[method-assign]
+    return GroomStep(
+        lambda _need: False, read_stopped=adapter.read_stopped, write_stopped=adapter.write_stopped
+    )
 
 
 def _pass(board: _Board, others: tuple[str, ...] = ("77",)) -> Events:
@@ -70,7 +68,7 @@ def _pass(board: _Board, others: tuple[str, ...] = ("77",)) -> Events:
     events: Events = []
     issue = BoardIssue(external_id="GH-9", title="Cut", labels=frozenset(board.labels), body=board.body)
     rest = [BoardIssue(external_id=other, title="o") for other in others]
-    groom_after_empty_look([issue, *rest], _Step(board), lambda k, d: events.append((k, d)), lane_free=False)
+    groom_after_empty_look([issue, *rest], _step(board), lambda k, d: events.append((k, d)), lane_free=False)
     return events
 
 

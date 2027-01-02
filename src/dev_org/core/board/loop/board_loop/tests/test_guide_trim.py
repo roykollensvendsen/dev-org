@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.cli import GROOM_PARTS
 from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.groom.guide_trim import file_guide_trims, guides_to_trim, trim_body, trim_mark
 from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
 from dev_org.entries.commands.work import work_groom
@@ -61,8 +62,7 @@ def groom_step(board: FakeBoard) -> object:
         del need
         return False
 
-    propose.trim = lambda issues, emit: file_guide_trims(issues, board, emit)  # type: ignore[attr-defined]
-    return propose
+    return GroomStep(propose, trim=lambda issues, emit: file_guide_trims(issues, board, emit))
 
 
 def test_two_rounds_with_a_full_guide_file_one_trim_issue() -> None:

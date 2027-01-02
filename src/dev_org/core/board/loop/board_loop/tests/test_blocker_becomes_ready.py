@@ -11,6 +11,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.model.backlog.backlog_groom import groom_needs
 from dev_org.model.board.board import BoardIssue
 from dev_org.model.board.waiting_blockers import no_eligible_payload, waiting_on
@@ -72,7 +73,7 @@ def test_three_waiters_get_their_blocker_labelled_ready_and_named() -> None:
         deliver=lambda chosen: chosen.external_id,
         on_event=lambda kind, payload: events.append((kind, payload)),
     )
-    loop.idle_groom = step
+    loop.idle_groom = GroomStep(step, apply=step.apply)
     loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=60)
 
     idle = [payload for kind, payload in events if kind == "loop.no_eligible"]

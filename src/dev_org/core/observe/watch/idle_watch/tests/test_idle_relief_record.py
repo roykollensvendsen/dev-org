@@ -22,6 +22,7 @@ from dev_org.core.observe.watch.idle_watch.idle_relief import (
     ReliefRecordError,
     check_relieved,
 )
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.model.board.board import BoardIssue
 
 if TYPE_CHECKING:
@@ -62,6 +63,10 @@ class LateLabeller:
         self.board[index] = replace(need.issue, labels=need.issue.labels | {"ready"})
         return True
 
+    def step(self) -> GroomStep:
+        """The labeller as the loop is handed it, with its ``apply``."""
+        return GroomStep(self, apply=self.apply)
+
 
 def _flow(events: Events) -> list[tuple[str, dict[str, object]]]:
     return [(kind, payload) for kind, payload in events if kind.startswith("flow.")]
@@ -78,7 +83,7 @@ def test_seven_waiting_on_one_unlabelled_blocker_read_idle_relieved_then_idle_en
         on_event=lambda kind, payload: events.append((kind, payload)),
         clock=lambda: now[0],
     )
-    loop.idle_groom = LateLabeller(board, now)
+    loop.idle_groom = LateLabeller(board, now).step()
     loop.run(max_cycles=6, sleep=lambda s: now.__setitem__(0, now[0] + s), interval_s=IDLE_LIMIT_S / 3)
 
     flow = _flow(events)

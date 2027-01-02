@@ -30,6 +30,7 @@ from dev_org.core.observe.flow.flow.hold_failing_split import body_digest
 from dev_org.core.observe.flow.flow.top_blocker import top_blocker
 from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
 from dev_org.core.plan.groom.groom_door import FailedProposals
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.model.backlog.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.model.board.board import BoardIssue
 from dev_org.service.loop.loop_wiring.flow_watch import split_lift_watch, timed_split_hold_watch
@@ -201,7 +202,8 @@ class Groomer:
         """Let ``count`` idle lanes groom the board in turn, each one past what the last served."""
         served: set[str] = set()
         for _ in range(count):
-            need = serve_groom_needs(board.listed(), self, self.emit, served=frozenset(served))
+            step = GroomStep(self, failures=self.failures)
+            need = serve_groom_needs(board.listed(), step, self.emit, served=frozenset(served))
             if need is not None:
                 served.add(need.issue.external_id)
         return self.proposed

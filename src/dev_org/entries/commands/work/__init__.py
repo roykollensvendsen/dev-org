@@ -677,10 +677,9 @@ def _dry_run(repo: str) -> int:
 def wire_steps(loop: BoardLoop, repo: str) -> None:
     """Set the loop's optional steps; each one the core only knows by contract (ADR-DEV-012)."""
     # An idle lane prepares the backlog (issue #1224): the caller supplies the proposer (issue #1243).
-    loop.idle_groom = idle_groom_step(repo, _groom_board, wiring.groom_parts())
     # Too few ready issues for the lanes drafts one for the costliest import (issue #4205).
     coupling = coupling_wiring.coupling_step(lambda: _groom_board(repo), lambda: loop.max_concurrent)
-    loop.idle_groom.coupling = coupling  # type: ignore[attr-defined]
+    loop.idle_groom = idle_groom_step(repo, _groom_board, wiring.groom_parts(), coupling)
     loop.disk_low = low_disk_check()  # a full disk starts no delivery, writes disk.low (issue #1882)
     loop.hub_pause = HubPause(loop_control.missing_on_the_hub, recheck=loop_control.missing_named)
     checks_pause = ChecksPauseFile(Path.cwd())  # broken checks wait for dev-org start (issue #5601)

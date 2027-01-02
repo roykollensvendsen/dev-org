@@ -30,6 +30,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+from dev_org.core.plan.groom.groom_step import step_parts
 from dev_org.model.backlog.set_aside import (
     CAME_BACK_EVENT,
     ROUND_MARKER,
@@ -253,8 +254,8 @@ def regroom_stopped(issues: Sequence[BoardIssue], step: object, emit: Emit) -> l
     step without them grooms no stopped issue. Each choice is journaled as
     ``backlog.stopped_groomed``, and a failed write never stops the round.
     """
-    read: ReadStopped | None = getattr(step, "read_stopped", None)
-    write: WriteStopped | None = getattr(step, "write_stopped", None)
+    parts = step_parts(step)
+    read, write = parts.read_stopped, parts.write_stopped
     if read is None or write is None:
         return []
     made: list[StoppedChoice] = []

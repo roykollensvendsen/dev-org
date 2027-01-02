@@ -99,6 +99,33 @@ Propose = Callable[[GroomNeed], bool]
 Apply = Callable[[GroomNeed], bool]
 Emit = Callable[[str, dict[str, object]], None]
 
+
+@dataclass
+class ServeParts:
+    """The groom step's proposer and the parts the proposal walk reads (issue #4316).
+
+    ``apply`` carries a standing proposal out (issue #2147), ``failures`` holds
+    an issue whose proposal failed twice (issue #3534), ``keep_whole`` keeps a
+    one-part issue whole (issue #4495), and ``kept`` opens a kept partial as a
+    PR (issue #3927). The core's ``GroomStep`` adds the round's own parts.
+    """
+
+    propose: Propose
+    apply: Apply | None = None
+    failures: FailedProposals | None = None
+    keep_whole: Callable[[GroomNeed], None] | None = None
+    kept: KeptPartial | None = None
+
+    def __call__(self, need: GroomNeed) -> bool:
+        """Write the proposal for ``need``; True when one was written."""
+        return self.propose(need)
+
+
+def serve_parts(step: Propose) -> ServeParts:
+    """The step's walk parts: the step itself, or none for a plain proposer."""
+    return step if isinstance(step, ServeParts) else ServeParts(propose=step)
+
+
 #: The longest title the split pass lets through (skills/dev-org-backlog, issue #1315).
 MAX_TITLE = 60
 #: The fewest and the most criteria one pickable issue may carry (BOARD-R5).
@@ -344,8 +371,8 @@ def serve_groom_needs(
     ``served`` names the issues this round already groomed, so each further
     idle lane reaches the next one (issue #3673).
     """
-    apply: Apply | None = getattr(propose, "apply", None)
-    failures: FailedProposals | None = getattr(propose, "failures", None)
+    parts = serve_parts(propose)
+    apply, failures = parts.apply, parts.failures
     skipped = held_back_candidates(issues)
     for need in _open_needs(issues, failures, served):
         direct = _served_directly(need, propose, apply, emit)
@@ -387,8 +414,8 @@ def _served_directly(need: GroomNeed, propose: Propose, apply: Apply | None, emi
 
 def _opened_whole(need: GroomNeed, propose: Propose, emit: Emit) -> bool:
     """Whether a kept partial passed its named tests and opened as a PR instead of a split (issue #3927)."""
-    kept = getattr(propose, "kept", None)
-    return isinstance(kept, KeptPartial) and open_if_whole(need.issue, kept, emit)
+    kept = serve_parts(propose).kept
+    return kept is not None and open_if_whole(need.issue, kept, emit)
 
 
 def _propose(
@@ -419,7 +446,7 @@ def _keep_whole(
     need: GroomNeed, named: dict[str, object], propose: Propose, emit: Emit, failures: FailedProposals | None
 ) -> None:
     """Keep the issue whole through the caller's ``keep_whole``, journal it, and count no failure."""
-    keep: Callable[[GroomNeed], None] | None = getattr(propose, "keep_whole", None)
+    keep = serve_parts(propose).keep_whole
     if keep is not None:
         keep(need)
     emit("split.kept_whole", named)

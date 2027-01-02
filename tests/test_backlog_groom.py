@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
 from dev_org.core.plan.groom.repeated_issue import close_repeats
 from dev_org.model.backlog.backlog_groom import (
@@ -92,8 +93,8 @@ def _repeat_round(board: _StandInBoard, emit: object) -> None:
     def propose(_need: GroomNeed) -> bool:
         return False
 
-    propose.repeats = lambda issues, emit: close_repeats(issues, board, emit)  # type: ignore[attr-defined]
-    groom_after_empty_look(list(board.open), propose, emit, lane_free=True)  # type: ignore[arg-type]
+    step = GroomStep(propose, repeats=lambda issues, emit: close_repeats(issues, board, emit))
+    groom_after_empty_look(list(board.open), step, emit, lane_free=True)  # type: ignore[arg-type]
 
 
 def _copies(count: int) -> list[BoardIssue]:
