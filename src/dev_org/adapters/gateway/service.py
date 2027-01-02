@@ -166,6 +166,14 @@ class GatewayService:
             raise RuntimeError(msg)
         edit(pr=pr, body=body)
 
+    def pr_head(self, *, pr: str) -> Mapping[str, object]:
+        """A pull request's state and body, so a push rewrites only a body that changed (GIT-R17)."""
+        read = getattr(self.git, "pr_head", None)
+        if read is None:
+            msg = "this gateway cannot read a pull request"
+            raise RuntimeError(msg)
+        return cast("Mapping[str, object]", read(pr=pr))
+
     def mark_pr_ready(self, pr: str) -> None:
         """Turn a kept draft ready; raises unless GitHub then shows it ready (issue #1158)."""
         self._git_call("mark_pr_ready")(pr)
