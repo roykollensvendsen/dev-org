@@ -5,7 +5,7 @@ reads every issue of the hub's repository through the GitHub adapter the
 reading commands use, saves each one with its comments, dates and authors in
 dev-org's own store, and prints the counts on both sides with each issue
 still missing. Stopped halfway, the same command goes on where it was. Every
-other action, and ``import --file``, is the ``backlog`` command's own.
+other action, and ``import`` with a file, is the ``backlog`` command's own.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ AGAIN = "dev-org backlog import"
 
 def backlog_command(args: argparse.Namespace) -> int:
     """Copy the issue history for ``import`` without a file; hand every other action to ``backlog``."""
-    if getattr(args, "action", None) == "import" and not getattr(args, "file", None):
+    if getattr(args, "action", None) == "import" and not backlog.file_named(args):
         return import_from_github()
     return backlog.backlog(args)
 

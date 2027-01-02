@@ -26,7 +26,8 @@ SHOWN: dict[str, Shown] = {
     "api": Shown(("dev-org api serve",), ("dev-org sessions",)),
     "audit": Shown(("dev-org audit", "dev-org audit --json"), ("dev-org needs", "dev-org set-aside")),
     "backlog": Shown(
-        ("dev-org backlog show 17", "dev-org backlog diff"), ("dev-org lookup", "dev-org issue")
+        ("dev-org backlog show 17", "dev-org backlog diff", "dev-org backlog export tasks.json"),
+        ("dev-org lookup", "dev-org issue"),
     ),
     "backup": Shown(("dev-org backup", "dev-org backup --check"), ("dev-org reconstruct",)),
     "check": Shown(("dev-org check",), ("dev-org quality", "dev-org doctor")),
