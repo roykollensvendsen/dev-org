@@ -145,9 +145,7 @@ def failed_tests_record(verification: dict[str, object]) -> dict[str, object]:
     errors = [{"test": item["name"], "error": item.get("error", "")} for item in tests]
     return record | {
         "failing_test_errors": errors[:MOST_TESTS],
-        "local_checks": checks_line(
-            check["name"] if tests else failed_gate(verification, check["name"]), len(tests)
-        ),
+        "local_checks": _named_line(verification, check["name"], len(tests)),
     }
 
 
@@ -175,6 +173,11 @@ def _tail_of(verification: dict[str, object], check: str) -> list[str]:
         ):
             return [str(line) for line in result["tail"]]
     return []
+
+
+def _named_line(verification: dict[str, object], check: str, tests: int) -> str:
+    """The local checks' line: the tests that failed, else the gate that did (issue #6329)."""
+    return checks_line(check if tests else failed_gate(verification, check), tests)
 
 
 def unread_line(check: str) -> str:
