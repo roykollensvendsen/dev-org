@@ -158,6 +158,7 @@ def test_a_dependency_read_uses_the_runner_it_is_given(monkeypatch) -> None:
     closed_list = ["gh", "issue", "list", "-R", "o/r", "--state", "closed", "--limit", "500"]
     assert calls == [
         ([*closed_list, "--json", "number,stateReason"], "o/r"),
+        (["gh", "api", "graphql", "-f", calls[1][0][4]], "o/r"),
         (["gh", "issue", "view", "4", "-R", "o/r", "--json", "state,stateReason,url"], "o/r"),
         (["gh", "pr", "view", "4", "-R", "o/r", "--json", "state"], "o/r"),
     ]
@@ -185,6 +186,8 @@ def _states_of_347(
         ("issue", "list"): (0, json.dumps(newest), ""),
         ("issue", "view"): issue_view,
         ("pr", "view"): pr_view,
+        # The one query fails here, so each number is asked on its own (issue #6750).
+        ("api", "graphql"): (1, "", "boom"),
     }
 
     def fake_run(command: list[str], *, repo: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
