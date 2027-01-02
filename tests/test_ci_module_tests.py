@@ -245,8 +245,9 @@ def test_the_workflow_runs_the_chosen_tests_and_waits_on_them() -> None:
     for name in ("folders", "tests"):
         assert f"{name}: ${{{{ steps.changed.outputs.{name} }}}}" in changes
     assert 'python scripts/ci_changes.py "${{ github.event_name }}"' in changes
-    # A file moved out of an undeclared place must count at its old path.
-    assert "git diff --name-only --no-renames" in changes
+    # A file moved out of an undeclared place must count at its old path, and
+    # each file's status tells an added module from an edit (issue #6883).
+    assert "git diff --name-status --no-renames" in changes
 
     job = _job("module-tests")
     assert "if: needs.changes.outputs.tests != ''" in job
