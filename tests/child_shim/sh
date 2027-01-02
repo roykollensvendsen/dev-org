@@ -15,10 +15,12 @@ fi
 start=$(date +%s%N 2>/dev/null)
 "${DEVORG_REAL_SH:-/bin/sh}" "$@"
 code=$?
-# A script given with -c often spans lines; keep the run on one line.
-args=$(printf '%s ' "$@" | tr '\t\n' '  ')
+# A script given with -c often spans lines; keep the run on one line. On a
+# machine without tr or date the run is still logged, untimed and unjoined,
+# and the shim stays silent (issue #6943).
+args=$(printf '%s ' "$@" | tr '\t\n' '  ' 2>/dev/null) || args="$*"
 line=$(printf '%s\t%s\t%s\t%s\t%s\t%s' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "${args% }" \
-    "$start" "$(date +%s%N)")
+    "$start" "$(date +%s%N 2>/dev/null)")
 for log in "$DEVORG_SHELL_SHIM_LOG" "$DEVORG_SHELL_SHIM_JOURNAL"; do
     [ -n "$log" ] && { printf '%s\n' "$line" >>"$log"; } 2>/dev/null
 done
