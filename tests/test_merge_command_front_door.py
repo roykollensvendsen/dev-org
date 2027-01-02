@@ -18,7 +18,7 @@ from test_cli_merge_paths import FakeAdapter, _pr
 from dev_org.adapters.agents.quality_python import PythonAdapter
 from dev_org.adapters.gateway.service import GatewayService
 from dev_org.core.generation.switch import protected_paths
-from dev_org.core.merge.gate import merge_door, merge_pass, pr_risk
+from dev_org.core.merge.gate import change_request_hold, merge_door, merge_pass, pr_risk
 from dev_org.core.merge.steps import merge as core_merge
 from dev_org.core.merge.steps.merge import MergeFront
 from dev_org.core.observe.quality.quality import measure as quality
@@ -64,7 +64,8 @@ def test_the_merge_door_hands_on_the_core_modules_own_objects() -> None:
         "MergeFront": core_merge.MergeFront,
         "MergeState": core_merge.MergeState,
         "MergeStateStore": core_merge.MergeStateStore,
-        "review_summary": core_merge.review_summary,
+        "review_gate_facts": change_request_hold.review_gate_facts,
+        "operator_of": change_request_hold.operator_of,
         "hold_for_likeness": merge_pass.hold_for_likeness,
         "waiting_text": merge_pass.waiting_text,
         "PrFileTexts": pr_risk.PrFileTexts,
