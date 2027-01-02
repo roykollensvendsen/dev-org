@@ -8,7 +8,7 @@ import subprocess
 
 from dev_org.adapters.gateway.board_read import reads
 from dev_org.adapters.gateway.board_read.branch_reads import files_of_bare_branches
-from dev_org.model.board.board_files import branch_of
+from dev_org.model.board.board_holds import branch_of
 
 
 class _GitHub:

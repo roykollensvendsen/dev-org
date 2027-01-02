@@ -15,7 +15,7 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
-from dev_org.model.board.board_files import BranchFiles, branch_of
+from dev_org.model.board.board_holds import BranchFiles, branch_of
 from dev_org.model.names.branches import issue_number_from_branch
 
 if TYPE_CHECKING:

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, Self
 
+from dev_org.model.board.board_holds import branch_of
 from dev_org.model.slices.slice_parser import parse_issue
 
 if TYPE_CHECKING:
@@ -244,26 +245,6 @@ class BranchFileHolder(FileHolder, Protocol):
     def branch_files(self) -> frozenset[str]:
         """The files its pushed ``devorg/`` branch changed while no pull request came from it."""
         ...
-
-
-class BranchFiles(frozenset[str]):
-    """The files a pushed branch with no pull request changed, with the branch's name (issue #6869).
-
-    Every reader sees a plain file set; only the skip reason reads ``branch``.
-    """
-
-    branch: str
-
-    def __new__(cls, files: collections.abc.Iterable[str], branch: str = "") -> Self:
-        """A file set that remembers the branch that changed it."""
-        held = super().__new__(cls, files)
-        held.branch = branch
-        return held
-
-
-def branch_of(files: frozenset[str]) -> str:
-    """The branch that changed a file set, or empty when the set does not name one."""
-    return getattr(files, "branch", "")
 
 
 def _branch_words(other: BranchFileHolder) -> str:

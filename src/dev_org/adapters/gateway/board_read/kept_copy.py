@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.foundation.state import forms, trace_file
 from dev_org.model.board.board import BoardIssue
-from dev_org.model.board.board_files import BranchFiles, branch_of
+from dev_org.model.board.board_holds import BranchFiles, branch_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
