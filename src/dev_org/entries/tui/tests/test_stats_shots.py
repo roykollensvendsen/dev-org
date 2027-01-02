@@ -15,8 +15,9 @@ from typing import Any
 from textual.widgets import TabbedContent
 
 from dev_org.entries.commands import stats as stats_cmd
-from dev_org.entries.tui import screens, shots_stats, shots_tabs, stats_models_chart
+from dev_org.entries.tui import screens, shots_stats, shots_tabs
 from dev_org.entries.tui import stats as stats_tab
+from dev_org.entries.tui.charts import models
 from dev_org.entries.tui.tests import shots as picture_folder
 from dev_org.entries.tui.top import DevOrgTop
 from dev_org.entries.tui.world import World
@@ -59,7 +60,7 @@ def test_the_stats_tab_is_photographed_as_bars_and_as_a_curve() -> None:
 def test_the_prs_by_model_chart_is_photographed_on_a_day_two_models_delivered() -> None:
     """The pull request's picture of the model chart, on the fixed day two models merged (issue #4470)."""
     doc = asyncio.run(shots_tabs.read_stats("24h"))
-    delivered = [name for name, ys in stats_models_chart.grouped(doc).items() if sum(ys)]
+    delivered = [name for name, ys in models.grouped(doc).items() if sum(ys)]
     assert len(delivered) == 2
 
     async def go() -> str:
