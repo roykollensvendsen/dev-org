@@ -9,6 +9,7 @@ or log place fails the run there (epic #653).
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -69,6 +70,9 @@ def _operator_home(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("DEVORG_LOG_DIR", raising=False)
     pytester.makeconftest((_ROOT / "conftest.py").read_text(encoding="utf-8"))
+    # The copied conftest puts the child guard on ``PYTHONPATH`` from its own
+    # folder, so the guard goes beside it as it lies beside the real one.
+    shutil.copytree(_TESTS_DIR / "child_guard", pytester.path / "tests" / "child_guard")
     return state
 
 
@@ -94,7 +98,10 @@ def test_a_log_write_fails_inside_a_worker(
     output = result.stdout.str()
     assert result.ret != 0
     assert "test_appends_to_the_log" in output
-    assert "LOG-R9" in output
+    # The worker's Python child carries the guard from ``PYTHONPATH`` and
+    # stops at the write, so the entry never reaches the log (issue #4872).
+    assert "may not change the operator's dev-org folders from a child process" in output
+    assert not store.exists() or "entry" not in store.read_text(encoding="utf-8")
 
 
 def test_a_clean_suite_passes_in_workers_with_any_seed(
