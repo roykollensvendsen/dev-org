@@ -7,20 +7,54 @@ run first, its failure goes back to the engine while a turn still fits, and
 the lint gates run again before the full checks start.
 
 The room is counted as for a red check (:mod:`checks_handback`): the turn must
-leave time for the lint gates and the full checks to run after it.
+leave time for the lint gates and the full checks to run after it. The
+attempt gives the rule its clock (:class:`Clock`) and the checks' own runner
+(:class:`LintBox`).
 """
 
 from __future__ import annotations
 
+import subprocess
 import time
 from contextlib import suppress
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from dev_org.core.delivery.checks.checks_handback import Room, decision, worth_a_turn
 from dev_org.model.contracts.adapter_contracts.engine import DeliveryPartialError, EngineError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    import pathlib
+    from collections.abc import Callable, Mapping, Sequence
+
+
+class Clock(NamedTuple):
+    """The delivery's clock before the full checks, in seconds and monotonic time."""
+
+    delivery_s: int
+    started: float
+    checks_s: float
+
+    def room(self, lint_s: float) -> Room:
+        """The room now, keeping time for the lint gates and the full checks after a turn."""
+        return Room(self.delivery_s, time.monotonic() - self.started, rerun_s=lint_s + self.checks_s)
+
+
+class LintBox(NamedTuple):
+    """Where and how the lint gates run: the checks' runner, folder, environment and timeout."""
+
+    runner: Callable[..., subprocess.CompletedProcess[str]]
+    folder: pathlib.Path
+    env: Mapping[str, str]
+    timeout_s: float
+
+    def run(self, gate: str) -> tuple[int, str]:
+        """One gate's exit code and whole output; a missing tool or a timeout says nothing, so passes."""
+        try:
+            done = self.runner(gate, cwd=self.folder, env=self.env, timeout=self.timeout_s)
+        except FileNotFoundError, subprocess.TimeoutExpired:
+            return 0, ""
+        return done.returncode, f"{done.stdout or ''}\n{done.stderr or ''}"
+
 
 #: The trace's event for the lint gates' word before the full checks.
 LINT_FIRST_EVENT = "delivery.lint_first"

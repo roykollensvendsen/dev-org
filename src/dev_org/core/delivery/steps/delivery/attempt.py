@@ -25,7 +25,7 @@ from dev_org.core.delivery.checks.checks_handback import (
     red_check_decision,
     room_at_red,
 )
-from dev_org.core.delivery.checks.lint_first import LINT_FIRST_EVENT, lint_first
+from dev_org.core.delivery.checks.lint_first import LINT_FIRST_EVENT, Clock, LintBox, lint_first
 from dev_org.core.delivery.failures import provider_refusal
 from dev_org.core.delivery.steps.delivery import (
     check_tests,
@@ -33,7 +33,6 @@ from dev_org.core.delivery.steps.delivery import (
     endings,
     history_rewrite,
     late_checks,
-    lint_step,
     on_main,
 )
 from dev_org.core.delivery.steps.delivery.attempt_steps import AttemptStepsMixin
@@ -358,12 +357,14 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
     def _lint_first(self, run: _Run, env: dict[str, str], republish: Sequence[Callable[[], object]]) -> bool:
         """Lint the changed files before the full checks, a failure going back once; whether a turn ran."""
         workspace = self._active_dir()
-        gates = lint_step.changed_gates(self.lint_for, self._git, run.branch, workspace)
-        box = lint_step.LintBox(self.check_runner, workspace, env, self.verify_budget_s)
+        kept = [
+            path for path in check_tests.changed_files(self._git, run.branch) if (workspace / path).is_file()
+        ]
+        box = LintBox(self.check_runner, workspace, env, self.verify_budget_s)
         checks_s = self.last_check_time_s or self.verify_budget_s  # the full checks still to run
-        clock = lint_step.Clock(self.engine_budget_s, run.started, checks_s)
+        clock = Clock(self.engine_budget_s, run.started, checks_s)
         decided = lint_first(
-            gates,
+            self.lint_for(kept) if kept else (),
             run=box.run,
             room=clock.room,
             engine_turn=partial(self._engine_turn, run),
