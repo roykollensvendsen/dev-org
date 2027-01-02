@@ -17,10 +17,11 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board.loop import keep
 from dev_org.core.delivery.attempts import fetch_retry as fr
+from dev_org.core.delivery.workspace.workspace import housekeeping
 from dev_org.core.delivery.workspace.workspace_prepare import clear_leftover
 from dev_org.core.merge.drafts import draft_retry
 from dev_org.foundation.state import forms
-from dev_org.foundation.state.created_things import LOCAL_BRANCH, WORKING_COPY, CreatedThings
+from dev_org.foundation.state.created_things import LOCAL_BRANCH, REMOTE_BRANCH, WORKING_COPY, CreatedThings
 from dev_org.model.contracts.delivery_error import DeliveryError
 from dev_org.model.names.branches import issue_number_from_branch
 from dev_org.model.results.delivery_identity import delivery_identity
@@ -125,6 +126,40 @@ def _record_created(branch: str, kind: str, identifier: str) -> None:
     CreatedThings(forms.state_dir()).record(kind, issue, identifier)
 
 
+def record_remote_branch(branch: str) -> None:
+    """Record that dev-org is about to push ``branch`` for the first time (DEL-R36).
+
+    Only this line lets a later attempt push to the branch again, or a
+    clean-up remove it from the remote (GIT-R2).
+    """
+    _record_created(branch, REMOTE_BRANCH, branch)
+
+
+def refuse_unowned_remote_branch(branch: str, *, on_remote: bool) -> None:
+    """End the delivery when ``branch`` is on the remote but dev-org's record did not make it.
+
+    Twelve sessions pushed a branch under the delivery's exact name first
+    (GIT-R2, DEL-R10). dev-org then builds on nothing of it, pushes nothing to
+    it and removes nothing of it; the error names the branch and says why.
+    """
+    if not on_remote or housekeeping.owns_remote_branch(branch):
+        return
+    message = (
+        f"branch {branch} is already on the remote and was not made by dev-org: "
+        "its own record does not name it, so dev-org never pushes to it or removes it "
+        "(GIT-R2, DEL-R10). Rename or remove that branch, or finish its work there, then retry."
+    )
+    raise DeliveryError(message, reason="branch_not_made_by_dev_org")
+
+
+def _refuse_foreign_remote(git: Git, branch: str) -> None:
+    """Refuse before any checkout when the remote holds a same-named branch dev-org did not make."""
+    if not git("remote").strip():  # a local test repo has no origin
+        return
+    on_remote = bool(git("ls-remote", "origin", f"refs/heads/{branch}").strip())
+    refuse_unowned_remote_branch(branch, on_remote=on_remote)
+
+
 def ensure_shared_workspace(
     checkout: Checkout, branch: str, *, git: Git, guard: Callable[[str], None]
 ) -> None:
@@ -135,6 +170,7 @@ def ensure_shared_workspace(
     from the fetched ``origin/main``, never by resetting local main.
     """
     _require_workspace(checkout.workspace)
+    _refuse_foreign_remote(git, branch)
     guard(branch)
     if git("remote").strip():  # a local test repo has no origin
         fr.git_fetch(git, checkout.emit, "origin", lock=checkout.workspace)
@@ -160,6 +196,7 @@ def ensure_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str) -> No
     recorded first; a reused copy or a branch that was there is not (DEL-R36).
     """
     _require_workspace(checkout.workspace)
+    _refuse_foreign_remote(checkout.git, branch)
     if not setup.root.exists():
         setup.root.mkdir(parents=True, exist_ok=True)
     worktree = setup.root / branch

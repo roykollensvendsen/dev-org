@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from dev_org.core.board.loop import keep
 from dev_org.core.delivery.workspace.workspace.git_limit import GIT_TIMEOUT
 from dev_org.foundation.state import forms
-from dev_org.foundation.state.created_things import LOCAL_BRANCH, WORKING_COPY, CreatedThings
+from dev_org.foundation.state.created_things import LOCAL_BRANCH, REMOTE_BRANCH, WORKING_COPY, CreatedThings
 from dev_org.model.names.branches import is_delivery_branch, issue_number_from_branch
 
 if TYPE_CHECKING:
@@ -74,6 +74,16 @@ def delivery_branches(repo: str) -> list[str]:
     except OSError, subprocess.TimeoutExpired:
         return []
     return [line.strip() for line in probe.stdout.splitlines() if is_delivery_branch(line.strip())]
+
+
+def owns_remote_branch(branch: str) -> bool:
+    """Whether dev-org's own record says it pushed ``branch`` first (GIT-R2, DEL-R10).
+
+    A branch of the same name that a person's session pushed has no such
+    line, so dev-org never pushes to it and never removes it.
+    """
+    issue = issue_number_from_branch(branch) or ""
+    return CreatedThings(forms.state_dir()).owns(REMOTE_BRANCH, issue, branch)
 
 
 def branch_has_pr(branch: str, list_prs: Callable[[str], str | None]) -> bool:

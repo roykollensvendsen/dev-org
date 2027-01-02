@@ -28,6 +28,7 @@ from dev_org.core.delivery.steps.delivery.ports import (
     PrFinalizeGateway,
     SplitNoteGateway,
 )
+from dev_org.core.delivery.workspace.workspace import housekeeping
 from dev_org.core.merge.ci import ci_budget
 from dev_org.core.merge.gate.comments import render_done_comment
 from dev_org.core.plan.slices.split import TimeoutNoteFields, write_timeout_note
@@ -338,6 +339,17 @@ def _number_or_none(pr: str) -> int | None:
     return int(digits) if digits.isdigit() else None
 
 
+def _clean_branch_up(gateway: MergedGateway, branch: str, remove_worktree: Callable[[str], object]) -> None:
+    """Take a merged branch's worktree down, and its remote branch only when dev-org pushed it.
+
+    A same-named branch a person's session pushed first has no line in
+    dev-org's record, so it stays on the remote (GIT-R2, DEL-R10).
+    """
+    remove_worktree(branch)  # worktree gone (or already gone) after the merge
+    if housekeeping.owns_remote_branch(branch):
+        gateway.delete_remote_branch(branch)
+
+
 def finish_merged(
     gateway: DeliveryGateway,
     merge: Merge,
@@ -385,8 +397,7 @@ def finish_merged(
     summary.append(f"Approvals: {approved}." if approved else "Approvals: none.")
     comment = render_done_comment(pr=merge.pr, merged_at=when, verdicts=verdicts, summary_lines=summary)
     gateway.add_issue_comment(external_id, comment)
-    remove_worktree(merge.branch)  # worktree gone (or already gone) after the merge
-    gateway.delete_remote_branch(merge.branch)
+    _clean_branch_up(gateway, merge.branch, remove_worktree)
     return {
         "pr": merge.pr,
         "external_id": external_id,
