@@ -86,6 +86,10 @@ class _Pusher(GitStepsMixin):
             self.pushes.append(args)
         return super()._git_at(cwd, *args)
 
+    def push(self, branch: str) -> None:
+        """Run the runner's own push step, the one a delivery runs."""
+        self._push(branch=branch)
+
 
 class _Gateway:
     """The merged-PR finish's gateway, recording the remote branches it deletes."""
@@ -146,7 +150,7 @@ def test_a_push_to_a_same_named_branch_a_session_made_is_refused(work: pathlib.P
     pusher = _Pusher(work)
 
     with pytest.raises(DeliveryError, match=NOT_OURS) as refused:
-        pusher._push(branch=BRANCH)  # noqa: SLF001 - the test targets the push guard
+        pusher.push(BRANCH)
 
     assert refused.value.reason == "branch_not_made_by_dev_org"
     assert pusher.pushes == []
@@ -187,9 +191,9 @@ def test_a_branch_dev_orgs_record_names_is_pushed_and_removed_as_before(work: pa
     tree = setup.root / BRANCH
     _git(tree, "commit", "-q", "--allow-empty", "-m", "the first attempt")
     pusher = _Pusher(tree)
-    pusher._push(branch=BRANCH)  # noqa: SLF001 - the test targets the push
+    pusher.push(BRANCH)
     _git(tree, "commit", "-q", "--allow-empty", "-m", "the next attempt")
-    pusher._push(branch=BRANCH)  # noqa: SLF001 - the second push reaches the recorded branch
+    pusher.push(BRANCH)  # the second push reaches the recorded branch
 
     assert _on_remote(work).split()[0] == _git(tree, "rev-parse", "HEAD").strip()
     assert housekeeping.owns_remote_branch(BRANCH)
