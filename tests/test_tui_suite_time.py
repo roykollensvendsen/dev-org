@@ -57,7 +57,20 @@ DEFAULT_SECONDS = 3.0
 # bars (#6901) and the real engine and model (#6905), both failed on it alone.
 # The supervisor raised it once to 700 s, room for a few quick tests, and the
 # slowest view tests are to be made quicker so it can come down again (#6918).
-CEILING_SECONDS = 700.0
+# 2 January (issue #6918): the five slowest view tests took 156.0 s between them
+# and now take 66.6 s, measured together; 599.6 s in all, rounded up.
+CEILING_SECONDS = 600.0
+#: The most room the ceiling may leave above the recorded sum (issue #6918).
+CEILING_ROOM_SECONDS = 10.0
+#: The five slowest view tests of 2 January and the 156.0 s they took together.
+FIVE_SLOWEST = (
+    "src/dev_org/entries/tui/tests/test_stats_merges.py::test_stats_tab_keys_pick_charts_and_change_tabs_not_focus",
+    "src/dev_org/entries/tui/tests/test_top_real_data.py::test_enter_on_every_project_tab_of_the_real_view_opens_without_a_crash",
+    "src/dev_org/entries/tui/tests/test_picture_tests_leave_tree_clean.py::test_picture_tests_leave_the_tree_clean",
+    "src/dev_org/entries/tui/tests/test_tui_quality_trend.py::test_the_coupling_trend_shows_each_count_per_day_from_the_kept_history",
+    "src/dev_org/entries/tui/tests/test_likeness_same_screens.py::test_a_stats_import_only_pr_is_labelled_comparing_the_stats_and_upkeep_tabs",
+)
+FIVE_SLOWEST_BEFORE_SECONDS = 156.0
 # This test runs the other view tests again in a process of its own, so its time
 # is theirs counted twice; the sum leaves it out.
 TWO_SLOWEST_WALKS = (
@@ -275,6 +288,20 @@ def test_the_two_slowest_key_walks_stay_under_forty_seconds() -> None:
     recorded = recorded_view_durations()
     walks = {name: recorded[name] for name in TWO_SLOWEST_WALKS}
     assert sum(walks.values()) <= TWO_WALKS_SECONDS, walks
+
+
+def test_the_five_slowest_of_2_january_take_at_most_half_their_old_time() -> None:
+    """Issue #6918: the five slowest view tests took 156.0 s together; now at most half."""
+    recorded = recorded_view_durations()
+    five = {name: recorded[name] for name in FIVE_SLOWEST}
+    assert sum(five.values()) <= FIVE_SLOWEST_BEFORE_SECONDS / 2, five
+
+
+def test_the_ceiling_leaves_at_most_ten_seconds_above_the_sum() -> None:
+    """Issue #6918: a ceiling far above the sum would let a slower suite through unnoticed."""
+    durations, _ = counted_view_durations()
+    total = sum(durations.values())
+    assert total <= CEILING_SECONDS <= total + CEILING_ROOM_SECONDS, total
 
 
 def test_a_quick_suite_passes() -> None:
