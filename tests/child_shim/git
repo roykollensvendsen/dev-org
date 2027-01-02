@@ -69,7 +69,7 @@ check() {
 }
 
 if [ -n "$DEVORG_CHILD_GUARD_FOLDERS" ]; then
-    all_args=$(printf '%s ' "$@" | tr '\t\n' '  ')
+    all_args=$(printf '%s ' "$@" | tr '\t\n' '  ' 2>/dev/null)
     all_args="${all_args% }"
     here=$(resolve / "$PWD")
     check "$here"
