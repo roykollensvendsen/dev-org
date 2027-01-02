@@ -263,8 +263,10 @@ jobs:
           # The script sorts the files: `tests` is filled only on a pull
           # request whose code all lies in declared modules; a push to main or
           # any code elsewhere (the workflow included) sets `code`. A moved
-          # file counts at its old path too, hence --no-renames.
-          git diff --name-only --no-renames "$range" \
+          # file counts at its old path too, hence --no-renames. The status of
+          # each file tells an added or removed module from an edit, which
+          # also runs the layer-map and architecture tests (issue #6883).
+          git diff --name-status --no-renames "$range" \
             | python scripts/ci_changes.py "${{ github.event_name }}" >> "$GITHUB_OUTPUT"
 
   # A fixed list of groups goes stale as the suite grows, so the group count
