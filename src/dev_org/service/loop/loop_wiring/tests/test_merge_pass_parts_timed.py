@@ -71,7 +71,7 @@ def _wire(
     monkeypatch.setattr(merge_pass, "ask_after_fix", lambda snapshots, *_a: _taking(clock, 1.0, snapshots)())
     monkeypatch.setattr(stall_facts, "with_stall_facts", stall_read)
     monkeypatch.setattr(merge_pass, "stall_lanes", _taking(clock, 4.0, []))
-    merged = SimpleNamespace(rows=_taking(clock, 1.0, []))
+    merged = SimpleNamespace(rows=_taking(clock, 1.0, []), newest=None)
     monkeypatch.setattr(merge_pass, "MergedIssues", lambda _path: merged)
 
     def watched(snapshots: object, _adapter: object, run_once: Callable[..., object], *_rest: object) -> str:

@@ -50,6 +50,8 @@ class MergedIssues:
         self._lines = TraceLines(path)
         self._merges: dict[str, Merge] = {}
         self._delivered: set[str] = set()
+        #: The newest merge of any pull request the trace holds, for the stuck sign (issue #6821).
+        self.newest: datetime | None = None
 
     def rows(self, open_issues: Mapping[str, str] | None) -> list[dict[str, object]] | None:
         """Each merge as the watch reads it; None when the trace or the open issues are unread.
@@ -91,10 +93,12 @@ class MergedIssues:
             at = datetime.fromisoformat(record["occurred_at"])
         except ValueError, LookupError, TypeError, AttributeError:
             return  # a broken line says nothing about any merge
+        moment = at if at.tzinfo else at.replace(tzinfo=UTC)
+        if kind == _MERGED:
+            self.newest = max(self.newest or moment, moment)
         if kind == _ENDED:
             self._delivered.add(pr)
         elif kind == _MERGED and issue:
-            moment = at if at.tzinfo else at.replace(tzinfo=UTC)
             self._merges[issue] = Merge(pr, _merger(payload), moment.isoformat())
 
 

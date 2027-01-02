@@ -21,6 +21,9 @@ empty list, so the watch does not take a failed read for work that has ended.
 The unexplained-idle lesson also builds here: the event sink that carries one
 ``prio:1`` lesson per idle spell no flow rule explains (epic #3611), on the
 board contract the core's ``UnexplainedIdle`` reads.
+
+The same facts tell whether dev-org is stuck: ``stuck_record`` writes one
+``org.stuck`` when nothing merged for the set time while green work waits.
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from typing import TYPE_CHECKING, Protocol
 from dev_org.core.observe.flow.flow.unexplained_idle import UnexplainedIdle
 from dev_org.core.observe.watch.stall.lesson import FAILURES as LESSON_FAILURES
 from dev_org.core.observe.watch.stall.lesson import record_safely
+from dev_org.core.observe.watch.stuck import STUCK
 from dev_org.foundation.state.trace_records.trace import _DELIVERY_ENDS
 from dev_org.model.names.labels import NEEDS_HUMAN_LABEL, label_names
 from dev_org.service.loop.loop_wiring.flow_lesson import RULE as IDLE_RULE
@@ -48,6 +52,7 @@ if TYPE_CHECKING:
 
     from dev_org.adapters.gateway.github import GitHubAdapter
     from dev_org.core.observe.flow.flow.response import LessonBoard
+    from dev_org.core.observe.watch.stuck import StuckWatch
 
 _LOG = logging.getLogger(__name__)
 
@@ -150,6 +155,23 @@ def _check_facts(status: Mapping[str, object], conclusions: Mapping[str, str]) -
         return {"checks": "FAILURE", "check_runs": runs}
     # Green counts as able to merge, so it is not said while the conflict is unknown.
     return {"checks": "SUCCESS"} if _known(status) else {}
+
+
+def stuck_record(
+    watch: StuckWatch,
+    last_merge: datetime | None,
+    snapshots: Sequence[Mapping[str, object]],
+    emit: Callable[[str, dict[str, object]], None],
+    now: datetime,
+) -> None:
+    """Write one ``org.stuck`` when nothing merged for the set time while green work waits (issue #6821).
+
+    The snapshots carry the ``checks`` this module read, so the core's rule
+    reads green from the same facts as the stall watch.
+    """
+    payload = watch.look(last_merge, snapshots, now)
+    if payload is not None:
+        emit(STUCK, payload)
 
 
 def unexplained_idle_sink(
@@ -320,6 +342,7 @@ __all__ = [
     "IssueReader",
     "RunningAttempts",
     "running_lanes",
+    "stuck_record",
     "unexplained_idle_sink",
     "with_stall_facts",
 ]
