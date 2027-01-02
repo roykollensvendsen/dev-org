@@ -10,7 +10,6 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from dev_org.core.board.issues.inbox import accept_ready
 from dev_org.core.board.loop.board_loop.fix_first import WaitingFix, hold_for_fixes, journal_change
 from dev_org.core.board.loop.board_loop.open_pr_limit import (
     StuckPr,
@@ -195,7 +194,7 @@ class IssueSelection:
         not re-started in a tight loop (t-GH-752); see :meth:`_pickable`.
         """
         self._begin_look_lanes()
-        issues = accept_ready(self.fetch())  # the owner's ready takes an issue out of the inbox
+        issues = self.fetch()
         if not self._keep_board(issues):
             return None, None
         self.label_writes.retry(self._emit)  # BOARD-R39: a failed label write is tried at every look

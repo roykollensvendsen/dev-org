@@ -6,13 +6,11 @@
 # picker of the most waited-on item from dev_org.core.observe.flow.flow.top_blocker (issue #3695). It takes the file rules from
 # dev_org.model.board.board_files, not through the selector (issue #4863). It marks a holder
 # parked out of attempts with the stopped label of dev_org.model.names.labels (issue #6103).
-# It lets the owner's ready accept an inbox issue with dev_org.core.board.issues.inbox (issue #6774).
 # It names its hold for fixes with the events dev_org.core.board.loop.fix_hold reads (issue #6675).
 
 [module]
 name = "dev_org.core.board.loop.board_loop"
 uses = [
-    "dev_org.core.board.issues.inbox",
     "dev_org.core.board.loop.already_on_main",
     "dev_org.model.results.attempt_count",
     "dev_org.model.board.board",
