@@ -13,6 +13,7 @@ import subprocess
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from dev_org.adapters.gateway.board_read.branch_reads import files_of_bare_branches
 from dev_org.adapters.gateway.board_read.closed_keep import keep_closed
 from dev_org.adapters.gateway.board_read.expert_reads import expert_lines
 from dev_org.adapters.gateway.board_read.inbox_keep import hold_edited, keep_inbox
@@ -200,6 +201,7 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     board = [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
     board = _with_pr_files(board, files_of_open_prs(prs, branch_issue=branch_issue_number))
     board = _with_human_waits(board, prs_waiting_on_human(prs, branch_issue=branch_issue_number))
+    board = _with_branch_files(gh_path, repo, board, run=run)
     owner = repo.split("/", maxsplit=1)[0]
     board = [_with_inbox(issue, raw, owner=owner) for issue, raw in zip(board, issues, strict=True)]
     keep_inbox(repo, board, issues)
@@ -252,6 +254,19 @@ def _board_issue(
 def _with_pr_files(board: list[BoardIssue], files: dict[str, frozenset[str]]) -> list[BoardIssue]:
     """Each issue with the files GitHub reports its open pull requests changed (issue #6101)."""
     return [replace(issue, pr_files=files.get(issue.external_id, frozenset())) for issue in board]
+
+
+def _with_branch_files(
+    gh_path: str, repo: str, board: list[BoardIssue], *, run: GhRunner
+) -> list[BoardIssue]:
+    """Each issue with the files its pushed branch changed, with no pull request from it (issue #6854).
+
+    A board whose issues name no expected file has nothing a branch could hold, so GitHub is not asked.
+    """
+    if not any(parse_issue(issue.body).expected_files for issue in board):
+        return board
+    files = files_of_bare_branches(gh_path, repo, {issue.external_id for issue in board}, run=run)
+    return [replace(issue, branch_files=files.get(issue.external_id, frozenset())) for issue in board]
 
 
 def _with_human_waits(board: list[BoardIssue], waiting: dict[str, str]) -> list[BoardIssue]:

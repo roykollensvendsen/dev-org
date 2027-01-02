@@ -98,6 +98,8 @@ class BoardIssue:
     #: The files GitHub reports the issue's open pull requests changed, read for every PR (issue #6101).
     pr_files: frozenset[str] = frozenset()
     human_wait_pr: str = ""  # Its open PR that waits with ``needs:human``, or "" (issue #6790).
+    #: The files its pushed ``devorg/`` branch changed while no pull request came from it (issue #6854).
+    branch_files: frozenset[str] = frozenset()
 
     @property
     def actual_files(self) -> frozenset[str]:
