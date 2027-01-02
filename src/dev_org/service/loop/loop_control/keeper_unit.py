@@ -20,6 +20,9 @@ import sys
 from dev_org.foundation.state import forms
 from dev_org.service.loop.loop_control import install_copy
 
+#: The folders an installer puts a Python package in; a checkout's source lies elsewhere.
+INSTALL_FOLDERS = frozenset({"site-packages", "dist-packages"})
+
 #: The service's file name in the user's service folder.
 SERVICE_NAME = "dev-org-keeper.service"
 
@@ -80,9 +83,14 @@ def enable(path: pathlib.Path) -> None:
     link.symlink_to(path)
 
 
-def _in_site_packages(package_dir: pathlib.Path) -> bool:
-    """Whether the package folder lies in a ``site-packages`` folder, as an installed copy does."""
-    return "site-packages" in package_dir.resolve().parts
+def runs_installed(package_dir: pathlib.Path | None = None) -> bool:
+    """Whether the package folder lies in an installer's folder, asked without git.
+
+    ``dev-org start`` starts no process (CLI-R26), so this reads only the path:
+    an installed copy lies under ``site-packages``, a checkout's source does not.
+    """
+    folder = package_dir or install_copy.PACKAGE_DIR
+    return not INSTALL_FOLDERS.isdisjoint(folder.resolve().parts)
 
 
 def installed_python(package_dir: pathlib.Path | None = None) -> pathlib.Path | None:
@@ -91,7 +99,7 @@ def installed_python(package_dir: pathlib.Path | None = None) -> pathlib.Path | 
     The answer is read from where the package lies, never by asking git, so
     ``dev-org start`` starts no child process to find it (CLI-R26).
     """
-    if not _in_site_packages(package_dir or install_copy.PACKAGE_DIR):
+    if not runs_installed(package_dir):
         return None
     return pathlib.Path(sys.executable)
 
@@ -117,6 +125,7 @@ __all__ = [
     "ensure_service",
     "installed_python",
     "keep_command",
+    "runs_installed",
     "service_path",
     "unit_text",
     "write_if_changed",
