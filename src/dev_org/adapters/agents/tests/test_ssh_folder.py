@@ -18,7 +18,11 @@ OLD_ADDRESSES = {f"dev_org.adapters.agents.{name}" for name in OLD_NAMES}
 def _imported(path: Path) -> set[str]:
     """Every module a file imports, with ``from a import b`` read as both ``a`` and ``a.b``."""
     names: set[str] = set()
-    for item in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    try:
+        source = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return names  # another test's file came and went during the walk (issue #3803)
+    for item in ast.walk(ast.parse(source)):
         if isinstance(item, ast.Import):
             names.update(alias.name for alias in item.names)
         elif isinstance(item, ast.ImportFrom):
