@@ -32,6 +32,8 @@ _CLEAN_MEMBERS = {
     "foundation.support.text_fit": "support",
     # Draws the moving line of a slow wait; imports nothing from dev-org (issue #5577).
     "foundation.support.wait_line": "support",
+    # Reads the process's own memory around a loop step; imports nothing from dev-org (issue #6812).
+    "foundation.support.memory_jump": "support",
     # Small helpers the core, the agents or the entries read; each imports at
     # most the store, so they sit at the bottom by name, not by default (issue #4882).
     "foundation.support.access_levels": "support",
