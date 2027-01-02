@@ -589,6 +589,17 @@ def _workflow_epilog() -> str:
     )
 
 
+def _not_built_help(words: list[str]) -> str | None:
+    """The help page of a command not built yet when ``words`` ask for it, else None (CLI-R32).
+
+    Such a command has no parser, so argparse would answer its ``--help`` with
+    the exit-5 error instead of the page that marks it.
+    """
+    if not words or words[0] not in _help.not_built_commands():
+        return None
+    return _help.not_built_page(words[0]) if {"-h", "--help"} & set(words[1:]) else None
+
+
 def _print_version() -> None:
     """``dev-org --version`` prints ``dev-org <version>`` (CLI-R29, CLI-E11)."""
     cli_shell.result(f"dev-org {_ver.__version__}")
@@ -597,6 +608,10 @@ def _print_version() -> None:
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and dispatch. Returns one of the six exit codes."""
     words = sys.argv[1:] if argv is None else argv
+    page = _not_built_help(words)
+    if page is not None:
+        cli_shell.result(page)
+        return int(cli_shell.Exit.OK)
     try:
         parser = build_parser()
         if _commands.asks_for_help_json(words):
