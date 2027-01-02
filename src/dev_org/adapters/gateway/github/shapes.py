@@ -88,8 +88,12 @@ def _login(raw: JSON) -> object:
     return _part(raw, "user").get("login")
 
 
-def line_comments(comments: list[JSON], author: object) -> list[dict[str, object]]:
-    """The line comments one author made, each with its path, line and text."""
+def line_comments(comments: list[JSON], author: object, review: object = None) -> list[dict[str, object]]:
+    """The line comments one author made, each with its path, line and text, in GitHub's order.
+
+    With ``review`` named, only the comments that review made count, so the
+    lines of the author's earlier review never reach the next attempt (GIT-R28, issue #6820).
+    """
     return [
         {
             "path": _text(comment, "path"),
@@ -97,8 +101,15 @@ def line_comments(comments: list[JSON], author: object) -> list[dict[str, object
             "body": _text(comment, "body"),
         }
         for comment in comments
-        if _login(comment) == author
+        if _belongs(comment, author, review)
     ]
+
+
+def _belongs(comment: JSON, author: object, review: object) -> bool:
+    """Whether a line comment is the author's, and the named review's when one is named."""
+    if _login(comment) != author:
+        return False
+    return review is None or comment.get("pull_request_review_id") == review
 
 
 def shape_review(raw: JSON, comments: list[JSON]) -> dict[str, object]:
@@ -114,7 +125,7 @@ def shape_review(raw: JSON, comments: list[JSON]) -> dict[str, object]:
         "commit_id": _text(raw, "commit_id"),
         "blocking": blocking,
         "status_only": state in {"COMMENTED", "PENDING", ""},
-        "line_comments": line_comments(comments, author),
+        "line_comments": line_comments(comments, author, raw.get("id")),
     }
 
 
