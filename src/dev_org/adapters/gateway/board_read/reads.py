@@ -23,6 +23,7 @@ from dev_org.adapters.gateway.board_read.kept_copy import (
 from dev_org.adapters.gateway.board_read.kept_copy import (
     keep as keep_copy,
 )
+from dev_org.adapters.gateway.board_read.read_backoff import paced
 from dev_org.adapters.gateway.board_read.trust_reads import newest_ready_actor
 from dev_org.adapters.gateway.board_read.trust_reads import with_trust as trust_facts
 from dev_org.adapters.gateway.dependency_reads import (
@@ -152,7 +153,8 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     if repo.startswith("local:"):
         return fetch_local_issues(repo.removeprefix("local:"))
     try:
-        issues = _read_in_time(repo, run=run)
+        # Every step of one loop cycle shares one live read, and a rate limit waits (issue #6873).
+        issues = paced(repo, run, lambda: _read_in_time(repo, run=run))
     except DeliveryError as error:
         copy = read_copy()
         if copy is None:

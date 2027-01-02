@@ -18,6 +18,10 @@ close (issue #1867, slice S6 of docs/design/module-map.md).
   its delivery (issue #6594).
 - `kept_copy.py`: the last good read of the open issues, the fallback when
   GitHub cannot be read.
+- `read_backoff.py`: when the board may be read live again: one live read
+  shared by a whole loop cycle, and a wait after a rate limit (issue #6873).
+  Only a process whose loop marks its cycles shares a read; any other reads
+  live each time.
 - `closed_keep.py`: keeps each issue or pull request a read sees close.
 - `expert_reads.py`: the line count of each expert an issue names.
 - `inbox_keep.py`: stores each outside issue a read marked as waiting.
