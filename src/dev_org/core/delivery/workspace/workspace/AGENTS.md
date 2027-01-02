@@ -6,9 +6,8 @@ Read this file and the repository's [AGENTS.md](../../../../../../AGENTS.md) abo
 
 Every delivery runs in its own git worktree, a separate working copy on its own
 branch. This module creates and reuses that copy, brings its branch up to date
-with main, keeps unfinished work, and removes what is left behind. A mistake
-here can lose work nobody else has. It never decides which issue is delivered;
-the delivery runner (`core/delivery/steps/delivery/`) and the loop's clean-up call it.
+with main, keeps unfinished work, and removes what is left behind. A mistake here
+can lose work nobody else has. It never decides which issue is delivered.
 
 ## What is here
 
@@ -29,17 +28,15 @@ the delivery runner (`core/delivery/steps/delivery/`) and the loop's clean-up ca
 
 ## What it may use
 
-Only the modules under `uses` in `module.toml`: the state layer, the engine
-contract `core.adapter_contracts` and small shared core modules, as
-`tests/test_architecture.py` checks. Nothing here imports the delivery runner
-or an adapter; the caller hands in git, the journal and the pull request list.
+Only the modules under `uses` in `module.toml`: the state layer, the engine contract
+`core.adapter_contracts` and small shared core modules (`tests/test_architecture.py`).
+No delivery runner or adapter; the caller hands in git, the journal and the PR list.
 
 ## How a stopped attempt's work is kept
 
-- **Uncommitted changes** go into the shared repository's git stash, labelled
-  `dev-org preserved <issue> on <branch> at <time>`. The next attempt applies
-  the newest one and drops it. If it no longer applies, the stash stays and the
-  delivery stops for a person.
+- **Uncommitted changes** go into the shared git stash, labelled `dev-org preserved
+  <issue> on <branch> at <time>`. The next attempt applies the newest one and drops
+  it. If it no longer applies, the stash stays and the delivery stops for a person.
 - **Commits that conflict with main** before the engine starts stay on a local
   branch, `kept/<branch without devorg/>-<time>`, never pushed or removed here.
   A branch with a ready pull request is never restarted: the engine may get a
@@ -51,6 +48,9 @@ or an adapter; the caller hands in git, the journal and the pull request list.
 
 - Never discard uncommitted work: keep it, or raise `DeliveryError` saying where.
 - Never remove a worktree that is locked, dirty or the shared checkout to free a branch.
+- `OwnedSweep.news()` rewrites `left-alone.json` as it answers, so call it once a pass;
+  a second call comes back empty. In tests, point the state folder at `tmp_path`.
+  `cleanup.done`'s `left_alone` holds only new lines: never count kept things from it.
 - Test against a throwaway repository: `src/dev_org/core/delivery/workspace/workspace/tests/test_workspace_worktrees.py`,
   `src/dev_org/core/delivery/workspace/workspace/tests/test_workspace_preserve.py` and `src/dev_org/core/delivery/steps/delivery/tests/test_rebase_handback.py`.
 
