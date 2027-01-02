@@ -46,7 +46,7 @@ class Gates:
     def evaluate(self, raw: PullRequest | Mapping[str, object]) -> MergeDecision:
         """Decide one PR against every gate; never performs an action."""
         pr = _coerce_pr(raw)
-        for gate in (self._gate_state, self._gate_owner, self._gate_reviews):
+        for gate in (self._gate_state, self._gate_owner, self._gate_change_request, self._gate_reviews):
             decision = gate(pr)
             if decision is not None:
                 return decision
@@ -109,6 +109,10 @@ class Gates:
         if not pr.protected or (pr.protected_class or "protected") in self.policy.autonomous_classes:
             return None
         return approval_outcome(self.state.protected_approvals, pr) or WAITS_FOR_OPERATOR
+
+    def _gate_change_request(self, pr: PullRequest) -> MergeDecision | None:
+        """GIT-R28: the operator's change request holds even a green PR until a push answers it."""
+        return MergeDecision("skip", pr.change_request, pr.number) if pr.change_request else None
 
     def _gate_reviews(self, pr: PullRequest) -> MergeDecision | None:
         """Whether the PR has the reviews and approvals its risk class needs."""
