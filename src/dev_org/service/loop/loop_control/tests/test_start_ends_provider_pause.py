@@ -18,7 +18,8 @@ from dev_org.core.board.loop.board_loop import BoardLoop
 from dev_org.core.delivery.failures.provider_refusal import ProviderRefusedError, provider_refusal
 from dev_org.model.board.board import BoardIssue
 from dev_org.service.loop import loop_control
-from dev_org.service.loop.loop_control import refusal_pause
+from dev_org.service.loop.loop_control import checks_pause, refusal_pause
+from dev_org.service.loop.loop_control.checks_pause import ChecksPauseFile
 from dev_org.service.loop.loop_control.refusal_pause import RefusalPauseFile
 
 if TYPE_CHECKING:
@@ -63,7 +64,7 @@ def _start(monkeypatch: pytest.MonkeyPatch, pause: RefusalPauseFile) -> int:
     """
     monkeypatch.setattr(refusal_pause, "RefusalPauseFile", lambda: RefusalPauseFile(pause.path.parent))
     monkeypatch.setattr(loop_control, "_refused_start", lambda _state: False)
-    monkeypatch.setattr(loop_control, "_checks_still_broken", lambda: False)
+    monkeypatch.setattr(checks_pause, "ChecksPauseFile", lambda: ChecksPauseFile(state_dir=pause.path.parent))
     return loop_control.start_loop(argparse.Namespace())
 
 
