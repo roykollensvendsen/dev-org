@@ -17,7 +17,7 @@ from rich.table import Table
 from dev_org.entries.commands import stats as stats_cmd
 from dev_org.entries.commands.stats import stats_series
 from dev_org.entries.tui import stats, stats_charts
-from dev_org.entries.tui.charts import models
+from dev_org.entries.tui.charts import bars, models
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -77,31 +77,33 @@ class Recorder:
         return lambda *args, **kwargs: self.calls.append((name, args, kwargs))
 
 
-def _bars_in(window: str) -> tuple[dict[str, Any], object]:
-    """The stacked bars and the box the tab's own drawing step gives the chart in one window."""
+def _bars_in(window: str) -> tuple[dict[str, Any], set[float], object]:
+    """Each bar series' colour by label, the bars' columns and the box the tab's drawing step gives."""
     plot = SimpleNamespace(plt=Recorder())
     tab = SimpleNamespace(chart=stats.CHARTS.index("PRs by model"), curve=False)
     box = stats.StatsTab.draw_chart(cast("Any", tab), cast("Any", plot), document(window))
-    bars = [kwargs for name, _args, kwargs in plot.plt.calls if name == "stacked_bar"]
-    return bars[0], box
+    pieces = [(args, kwargs) for name, args, kwargs in plot.plt.calls if name == "plot"]
+    tints = {kwargs["label"]: kwargs["color"] for _args, kwargs in pieces if kwargs["label"]}
+    return tints, {args[0][0] for args, _kwargs in pieces}, box
 
 
 def test_the_stats_tab_draws_prs_by_model_in_every_window() -> None:
     # The tab's own drawing step, with a stand-in for the plot: a real screen costs seconds.
-    drawn = {window: _bars_in(window) for window in stats.WINDOWS}
-    for bars, box in drawn.values():
-        assert bars["labels"] == [CLAUDE, CODEX]
+    drawn = [_bars_in(window) for window in stats.WINDOWS]
+    for tints, _xs, box in drawn:
+        assert list(tints) == [CLAUDE, CODEX]
         assert isinstance(box, Table)
-    tints = [bars["color"] for bars, _box in drawn.values()]
-    assert tints[0] == tints[1] == tints[2]
-    assert [bars["width"] for bars, _box in drawn.values()] == pytest.approx([0.8, 1.6, 4.8])
+    assert drawn[0][0] == drawn[1][0] == drawn[2][0]
+    # Each bar stands in the middle of its block of one, two or six hours.
+    for (_tints, xs, _box), block in zip(drawn, (1, 2, 6), strict=True):
+        assert all((x - block / 2) % block == pytest.approx(0) for x in xs)
 
 
 def test_the_chart_counts_merged_prs_per_model_in_each_window() -> None:
     for window in stats.WINDOWS:
         merged = models.grouped(document(window))
         assert {name: sum(ys) for name, ys in merged.items()} == {CLAUDE: 2, CODEX: 1}
-    assert [models.block_hours(h) for h in (24, 48, 168)] == [1, 2, 6]
+    assert [bars.block_hours(h) for h in (24, 48, 168)] == [1, 2, 6]
 
 
 def test_a_model_keeps_its_colour_in_every_window() -> None:
