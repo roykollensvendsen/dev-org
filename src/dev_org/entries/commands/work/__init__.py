@@ -680,6 +680,7 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
     # Too few ready issues for the lanes drafts one for the costliest import (issue #4205).
     coupling = coupling_wiring.coupling_step(lambda: _groom_board(repo), lambda: loop.max_concurrent)
     loop.idle_groom = idle_groom_step(repo, _groom_board, wiring.groom_parts(), coupling)
+    loop.cycle_begins = board_wiring.new_board_cycle  # one live board read a cycle (issue #6873)
     loop.disk_low = low_disk_check()  # a full disk starts no delivery, writes disk.low (issue #1882)
     loop.hub_pause = HubPause(loop_control.missing_on_the_hub, recheck=loop_control.missing_named)
     checks_pause = ChecksPauseFile(Path.cwd())  # broken checks wait for dev-org start (issue #5601)
