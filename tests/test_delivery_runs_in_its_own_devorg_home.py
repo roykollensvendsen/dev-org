@@ -91,6 +91,24 @@ def _written_by_checks(operator: pathlib.Path) -> list[pathlib.Path]:
     ]
 
 
+def test_only_the_deliverys_own_files_are_left_out_of_the_check_writes(tmp_path: pathlib.Path) -> None:
+    """The claim lock and the delivery's record are left out; a check's write is not.
+
+    Issue #6876: the claim lock of issue #6837 turned main red; leaving it out
+    must not hide a check that writes a claim, or a lock anywhere else.
+    """
+    state = tmp_path / ".local" / "state" / "dev-org"
+    claims = state / "claims"
+    claims.mkdir(parents=True)
+    kept = [state / CREATED_FILENAME, claims / "GH-77.lock"]
+    written = [claims / "GH-77.json", state / "GH-77.lock", tmp_path / ".config" / "dev-org" / "follow.jsonl"]
+    written[-1].parent.mkdir(parents=True)
+    for path in kept + written:
+        path.write_text("")
+
+    assert _written_by_checks(tmp_path) == sorted(written)
+
+
 def test_the_dev_org_overrides_win_over_xdg(operator: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``DEVORG_STATE_DIR``/``DEVORG_CONFIG_DIR`` name the folders outright."""
     assert forms.state_dir() == operator / ".local" / "state" / "dev-org"
