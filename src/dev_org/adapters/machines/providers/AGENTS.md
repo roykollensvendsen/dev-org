@@ -17,7 +17,7 @@ is `src/dev_org/adapters/agents/sandbox/trajrl_adapter.py`, not a file here.
 - `jobs.py`: `run_job` makes, uses and ends a room; a real adapter costs money.
 
 **Simulations, which rent nothing and prove nothing about a vendor:**
-- `execution.py`: the direct, Kubernetes and infrastructure-as-code backends.
+- `execution.py`: the direct, Kubernetes and IaC backends, and `FakeNode`.
 - `worker_pool.py`: a pool of machines that grows, shrinks and cleans up.
 - `decentralized.py`: Targon and Hippius in name only, and their dispatcher.
 - `sandbox_io.py`: only `FakeSandbox`, a room in memory for tests. The rest of
@@ -25,7 +25,7 @@ is `src/dev_org/adapters/agents/sandbox/trajrl_adapter.py`, not a file here.
 
 **Real rules and checks that contact no vendor themselves:**
 - `spend.py`: `SpendGuard`, the daily spending cap.
-- `unrecorded_sweep.py`: ends dev-org's machines that have no record.
+- `unrecorded_sweep.py`, `node_engine_end.py`: end a machine with no record, and an ended attempt's engine on its node.
 - `job_request.py`: only passes on `JobRequest` from `model/machines/machines_door.py`.
 - `contracts.py`: the profiles, reports and protocols the backends share.
 - `trajrl/pinned.py`: `admit` refuses a changed vendor program, an expired
