@@ -16,6 +16,8 @@ so two loops that see one red main file one issue (issue #6706).
 The older "Mend red main: <test>" title counts as the watch's own: it stops a
 second issue for its test, and a green run closes it (issue #6759).
 A green draft on the watch's issue is readied and armed while main is red (issue #6806).
+A red run whose failing tests pass in a later finished run is left out, and
+``main.red`` names it under ``ignored`` (issue #6955).
 """
 
 from __future__ import annotations
@@ -24,7 +26,13 @@ import datetime as dt
 import json
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.merge.main_watch import main_watch, old_red_titles, red_fix_ready, red_main_repeat
+from dev_org.core.merge.main_watch import (
+    main_watch,
+    old_red_titles,
+    red_fix_ready,
+    red_main_repeat,
+    superseded_red,
+)
 from dev_org.core.merge.main_watch.main_failures import FailureReader
 from dev_org.core.merge.main_watch.red_main_bound import UNKNOWN
 from dev_org.model.board.board import BoardIssue, slice_reasons
@@ -174,15 +182,21 @@ class MainWatchStep:
         self.watch_issue: str | None = None
         #: Whether this look filed the issue; the board read predates it (t-GH-1806).
         self.just_filed = False
+        #: The red runs this look left out, their failing tests passing later (issue #6955).
+        self.left_out: list[superseded_red.Superseded] = []
 
     def _runs(self) -> list[main_watch.MainRun]:
-        """Main's recent runs, the newest red one naming its failing tests (issue #3348)."""
+        """Main's recent runs, each red one naming its failing tests (issues #3348, #6955).
+
+        A red run whose failing tests pass in a later finished run is left out,
+        and kept in ``left_out`` for the look's record (issue #6955).
+        """
         runs = list(self.gateway.main_runs())
-        _, red = main_watch.red_stretch(runs)
-        if not red:
-            return runs
-        newest = red[-1]
-        return [self._failures.name(run) if run is newest else run for run in runs]
+        red = set(main_watch.red_stretch(runs)[1])
+        runs = [self._failures.name(run) if run in red else run for run in runs]
+        self.left_out = superseded_red.superseded(main_watch.red_stretch(runs)[1])
+        gone = {item.run for item in self.left_out}
+        return [run for run in runs if run not in gone]
 
     def look(self) -> bool:
         """Run the watch once; True while main is red."""
@@ -213,6 +227,8 @@ class MainWatchStep:
             "suspect": None if culprit is None else culprit.number,
             **self._held(red),
         }
+        if self.left_out:
+            payload["ignored"] = superseded_red.record(self.left_out)
         if isinstance(action, main_watch.FileIssue):
             self._file_or_reopen(action, red[-1], payload, merges)
         elif isinstance(action, main_watch.RevertMerge):
