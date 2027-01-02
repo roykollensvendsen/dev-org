@@ -5,11 +5,21 @@
 #
 # The log is the file DEVORG_SHELL_SHIM_LOG names. When it is unset or cannot
 # be written, the run is not logged and the shell still runs as it would.
-if [ -n "$DEVORG_SHELL_SHIM_LOG" ]; then
-    # A script given with -c often spans lines; keep the run on one line.
-    args=$(printf '%s ' "$@" | tr '\t\n' '  ')
-    {
-        printf '%s\t%s\t%s\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "${args% }" >>"$DEVORG_SHELL_SHIM_LOG"
-    } 2>/dev/null
+# With a log, the run's start and end time in nanoseconds follow the four
+# fields, as the git wrapper writes them (issue #5020). The suite's journal,
+# named by DEVORG_SHELL_SHIM_JOURNAL, gets the same line; it only lists the
+# run under a folder change and never names the run's test as the writer.
+if [ -z "$DEVORG_SHELL_SHIM_LOG" ] && [ -z "$DEVORG_SHELL_SHIM_JOURNAL" ]; then
+    exec "${DEVORG_REAL_SH:-/bin/sh}" "$@"
 fi
-exec "${DEVORG_REAL_SH:-/bin/sh}" "$@"
+start=$(date +%s%N 2>/dev/null)
+"${DEVORG_REAL_SH:-/bin/sh}" "$@"
+code=$?
+# A script given with -c often spans lines; keep the run on one line.
+args=$(printf '%s ' "$@" | tr '\t\n' '  ')
+line=$(printf '%s\t%s\t%s\t%s\t%s\t%s' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "${args% }" \
+    "$start" "$(date +%s%N)")
+for log in "$DEVORG_SHELL_SHIM_LOG" "$DEVORG_SHELL_SHIM_JOURNAL"; do
+    [ -n "$log" ] && { printf '%s\n' "$line" >>"$log"; } 2>/dev/null
+done
+exit "$code"
