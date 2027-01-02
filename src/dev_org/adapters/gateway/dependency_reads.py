@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -30,6 +31,9 @@ PULL_REQUEST_STATES = {"MERGED": "completed", "OPEN": "open", "CLOSED": "not_pla
 
 #: How long, in seconds, one issue or pull request read may take (DEL-R51).
 READ_TIMEOUT = 30
+
+#: How many numbers are asked of GitHub at the same time.
+_READERS = 8
 
 #: The words GitHub uses when a number is no pull request.
 _NOT_A_PULL_REQUEST = "Could not resolve to a PullRequest"
@@ -57,13 +61,18 @@ def closed_dependency_states(
         number = str(item.get("number"))
         if number in numbers:
             states[number] = _closed_state(item)
-    for number in sorted(numbers - states.keys()):
-        state = issue_state(gh, repo, number, run=run)
-        if state is None:
-            state = pull_request_state(gh, repo, number, run=run)
-        if state:
-            states[number] = state
+    missing = sorted(numbers - states.keys())
+    # Each read waits on GitHub for about a second; side by side, 30 of them take a few (issue #6750).
+    with ThreadPoolExecutor(max_workers=_READERS) as pool:
+        found = pool.map(lambda number: _one_state(gh, repo, number, run=run), missing)
+        states.update({number: state for number, state in zip(missing, found, strict=True) if state})
     return states
+
+
+def _one_state(gh: str, repo: str, number: str, *, run: GhRunner) -> str | None:
+    """The board state of one number: as an issue, else as a pull request."""
+    state = issue_state(gh, repo, number, run=run)
+    return pull_request_state(gh, repo, number, run=run) if state is None else state
 
 
 def issue_state(gh: str, repo: str, number: str, *, run: GhRunner) -> str | None:
