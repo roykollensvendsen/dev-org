@@ -16,7 +16,7 @@ test_name="${DEVORG_CHILD_GUARD_TEST:-${PYTEST_CURRENT_TEST%% (*}}"
 # Log this run, once it has ended or was refused.
 note() {
     [ -n "$DEVORG_GIT_SHIM_LOG" ] || return 0
-    words=$(printf '%s ' "$@" | tr '\t\n' '  ')
+    words=$(printf '%s ' "$@" | tr '\t\n' '  ' 2>/dev/null)
     {
         printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "${words% }" \
             "$start" "$(date +%s%N)" >>"$DEVORG_GIT_SHIM_LOG"
