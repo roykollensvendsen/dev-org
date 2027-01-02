@@ -473,7 +473,7 @@ def reconcile_hook(repo: str, store: LockRecords | None) -> Callable[[bool], lis
         operation = ReconcileOperation(reconcilers=compose_reconcilers(repo, store, sweep), on_event=sink)
         leftovers = operation.run(dry_run=dry_run)
         if not dry_run:
-            record_cleanup(sweep.account, sink)
+            record_cleanup(sweep.news(), sink)
         for leftover in leftovers:
             print(  # noqa: T201
                 f"dev-org work: reconcile [{leftover.kind}] {leftover.id}: "
