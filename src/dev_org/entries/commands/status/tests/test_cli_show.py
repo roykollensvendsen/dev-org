@@ -475,17 +475,17 @@ def test_show_tells_a_failed_read_apart_from_an_absent_issue(
 ) -> None:
     """CLI-R8: a reader that failed is not an issue that is absent.
 
-    A rate limit or a lost board must never read as "no such issue": the
-    empty read is checked against the repository's own endpoint, and only
-    a true absence is the error of CLI-E13.
+    A rate limit or a lost board, with no stored backlog to answer (issue #4743),
+    never reads as "no such issue": only a true absence is the error of CLI-E13.
     """
     monkeypatch.setattr(show_gather, "_issue", _REAL_ISSUE)
     monkeypatch.setattr(show_gather, "_read_one_issue", lambda _repo, _number: None)
     monkeypatch.setattr(show_gather, "_issue_is_known", lambda _repo, _number: True)
+    monkeypatch.setattr("dev_org.entries.commands.show._backlog_store", lambda: None)
     assert cli.main(["show", "13"]) == 3
     captured = capsys.readouterr()
-    assert "error: the board cannot be read" in captured.err
-    assert "could not be read" in captured.err
+    assert "error: issue #13 could not be read" in captured.err
+    assert "GitHub cannot be read" in captured.err
     # A true absence is still the error of CLI-E13, with exit 1.
     monkeypatch.setattr(show_gather, "_issue_is_known", lambda _repo, _number: False)
     assert cli.main(["show", "13"]) == 1
