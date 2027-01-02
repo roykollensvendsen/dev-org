@@ -499,10 +499,11 @@ class TestCommandLocalBoard:
         )
 
     def test_json_reports_the_classes_machine_readably(self, tmp_path) -> None:
+        # Issue 13 is ready with a text fault, one of the four board faults (issue #6775).
         self._board(tmp_path)
 
         code = cli.main(["audit", "--json", "--repo", f"local:{tmp_path}"])
-        assert code == int(cli_shell.Exit.OK)
+        assert code == int(cli_shell.Exit.FAILED)
 
     def test_the_local_board_is_not_written_by_a_read_only_pass(self, tmp_path) -> None:
 
@@ -515,7 +516,7 @@ class TestCommandLocalBoard:
 
 _SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "dev_org"
 _BOARD_COMMANDS = (
-    "entries/commands/audit.py",
+    "entries/commands/audit/board_pass.py",
     "entries/commands/stop/stop_issue.py",
     "entries/commands/stop/stop_issue_wiring.py",
 )
@@ -529,6 +530,7 @@ def test_the_audit_and_stop_commands_count_no_shortcut_to_the_gateway(tmp_path: 
         "service/hosts/workspace_wiring.py",
         "entries/commands/__init__.py",
         "entries/commands/stop/__init__.py",
+        "entries/commands/audit/__init__.py",
         *_BOARD_COMMANDS,
     )
     stubs = (
@@ -541,8 +543,11 @@ def test_the_audit_and_stop_commands_count_no_shortcut_to_the_gateway(tmp_path: 
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text((_SRC / name).read_text() if name in copied else "")
     modules = {m["module"]: m for m in quality.measure(root, None, adapter=PythonAdapter())["modules"]}
-    for name in _BOARD_COMMANDS:
-        assert modules[name.removesuffix(".py").replace("/", ".")]["shortcut_lines"] == []
+    # The measure counts the audit folder as one module (issue #6775).
+    names = {name.removesuffix(".py").replace("/", ".") for name in _BOARD_COMMANDS}
+    names = {name.removesuffix(".board_pass") for name in names}
+    for name in names:
+        assert modules[name]["shortcut_lines"] == []
 
 
 def _subparser(parser, name):

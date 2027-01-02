@@ -1,6 +1,9 @@
-"""The ``audit`` command: one always-on detect-and-repair pass over the board (GH-578).
+"""The older board pass of ``dev-org audit --repair``: six classes found, the fixable repaired (GH-578).
 
-The board's keepers repair by round and by habit; ``dev-org audit`` is the one
+Plain ``dev-org audit`` now finds the four faults of BOARD-R51 (issue #6775);
+this pass runs when ``--repair`` is given, and lends its board reads to them.
+
+The board's keepers repair by round and by habit; this is the one
 always-on pass that audits the whole board against itself: bodies failing the
 slice grammar, dead holds (an open PR or branch on a closed issue), issues
 completed in the trace but still open, issues the loop would pick yet showing
@@ -17,7 +20,7 @@ comment, never guessed. Repair never touches a live delivery's work, never
 touches protected class or operator-owned issues without flagging, and can be
 run repeatedly with the same result.
 
-The findings feed the health report (issue #542) and the 2-hourly org-tilsyn.
+The findings feed the health report (issue #542) and the outside check every two hours.
 """
 
 from __future__ import annotations
@@ -51,7 +54,7 @@ _LIVE_FOLLOW = re.compile(r"dev-org follow \S* --cursor devorg-t-GH-(\d+)")
 _LIVE_TMUX = re.compile(r"DEV-ORG t-GH-(\d+)")
 
 
-def _repo(args: argparse.Namespace) -> str:
+def repo_of(args: argparse.Namespace) -> str:
     """The board repo, from ``--repo`` or the default."""
     return str(getattr(args, "repo", _REPO_DEFAULT))
 
@@ -66,7 +69,7 @@ def audit(args: argparse.Namespace) -> int:
     only; dead holds closed), journals each repair as an event, and leaves a
     comment on anything that needs a decision.
     """
-    repo = _repo(args)
+    repo = repo_of(args)
     repair_on = bool(getattr(args, "repair", False))
     as_json = bool(getattr(args, "json", False))
     source = _source(repo)
@@ -108,6 +111,11 @@ def _source(repo: str) -> audit_core.AuditSource:
     if repo.startswith("local:"):
         return _LocalAuditSource(repo.removeprefix("local:"))
     return _GhAuditSource(repo)
+
+
+def board_source(repo: str) -> audit_core.AuditSource:
+    """The same reads, for the four-fault pass of plain ``dev-org audit`` (issue #6775)."""
+    return _source(repo)
 
 
 def _live_issues() -> set[str]:
@@ -437,4 +445,4 @@ def _total_line(total: int) -> str:
     return f"dev-org audit: {total} {noun}."
 
 
-__all__ = ["audit"]
+__all__ = ["audit", "board_source", "repo_of"]
