@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dev_org.core.observe.views.views.needs import STALL_CLEARS, STALL_OPENS, STALL_RELIEVED
 from dev_org.entries.commands.status.dead_drafts import CLOSED_EVENT
+from dev_org.entries.commands.status.merged_today import MERGED_EVENT
 
 #: A loop's start, pause and end: the standing refusal, the full disk, and the run every pick was refused in.
 _LOOP = frozenset({"loop.started", "loop.paused", "loop.resumed", "loop.stopping", "loop.stopped"})
@@ -17,6 +18,6 @@ _LOOP = frozenset({"loop.started", "loop.paused", "loop.resumed", "loop.stopping
 _PICKS = frozenset({"loop.picked", "delivery.started", "delivery.refused", "loop.failed"})
 
 #: Every event type the status overview reads from its trace records.
-STATUS_KINDS = _LOOP | _PICKS | {STALL_OPENS, STALL_CLEARS, STALL_RELIEVED, CLOSED_EVENT}
+STATUS_KINDS = _LOOP | _PICKS | {STALL_OPENS, STALL_CLEARS, STALL_RELIEVED, CLOSED_EVENT, MERGED_EVENT}
 
 __all__ = ["STATUS_KINDS"]
