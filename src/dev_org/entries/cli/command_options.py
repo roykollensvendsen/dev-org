@@ -92,12 +92,12 @@ COMMAND_OPTIONS: dict[str, tuple[Option, ...]] = {
         _REPO,
         Option(
             ("--repair",),
-            "repair the mechanically fixable findings and journal each as an event",
+            "run the older board pass, repair what it may and journal each repair",
             action="store_true",
         ),
         Option(
             ("--json",),
-            "print the audit report as JSON, machine-readable",
+            "print the findings as one dev-org.audit.v1 object",
             action="store_true",
         ),
     ),
