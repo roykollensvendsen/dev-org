@@ -15,10 +15,12 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    import pytest
+import pytest
+
+#: These tests name the operator's real config folder on purpose, to prove a
+#: child cannot write it (issue #5168).
+pytestmark = pytest.mark.real_home
 
 #: The operator's real config folder, under the account's own home.
 REAL_CONFIG = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".config" / "dev-org"
