@@ -54,7 +54,7 @@ def test_the_keeper_row_is_missing_without_a_service_file_and_ok_once_it_is_in_p
     folder = _temporary_home(monkeypatch, tmp_path)
     missing = checks._check_keeper()
     assert (missing.name, missing.state) == ("keeper", "MISSING")
-    assert missing.command == keeper_unit.ENABLE_COMMAND
+    assert missing.command == keeper_unit.INSTALL_COMMAND
     assert _every_path(tmp_path) == []
 
     _install(folder)
@@ -73,6 +73,7 @@ def test_a_service_file_that_is_switched_off_is_missing(
     row = checks._check_keeper()
     assert row.state == "MISSING"
     assert "switched off" in row.found
+    assert row.command == keeper_unit.ENABLE_COMMAND
 
 
 def test_doctor_prints_one_keeper_row_with_the_command_that_installs_it(
@@ -86,5 +87,5 @@ def test_doctor_prints_one_keeper_row_with_the_command_that_installs_it(
     assert code == 0, "a missing keeper stops no delivery, so it is not the exit code"
     assert lines[0].startswith(f"1 of {len(checks.CHECK_NAMES)} missing: keeper")
     assert len([line for line in lines if line.startswith("  keeper ")]) == 1
-    assert f"  {keeper_unit.ENABLE_COMMAND}" in lines
+    assert f"  {keeper_unit.INSTALL_COMMAND}" in lines
     assert "keeper" in checks.CHECK_NAMES
