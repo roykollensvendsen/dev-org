@@ -17,7 +17,6 @@ The loop picks the next issue, runs each delivery on its own lane, and decides w
 - `label_writes.py`: the label writes not yet on GitHub, tried at every look; each holds its issue.
 - `open_pr_limit.py`: at the open pull request limit, a lane only mends one.
 - `human_wait.py`: an issue whose open pull request waits with `needs:human` is not started again.
-- `branch_holds.py`: another issue's pushed `devorg/` branch with no pull request holds its files.
 - `fix_first.py`: while three of the loop's pull requests wait for a fix, a lane starts nothing new.
 - `stuck_rows.py`: which open pull requests stand still, from GitHub's rows.
 - `engine_lanes.py`: how many lanes each engine has, and whether one is free.
@@ -40,7 +39,8 @@ The loop picks the next issue, runs each delivery on its own lane, and decides w
 
 1. `_cycle` runs the tmux tick. A full disk or a missing hub check ends the look.
 2. `_select_candidate` in `selection.py` leaves out issues started, held for a retry, laneless or session-held.
-3. A down engine or broken local checks hold all (`_board_wide_wait`); else `select_fn` picks, each other gets `loop.skipped`.
+3. An engine that is down, or broken local checks, holds every issue (`_board_wide_wait`). Otherwise the
+   caller's `select_fn` chooses one, and each issue left waiting gets a `loop.skipped` event with its reason.
 4. `_cycle_pick` in `loop.py` asks whether the machine has room, then fills the free lanes. `_start_lane` runs each.
 5. A failed delivery goes to `_record_failure` in `accounting.py`, then frees its lane.
 6. `_run_upkeep` in `transit.py` runs the slow steps after the pick.

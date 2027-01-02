@@ -237,6 +237,48 @@ def held_by_open_prs(issues: collections.abc.Iterable[PrFileHolder]) -> list[Hel
     ]
 
 
+class BranchFileHolder(FileHolder, Protocol):
+    """A board issue that also carries the files its pushed branch with no pull request changed."""
+
+    @property
+    def branch_files(self) -> frozenset[str]:
+        """The files its pushed ``devorg/`` branch changed while no pull request came from it."""
+        ...
+
+
+def branch_hold_reason(issue: FileHolder, board: collections.abc.Iterable[BranchFileHolder]) -> str | None:
+    """Why another issue's pushed branch with no pull request holds this one, or None (issue #6854).
+
+    BOARD-R16 and DEL-R15: such a branch holds its files until it merges or
+    closes. The branch's own issue is never held by it, so its next attempt may
+    continue the branch.
+    """
+    mine = declared_files(issue)
+    for other in board:
+        if other.external_id == issue.external_id or not other.branch_files:
+            continue
+        path = shared_file(mine, other.branch_files)
+        if path is not None:
+            return f"its expected files overlap #{other.external_id}'s pushed branch with no PR: {path}"
+    return None
+
+
+def hold_for_branches[T: FileHolder](
+    candidates: list[T],
+    board: collections.abc.Sequence[BranchFileHolder],
+    on_skip: collections.abc.Callable[[T, str], None],
+) -> list[T]:
+    """The candidates no other issue's bare pushed branch holds; each one left out is named."""
+    kept: list[T] = []
+    for issue in candidates:
+        reason = branch_hold_reason(issue, board)
+        if reason is None:
+            kept.append(issue)
+        else:
+            on_skip(issue, reason)
+    return kept
+
+
 def holder_of(files: frozenset[str]) -> str:
     """The issue holding a file set in flight, or empty when nobody recorded it."""
     return getattr(files, "holder", "")
