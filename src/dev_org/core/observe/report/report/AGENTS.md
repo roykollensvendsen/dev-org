@@ -23,10 +23,14 @@ folder, apart from the report's own parts.
   the one issue and pull request that carry them (GEN-R9). Imports no sibling.
 - `totals.py` - one pass over the log into the delivery numbers.
 - `text.py` - the printed page, built only from the model.
+- `readme_status.py` - the README's status block between the marks
+  `<!-- devorg:status -->` and `<!-- /devorg:status -->`, written from
+  the report's counts for its pull request (GEN-R55). Imports no sibling
+  at run time.
 - `iteration_close.py` - closing an iteration: its gate, the report's
   writing, its pull request and its tag, through the `ReportPublisher`
-  port the caller fills. Imports the folder's `__init__` and `text.py`;
-  nothing in the folder imports it.
+  port the caller fills. Imports the folder's `__init__`, `text.py` and
+  `readme_status.py`; nothing in the folder imports it.
 - `__init__.py` - reading and writing `report.json` and `report.txt`, and
   re-exporting every name callers use, the printed page's included.
 
