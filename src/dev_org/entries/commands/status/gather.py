@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from dev_org.core.board.issues import status_door
 from dev_org.entries.cli import cli_view, durable_store
+from dev_org.entries.commands.status.merged_today import merged_today
 from dev_org.foundation.support import hub_repo
 from dev_org.service import settings
 from dev_org.service.delivery.attempts import settle
@@ -493,19 +494,24 @@ def _is_today(moment: datetime, now: datetime) -> bool:
 
 
 def _today_endings(
-    store: StatusRecords | None, open_numbers: frozenset[str], *, now: datetime
+    store: StatusRecords | None,
+    open_numbers: frozenset[str],
+    *,
+    now: datetime,
+    merged: set[str] | None = None,
 ) -> dict[str, set[str]]:
     """The issues merged, failed or ended partial today, read from the log (t-GH-991).
 
     The board lists only open issues, and an issue closes when its pull
     request merges, so today's merges are read here from every task the log
-    holds: a ``pr.merged`` event today, or a completed newest attempt that
+    holds: a ``pr.merged`` trace record today (``merged``), a ``pr.merged``
+    event of a newest attempt that ended today, or a completed one that
     ended today on an issue the board no longer lists as open. A newest
     attempt that failed today counts as failed, and one whose events name a
     partial outcome today counts as partial. Each issue lands in one count
     at most, a merge first. An unreadable log answers with no endings.
     """
-    endings: dict[str, set[str]] = {"merged": set(), "failed": set(), "partial": set()}
+    endings: dict[str, set[str]] = {"merged": set(merged or ()), "failed": set(), "partial": set()}
     if store is None:
         return endings
     try:
@@ -524,13 +530,18 @@ def _today_endings(
 
 
 def _ending_of(store: StatusRecords, task_id: str, is_open: bool, *, now: datetime) -> str | None:  # noqa: FBT001
-    """How one task ended today: ``merged``, ``failed``, ``partial``, or None."""
-    events = store.events_for_task(task_id)
-    if _merged_today(events, now):
-        return "merged"
+    """How one task ended today: ``merged``, ``failed``, ``partial``, or None.
+
+    Only the newest attempt's own events are read, and only when it ended
+    today: reading every task's events read the whole log, minutes in all
+    (issue #6750). A merge today on an older attempt comes from the trace.
+    """
     newest = _newest_attempt(store.attempts_for_task(task_id))
     if newest is None or not _ended_today(newest, now):
         return None
+    events = store.events_for_attempt(newest.id)
+    if _merged_today(events, now):
+        return "merged"
     if newest.status == "failed":
         return "failed"
     if _ended_partial(events, newest.id):
@@ -734,7 +745,8 @@ def read_overview(trace_records: list[dict[str, object]], repo: str | None = Non
     )
     blocks = _seam("_classify")(issues, store, now=now)
     open_numbers = frozenset(issue.external_id for issue in issues)
-    endings = _today_endings(store, open_numbers, now=now) if board_ok else {}
+    merged = merged_today(trace_records, now)
+    endings = _today_endings(store, open_numbers, now=now, merged=merged) if board_ok else {}
     ready, waiting = _order_blocks(blocks)
     picked = ready[0][0].external_id if ready else None
     view = _View(

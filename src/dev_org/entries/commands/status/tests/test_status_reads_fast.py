@@ -11,10 +11,14 @@ from __future__ import annotations
 import json
 import time
 import tracemalloc
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
+from dev_org.entries.commands.status import gather
+from dev_org.entries.commands.status.merged_today import merged_today
 from dev_org.entries.commands.status.trace_kinds import STATUS_KINDS
 from dev_org.foundation.state.trace_records import kind_index
 from dev_org.foundation.state.trace_records.trace import records_of
@@ -126,3 +130,53 @@ def test_reading_the_trace_writes_no_file(tmp_path: pathlib.Path) -> None:
     kind_index.forget()
     assert len(records_of(trace, STATUS_KINDS)) == 5
     assert sorted(path.name for path in tmp_path.iterdir()) == ["follow.jsonl"]
+
+
+def test_todays_merges_come_from_the_trace_records() -> None:
+    """A ``pr.merged`` record since midnight names its issue; yesterday's and other kinds do not."""
+    now = datetime(2027, 1, 2, 12, 0, tzinfo=UTC).astimezone()
+    records: list[dict[str, object]] = [
+        {"event_type": "pr.merged", "occurred_at": now.isoformat(), "payload": {"issue": "6757"}},
+        {"event_type": "pr.merged", "occurred_at": now.isoformat(), "task_id": "t-GH-12", "payload": {}},
+        {
+            "event_type": "pr.merged",
+            "occurred_at": (now - timedelta(days=2)).isoformat(),
+            "payload": {"issue": "1"},
+        },
+        {"event_type": "loop.picked", "occurred_at": now.isoformat(), "payload": {"issue": "2"}},
+    ]
+    assert merged_today(records, now) == {"6757", "12"}
+
+
+class _Log:
+    """A durable log that counts its reads; every task has one attempt, which ended an hour ago."""
+
+    def __init__(self, tasks: int, now: datetime) -> None:
+        self.now = now
+        self.tasks = [SimpleNamespace(id=f"t-GH-{n}", external_id=str(n)) for n in range(tasks)]
+        self.task_reads = 0
+        self.attempt_reads = 0
+
+    def all_tasks(self) -> list[SimpleNamespace]:
+        return self.tasks
+
+    def attempts_for_task(self, task_id: str) -> list[SimpleNamespace]:
+        ended = self.now - timedelta(hours=1 if task_id == "t-GH-0" else 30)
+        return [SimpleNamespace(id=f"a-{task_id}", status="completed", started_at=ended, ended_at=ended)]
+
+    def events_for_task(self, _task_id: str) -> list[object]:
+        self.task_reads += 1
+        return []
+
+    def events_for_attempt(self, _attempt_id: str) -> list[object]:
+        self.attempt_reads += 1
+        return []
+
+
+def test_todays_endings_read_only_the_attempts_that_ended_today() -> None:
+    """Of 500 tasks, one ended today: its attempt's events are read once, and no task's events at all."""
+    now = datetime(2027, 1, 2, 12, 0, tzinfo=UTC).astimezone()
+    log = _Log(500, now)
+    endings = gather._today_endings(log, frozenset(), now=now, merged={"900"})  # type: ignore[arg-type]
+    assert endings["merged"] == {"0", "900"}
+    assert (log.task_reads, log.attempt_reads) == (0, 1)
