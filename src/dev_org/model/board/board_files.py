@@ -246,6 +246,33 @@ class BranchFileHolder(FileHolder, Protocol):
         ...
 
 
+class BranchFiles(frozenset[str]):
+    """The files a pushed branch with no pull request changed, with the branch's name (issue #6869).
+
+    Every reader sees a plain file set; only the skip reason reads ``branch``.
+    """
+
+    branch: str
+
+    def __new__(cls, files: collections.abc.Iterable[str], branch: str = "") -> Self:
+        """A file set that remembers the branch that changed it."""
+        held = super().__new__(cls, files)
+        held.branch = branch
+        return held
+
+
+def branch_of(files: frozenset[str]) -> str:
+    """The branch that changed a file set, or empty when the set does not name one."""
+    return getattr(files, "branch", "")
+
+
+def _branch_words(other: BranchFileHolder) -> str:
+    """The holding branch as a skip reason names it: its issue, and its name when known."""
+    words = f"#{other.external_id}'s pushed branch"
+    branch = branch_of(other.branch_files)
+    return f"{words} {branch}" if branch else words
+
+
 def branch_hold_reason(issue: FileHolder, board: collections.abc.Iterable[BranchFileHolder]) -> str | None:
     """Why another issue's pushed branch with no pull request holds this one, or None (issue #6854).
 
@@ -259,7 +286,7 @@ def branch_hold_reason(issue: FileHolder, board: collections.abc.Iterable[Branch
             continue
         path = shared_file(mine, other.branch_files)
         if path is not None:
-            return f"its expected files overlap #{other.external_id}'s pushed branch with no PR: {path}"
+            return f"its expected files overlap {_branch_words(other)} with no PR: {path}"
     return None
 
 

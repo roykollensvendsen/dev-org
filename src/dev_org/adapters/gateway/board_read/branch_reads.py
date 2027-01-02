@@ -15,6 +15,7 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
+from dev_org.model.board.board_files import BranchFiles, branch_of
 from dev_org.model.names.branches import issue_number_from_branch
 
 if TYPE_CHECKING:
@@ -47,8 +48,15 @@ def files_of_bare_branches(
     for number, branch in wanted[:COMPARE_LIMIT]:
         files = _changed_files(_ask(run, [gh_path, "api", f"repos/{repo}/compare/{base}...{branch}"], repo))
         if files:
-            held[number] = held.get(number, frozenset()) | files
+            held[number] = _joined(held.get(number), files, branch)
     return held
+
+
+def _joined(before: frozenset[str] | None, files: frozenset[str], branch: str) -> BranchFiles:
+    """The files one issue's branches changed, named by every branch that changed them (issue #6869)."""
+    if before is None:
+        return BranchFiles(files, branch)
+    return BranchFiles(before | files, f"{branch_of(before)}, {branch}")
 
 
 def _query(repo: str) -> str:

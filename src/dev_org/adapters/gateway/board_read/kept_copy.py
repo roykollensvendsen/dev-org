@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from dev_org.foundation.state import forms, trace_file
 from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.board_files import BranchFiles, branch_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -126,6 +127,7 @@ def _to_dict(issue: BoardIssue) -> dict[str, Any]:
     data["expert_lines"] = dict(issue.expert_lines)
     data["pr_files"] = sorted(issue.pr_files)
     data["branch_files"] = sorted(issue.branch_files)
+    data["branch_name"] = branch_of(issue.branch_files)
     return data
 
 
@@ -137,7 +139,7 @@ def _from_dict(data: dict[str, Any]) -> BoardIssue:
     kwargs["dependencies"] = dict(kwargs.get("dependencies") or {})
     kwargs["expert_lines"] = dict(kwargs.get("expert_lines") or {})
     kwargs["pr_files"] = frozenset(kwargs.get("pr_files") or ())
-    kwargs["branch_files"] = frozenset(kwargs.get("branch_files") or ())
+    kwargs["branch_files"] = BranchFiles(kwargs.get("branch_files") or (), str(kwargs.pop("branch_name", "")))
     return BoardIssue(**kwargs)
 
 
