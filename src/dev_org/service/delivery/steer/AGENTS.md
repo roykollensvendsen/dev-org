@@ -10,7 +10,7 @@ decides who may, finds the task's engine session, and records who did it.
 
 ## What is here
 
-- `__init__.py`: the checks, the session lookup and the steer's record.
+- `__init__.py`: the checks, the session lookup and the steer's record; `take_words` lets `say` record `said` only after the engine's receipt.
 - `tests/`: its own tests, under the guards of the shared `tests/` folder.
 
 ## Who may steer

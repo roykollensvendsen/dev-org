@@ -42,6 +42,7 @@ from dev_org.service.loop.cli_errors import Code
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable
     from pathlib import Path
 
     from dev_org.foundation.state.models import Attempt, Task
@@ -227,20 +228,29 @@ def _nothing_runs(number: str) -> cli_shell.CliError:
     )
 
 
-def _send(session_id: str, text: str, number: str) -> None:
-    """Send the words into the engine session; raise when it cannot be reached."""
+def _send(session_id: str, text: str, number: str, record: Callable[[str], None]) -> None:
+    """Steer the words into the engine session; ``record`` runs only once it took them (DEL-R44).
+
+    An engine that refuses the words or does not answer in time changes
+    nothing and exits 1, with the engine's cause on the ``why:`` line.
+    """
     try:
-        _steer.SessionSteer().steer(session_id=session_id, text=text)
+        _steer.take_words(session_id, text, record=record)
     except _steer.SteerError as error:
-        raise cli_shell.unreachable(
-            "the engine could not be reached",
+        raise cli_shell.failed(
+            "the engine did not take your words, so nothing was said",
             why=str(error),
             next_step=f"dev-org show {number}",
         ) from error
 
 
-def _said(task: Task, *, attempt_id: str | None, session_id: str, text: str, now: datetime) -> Event:
-    """The record of the operator's words on the issue's timeline (``operator.said``)."""
+def _said(task: Task, running: tuple[str, str | None], *, text: str, now: datetime, message_id: str) -> Event:
+    """The record of the operator's words on the issue's timeline (``operator.said``).
+
+    ``running`` is the engine session and the attempt that heard the words;
+    ``message_id`` is the engine's receipt for them.
+    """
+    session_id, attempt_id = running
     return Event(
         id=f"ev-said-{uuid.uuid4().hex}",
         event_type="operator.said",
@@ -251,7 +261,7 @@ def _said(task: Task, *, attempt_id: str | None, session_id: str, text: str, now
         source=SOURCE,
         occurred_at=now.astimezone(UTC),
         recorded_at=now.astimezone(UTC),
-        payload={"text": text, "session": session_id},
+        payload={"text": text, "session": session_id, "message_id": message_id},
     )
 
 
@@ -297,10 +307,12 @@ def _say_here(number: str, text: str, *, dry_run: bool) -> list[str]:
         raise _nothing_runs(number)
     if dry_run:
         return [f'would say to #{number}: "{text}"', "nothing was sent"]
-    session_id, attempt_id = running
     now = _now()
-    _send(session_id, text, number)
-    store.append_event(_said(task, attempt_id=attempt_id, session_id=session_id, text=text, now=now))
+
+    def record(message_id: str) -> None:
+        store.append_event(_said(task, running, text=text, now=now, message_id=message_id))
+
+    _send(running[0], text, number, record)
     after = status.issue_now(number)
     first = status.done_line(f"said to #{number}", now)
     return [first, *after.lines, "  the session has your words:", f'  "{text}"']

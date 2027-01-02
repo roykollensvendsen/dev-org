@@ -22,6 +22,7 @@ from dev_org.service.loop import cli_errors
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable
 
 __all__ = [
     "SessionSteer",
@@ -37,6 +38,7 @@ __all__ = [
     "_steer_event",
     "durable_events",
     "durable_task_events",
+    "take_words",
 ]
 
 
@@ -49,6 +51,19 @@ def _can_steer(role: str) -> bool:
     (an observer, or an unknown role) is refused before any engine write.
     """
     return role_access_level(role) in (AccessLevel.WORK, AccessLevel.ADMIN)
+
+
+def take_words(session_id: str, text: str, *, record: Callable[[str], None]) -> str:
+    """Send words through the engine's steering channel; record them only once it took them (DEL-R44).
+
+    The words go in as a steer into the running session, never as a new
+    prompt or session. ``record`` gets the message id the engine answered
+    with, and runs only after that answer: a refusal or a silent engine
+    raises ``SteerError`` and nothing is recorded.
+    """
+    message_id = SessionSteer().steer(session_id=session_id, text=text)
+    record(message_id)
+    return message_id
 
 
 def _record_steer_evidence(
