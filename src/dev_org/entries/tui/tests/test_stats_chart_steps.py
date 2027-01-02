@@ -89,63 +89,115 @@ def _count(text: str, x: float, y: float, color: str = "gray") -> Call:
     return ("text", (text, x, y), {"alignment": "center", "color": color})
 
 
-def _stages(xs: list[float], series: list[list[float]], top: float, count: Call) -> dict[bool, list[Call]]:
+def _piece(x: float, low: float, high: float, tint: str, label: str | None) -> Call:
+    """One series' piece of a bar: a vertical line in one column, from ``low`` to ``high``."""
+    return ("plot", ([x, x], [low, high]), {"marker": "sd", "color": tint, "label": label})
+
+
+def _stages(
+    xs: list[float], series: list[list[float]], top: float, count: Call, pieces: list[Call]
+) -> dict[bool, list[Call]]:
     """The calls expected of the stage chart in blocks of 2 h, by whether it draws curves."""
-    bars = {"labels": STAGE_LABELS, "width": 2 * 0.55, "color": STAGE_TINTS}
     end: list[Call] = [
         count,
         ("ylim", (0, top * 1.8), {}),
         ("ylabel", ("median minutes per 2 h (number: PRs merged)",), {}),
     ]
-    return {
-        False: [("stacked_bar", (xs, series), bars), *end],
-        True: [*_lines(xs, series, STAGE_LABELS, STAGE_TINTS), *end],
-    }
+    return {False: [*pieces, *end], True: [*_lines(xs, series, STAGE_LABELS, STAGE_TINTS), *end]}
 
 
-def _checks(
-    block: int, xs: list[float], series: list[list[float]], top: float, counts: list[Call]
-) -> dict[bool, list[Call]]:
-    """The calls expected of the checks chart, by whether it draws curves."""
-    bars = {"labels": CHECK_LABELS, "width": block * 0.6, "color": CHECK_TINTS}
-    end: list[Call] = [
-        *counts,
+def _checks_end(block: int, top: float, marks: list[tuple[str, float, str]]) -> list[Call]:
+    """The marks of failed CI runs over the chart's top, its height and its label."""
+    return [
+        *[_count(text, x, top * 1.08, tint) for text, x, tint in marks],
         ("ylim", (0, top * 1.2), {}),
         ("ylabel", (f"median minutes per {block} h (red: CI runs failed/all)",), {}),
     ]
+
+
+def _checks(
+    block: int,
+    xs: list[float],
+    series: list[list[float]],
+    marks: list[tuple[str, float, str]],
+    pieces: list[Call],
+) -> dict[bool, list[Call]]:
+    """The calls expected of the checks chart: the marks stand over the tallest bar, or the highest line."""
+    bar_top = max([*(a + b for a, b in zip(*series, strict=False)), *series[0], 1])
+    line_top = max([*series[0], *series[1], 1])
     return {
-        False: [("multiple_bar", (xs, series), bars), *end],
-        True: [*_lines(xs, series, CHECK_LABELS, CHECK_TINTS), *end],
+        False: [*pieces, *_checks_end(block, bar_top, marks)],
+        True: [*_lines(xs, series, CHECK_LABELS, CHECK_TINTS), *_checks_end(block, line_top, marks)],
     }
 
+
+M, B = CHECK_TINTS
+E, L, C, W = STAGE_TINTS
+E0, L0, C0, W0 = STAGE_LABELS
+LOCAL, CI = CHECK_LABELS
 
 NOTHING: dict[bool, list[Call]] = {False: [], True: []}
 NO_CHECKS: list[Call] = [("text", ("no checks were measured", 1, 0), {})]
 UNMEASURED = {False: NO_CHECKS, True: NO_CHECKS}
 
+# Each bar stacks its stages: every piece starts where the one below it ends.
 EXPECTED_STAGES = {
-    "full": _stages([1, 3], [[10, 20], [1, 2], [3, 4], [6, 14]], 40, _count("2", 1, 40 * 1.05)),
+    "full": _stages(
+        [1, 3],
+        [[10, 20], [1, 2], [3, 4], [6, 14]],
+        40,
+        _count("2", 1, 40 * 1.05),
+        [
+            *[_piece(1, 0, 10, E, E0), _piece(3, 0, 20, E, None)],
+            *[_piece(1, 10, 11, L, L0), _piece(3, 20, 22, L, None)],
+            *[_piece(1, 11, 14, C, C0), _piece(3, 22, 26, C, None)],
+            *[_piece(1, 14, 20, W, W0), _piece(3, 26, 40, W, None)],
+        ],
+    ),
     "missing": NOTHING,
     "not a table": NOTHING,
     "empty": NOTHING,
-    # A part of another length than the first counts as zeros; a count past the last block is left out.
-    "wrong length": _stages([1, 3], [[10, 20], [0, 0], [3, 4], [6, 14]], 38, _count("2", 1, 38 * 1.05)),
-    "all zero": _stages([1], [[0], [0], [0], [0]], 1, _count("1", 1, 1.05)),
+    # A part of another length than the first counts as zeros, and zeros draw no piece;
+    # a count past the last block is left out.
+    "wrong length": _stages(
+        [1, 3],
+        [[10, 20], [0, 0], [3, 4], [6, 14]],
+        38,
+        _count("2", 1, 38 * 1.05),
+        [
+            *[_piece(1, 0, 10, E, E0), _piece(3, 0, 20, E, None)],
+            *[_piece(1, 10, 13, C, C0), _piece(3, 20, 24, C, None)],
+            *[_piece(1, 13, 19, W, W0), _piece(3, 24, 38, W, None)],
+        ],
+    ),
+    "all zero": _stages([1], [[0], [0], [0], [0]], 1, _count("1", 1, 1.05), []),
 }
 EXPECTED_CHECKS = {
     "full": _checks(
         4,
         [2, 6],
         [[8, 4], [5, 10]],
-        10,
-        [_count("1/3", 2, 10 * 1.08, "red"), _count("0/2", 6, 10 * 1.08)],
+        [("1/3", 2, "red"), ("0/2", 6, "gray")],
+        [
+            _piece(2, 0, 8, M, LOCAL),
+            _piece(6, 0, 4, M, None),
+            _piece(2, 8, 13, B, CI),
+            _piece(6, 4, 14, B, None),
+        ],
     ),
     "missing": UNMEASURED,
     "not a table": UNMEASURED,
     "empty": UNMEASURED,
-    # A short series is handed over as it is, and only blocks with both numbers get a mark.
-    "wrong length": _checks(2, [1, 3], [[8, 4], [5]], 8, [_count("0/3", 1, 8 * 1.08)]),
-    "all zero": _checks(2, [1], [[0], [0]], 1, []),
+    # A short series is handed over as it is: it draws nothing where it ends,
+    # and only blocks with both numbers get a mark.
+    "wrong length": _checks(
+        2,
+        [1, 3],
+        [[8, 4], [5]],
+        [("0/3", 1, "gray")],
+        [_piece(1, 0, 8, M, LOCAL), _piece(3, 0, 4, M, None), _piece(1, 8, 13, B, CI)],
+    ),
+    "all zero": _checks(2, [1], [[0], [0]], [], []),
 }
 
 

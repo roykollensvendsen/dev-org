@@ -25,7 +25,7 @@ from textual.widgets import OptionList, Static
 from textual_plotext import PlotextPlot
 
 from dev_org.entries.tui import stats_box
-from dev_org.entries.tui.stats_charts import DRAWERS, NOTES
+from dev_org.entries.tui.stats_charts import DRAWERS, NOTES, draw_merged_bars
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -157,8 +157,7 @@ def draw_merges(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
     merges: Any = doc.get("merges") if isinstance(doc.get("merges"), dict) else {}
     per_hour = [int(n) for n in merges.get("per_hour", [])]
     if not curve:
-        plt.bar([i + 0.5 for i in range(len(per_hour))], per_hour, label="merged in the hour", width=0.8)
-        plt.ylabel("merged")
+        draw_merged_bars(plot, per_hour)
         return
     start, hours = _span(doc)
     times = [t for t in (_when(a) for a in merges.get("at", [])) if t]
