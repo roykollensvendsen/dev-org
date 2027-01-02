@@ -14481,5 +14481,6 @@
     "src/dev_org/entries/tui/tests/test_stats_models_live_trace.py::test_a_live_shaped_pull_request_stands_under_its_engine_and_the_model_its_usage_names": 0.045,
     "src/dev_org/entries/tui/tests/test_stats_models_live_trace.py::test_a_model_the_session_start_names_comes_before_the_usage": 0.04,
     "src/dev_org/entries/tui/tests/test_stats_models_live_trace.py::test_the_model_is_unknown_only_when_neither_the_start_nor_the_usage_names_one": 0.03,
+    "src/dev_org/entries/tui/tests/test_stats_models_live_trace.py::test_the_trace_reader_keeps_the_usage_that_names_the_model": 0.05,
     "src/dev_org/entries/tui/tests/test_stats_models_live_trace.py::test_usage_of_another_attempt_never_names_this_attempts_model": 0.03
 }
