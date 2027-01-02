@@ -45,24 +45,29 @@ class CreatedThings:
 
     def owns(self, kind: str, issue: str, identifier: str) -> bool:
         """Whether the record proves dev-org created this thing."""
+        return issue in self.issues_of(kind, identifier)
+
+    def issues_of(self, kind: str, identifier: str) -> set[str]:
+        """Every issue the record names for this thing; empty when none does."""
         try:
             raw = self.path.read_text(encoding="utf-8")
         except FileNotFoundError:
-            return False
+            return set()
+        issues: set[str] = set()
         for line in raw.splitlines():
-            if not line.strip():
-                continue
-            try:
-                item = json.loads(line)
-            except ValueError:
-                continue
-            if (
-                item.get("kind") == kind
-                and item.get("issue") == issue
-                and item.get("identifier") == identifier
-            ):
-                return True
-        return False
+            item = _parsed(line)
+            if item.get("kind") == kind and item.get("identifier") == identifier:
+                issues.add(str(item.get("issue") or ""))
+        return issues
+
+
+def _parsed(line: str) -> dict[str, object]:
+    """One record line as a mapping; an empty or broken line reads as empty."""
+    try:
+        item = json.loads(line)
+    except ValueError:
+        return {}
+    return item if isinstance(item, dict) else {}
 
 
 __all__ = ["CREATED_FILENAME", "LOCAL_BRANCH", "REMOTE_BRANCH", "WORKING_COPY", "CreatedThings"]
