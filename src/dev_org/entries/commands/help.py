@@ -292,6 +292,21 @@ def not_built_block() -> str:
     return "Named by the specification, not built yet:\n" + "\n".join(lines) + "\n" if lines else ""
 
 
+def not_built_page(name: str) -> str:
+    """The help page ``dev-org <name> --help`` prints for a command not built yet (CLI-R32).
+
+    The command has no parser of its own, so the page is its written purpose
+    with the mark, its usage, then its examples, exit codes and see-also.
+    """
+    parts = [
+        f"{_COMMAND_HELP[name]['purpose']} (not built yet)",
+        f"usage: dev-org {name}",
+        examples_block(name),
+        _closing(name),
+    ]
+    return "\n\n".join(part for part in parts if part)
+
+
 def exit_codes(name: str) -> tuple[tuple[int, str], ...]:
     """Each exit code ``name`` can answer with and its meaning, as its help says them.
 
@@ -431,6 +446,7 @@ __all__ = [
     "not_built",
     "not_built_block",
     "not_built_commands",
+    "not_built_page",
     "old_name_warning",
     "old_option_warning",
     "ordered_page",
