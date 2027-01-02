@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from dev_org.core.board.loop import keep
+from dev_org.core.delivery.attempts import attempt_claim
 from dev_org.core.delivery.attempts import fetch_retry as fr
 from dev_org.core.delivery.workspace.workspace import housekeeping
 from dev_org.core.delivery.workspace.workspace_prepare import clear_leftover
@@ -209,6 +210,7 @@ def ensure_worktree(checkout: Checkout, setup: WorktreeSetup, branch: str) -> No
         setup.guard(branch)
         return
     setup.guard(branch)
+    refuse_folder_of_live_issue(worktree, branch, setup.claims_dir())
     roots = {"state_root": forms.state_dir(), "claims_root": setup.claims_dir()}
     clear_leftover(worktree, **roots, owner=setup.owner, emit=checkout.emit)
     if checkout.git("branch", "--list", branch).strip():
@@ -270,6 +272,27 @@ def refuse_held_copy(worktree: pathlib.Path, branch: str, listed: str) -> None:
         if entry["path"] == worktree and entry["locked"]:
             holder = entry.get("lock_reason") or "a live delivery"
             refuse_held_branch(worktree, branch, why=f"{holder} holds its working copy (git worktree lock)")
+
+
+def refuse_folder_of_live_issue(worktree: pathlib.Path, branch: str, claims_root: pathlib.Path) -> None:
+    """Refuse a new working copy in a folder another issue's live delivery has recorded (DEL-R30).
+
+    The record of created things names the issue each folder was made for
+    (DEL-R36); the claim says whether that issue's delivery is still alive.
+    The error names both issues, so a person sees which deliveries collided.
+    """
+    mine = issue_number_from_branch(branch) or ""
+    for other in sorted(CreatedThings(forms.state_dir()).issues_of(WORKING_COPY, str(worktree))):
+        holder = attempt_claim.live_holder(claims_root, f"GH-{other}") if other != mine else None
+        if holder is None:
+            continue
+        message = (
+            f"working folder {worktree} is recorded for issue #{other}, whose live "
+            f"delivery {holder.attempt_id} still uses it, so issue #{mine or branch} "
+            "may not create its working copy there (DEL-R30). Let that delivery "
+            "finish, then retry."
+        )
+        raise DeliveryError(message, reason="branch_held_live")
 
 
 def clear_stale_branch_holder(checkout: Checkout, *, branch: str, target: pathlib.Path, listed: str) -> None:

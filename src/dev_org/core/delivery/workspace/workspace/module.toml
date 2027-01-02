@@ -13,6 +13,7 @@ uses = [
     "dev_org.core.merge.drafts.draft_retry",
     "dev_org.model.contracts.adapter_contracts",
     "dev_org.core.delivery.attempts.fetch_retry",
+    "dev_org.core.delivery.attempts.attempt_claim",
     "dev_org.model.results.conflict_end",
     "dev_org.core.merge.drafts.ready_pr_guard",
     "dev_org.core.merge.gate.rebase_handback",
