@@ -94,10 +94,10 @@ def test_a_stop_marker_holds_the_loop_down_after_a_restart() -> None:
 @pytest.mark.usefixtures("home")
 def test_the_service_names_the_installed_program_never_a_checkout() -> None:
     """An installed copy names its own Python; this test's checkout writes no service at all."""
-    installed = {"install_kind": "installed", "install_path": "/x", "install_commit": None}
+    installed = pathlib.Path("/home/op/.local/share/uv/tools/dev-org/lib/python3.14/site-packages/dev_org")
     assert keeper_unit.installed_python(installed) == pathlib.Path(sys.executable)
-    checkout = {"install_kind": "checkout", "install_path": "/src", "install_commit": "abc"}
-    assert keeper_unit.installed_python(checkout) is None
+    assert keeper_unit.installed_python(pathlib.Path("/src/dev-org/src/dev_org")) is None
     assert install_copy.install_facts()["install_kind"] == "checkout"
+    assert keeper_unit.installed_python() is None
     assert keeper_unit.ensure_service() is None
     assert not keeper_unit.service_path().exists()
