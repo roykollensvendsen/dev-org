@@ -23,7 +23,7 @@ from pathlib import Path
 import _pg
 import psycopg
 import pytest
-from psycopg import conninfo
+from psycopg import conninfo, sql
 
 from dev_org.entries.cli import cli_shell, durable_store
 from dev_org.entries.commands import backup as backup_command
@@ -362,6 +362,45 @@ def test_backup_restores_into_a_fresh_database_and_finds_the_same_rows(
             assert fresh.get_wait_condition("t-1").sha == "abc"  # type: ignore[union-attr]
             assert [e.id for e in fresh.events_for_task("t-1")] == ["ev-1"]
             assert fresh.get_knowledge_record("k-1").problem == "p"  # type: ignore[union-attr]
+    finally:
+        _pg.drop_disposable_dsn(fresh_dsn)
+
+
+def _row_counts(dsn: str) -> dict[str, int]:
+    """How many rows each store table holds in the database at ``dsn``."""
+    count = sql.SQL("SELECT count(*) FROM {}")
+    with psycopg.connect(dsn) as conn:
+        rows = {table: conn.execute(count.format(sql.Identifier(table))).fetchone() for table in STORE_TABLES}
+    return {table: row[0] if row else 0 for table, row in rows.items()}
+
+
+def test_backup_restores_into_an_empty_database_no_store_ever_opened(
+    service: BackupService, pg_test_dsn: str
+) -> None:
+    """A dump restores into a brand-new, empty database that no store has prepared (issue #6926).
+
+    A recovery onto a new server starts from nothing: no ``PostgresStore`` has
+    created the tables or the trigger functions there. The dump alone must be
+    enough, so every store table comes back holding the rows the source held.
+    """
+    with psycopg.connect(pg_test_dsn) as conn:
+        source = PostgresStore(conn)
+        _pg.wipe(pg_test_dsn)
+        _fill_every_entity(source)
+    expected = _row_counts(pg_test_dsn)
+    host_path, container_dump = _backup_in_container(service, "empty", pg_test_dsn)
+
+    fresh_dsn = _pg.create_disposable_dsn()
+    if fresh_dsn is None:
+        pytest.skip("a second disposable database could not be provisioned")
+    try:
+        _docker("cp", str(host_path), f"{CONTAINER}:{container_dump}")
+        pgpass = _container_pgpass(service, _container_dsn(fresh_dsn))
+        result = service.restore(dsn=_container_dsn(fresh_dsn), path=Path(container_dump), pgpass_file=pgpass)
+
+        assert result.restored is True
+        assert _row_counts(fresh_dsn) == expected
+        assert expected["devorg_events"] == 1
     finally:
         _pg.drop_disposable_dsn(fresh_dsn)
 
