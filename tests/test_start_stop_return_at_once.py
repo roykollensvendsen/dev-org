@@ -127,7 +127,8 @@ def test_start_on_a_running_loop_says_so_at_once_and_exits_zero(
     code, took, lines = _timed(["start"], capsys)
     assert code == 0
     assert took < AT_ONCE_S
-    assert lines[-1] == "dev-org start: the loop is already running"
+    assert lines[-1].startswith("dev-org start: the loop is already running since ")
+    assert lines[-1].endswith("; nothing was started")
     assert _stored_state() == "running"
 
 
