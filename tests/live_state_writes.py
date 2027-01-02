@@ -99,6 +99,7 @@ class Record:
     writer: str = ""
     unnamed_why: str = ""
     known_writer: bool = False
+    real_home: tuple[str, ...] = ()
 
 
 #: What a change found by comparing the folders says when no child of a test was alive.
@@ -223,6 +224,12 @@ def name_commands(paths: list[str], commands: tuple[str, ...]) -> None:
     """
     if commands:
         _add_to_snapshot_only(paths, commands=tuple(commands))
+
+
+def name_real_home(paths: list[str], tests: tuple[str, ...]) -> None:
+    """Mark the tests whose non-Python child ran with the operator's real ``HOME`` (issue #5154)."""
+    if tests:
+        _add_to_snapshot_only(paths, real_home=tuple(tests))
 
 
 def name_writer(path: str, writer: str, why: str) -> None:
@@ -391,7 +398,26 @@ def _who(record: Record) -> str:
         others = [name for name in everyone.split(", ") if name not in (record.writer, _NO_SUSPECT)]
         return f"wrote: {record.writer}; also running: {', '.join(others) or 'none'}"
     why = f"; not narrowed: {record.unnamed_why}" if record.unnamed_why else ""
-    return f"suspects: {everyone}{why}"
+    return f"{_real_home_first(record) or 'suspects: ' + everyone}{why}"
+
+
+#: How the report marks a suspect whose child ran with the operator's real ``HOME`` (issue #5154).
+REAL_HOME_MARK = "real home"
+
+
+def _real_home_first(record: Record) -> str:
+    """The suspects with the real-home ones first and marked, one of them named as writer; or nothing.
+
+    Most children find a throwaway home through the environment, so a child
+    that still had the operator's own ``HOME`` is the likely writer.
+    """
+    if not record.real_home:
+        return ""
+    marked = [f"{name} ({REAL_HOME_MARK})" for name in sorted(record.real_home)]
+    rest = [name for name in suspect_names(record) if name not in record.real_home]
+    if len(marked) == 1:
+        return f"writer: {marked[0]}; other suspects: {', '.join(rest) or 'none'}"
+    return "suspects: " + ", ".join([*marked, *rest])
 
 
 def _single_starter(record: Record) -> str:

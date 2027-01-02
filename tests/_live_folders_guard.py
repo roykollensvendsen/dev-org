@@ -236,6 +236,7 @@ def judge(
     lives = child_process_starts.lifetimes()
     gits = git_runs.take()
     journal = [*gits, *git_runs.take_journal()]
+    real_home = child_process_starts.take_real_home()
     taken = tuple(sorted({*child_process_starts.take(), *child_process_starts.take_child_starts()}))
     commands = child_process_starts.take_commands()
     if before == after:
@@ -244,6 +245,7 @@ def judge(
     found = report_changes(test, before, after, candidates, live)
     paths = [line.split(" ", 1)[1] for line in found]
     live_state_writes.name_starters(paths, taken)
+    live_state_writes.name_real_home(paths, real_home)
     name_commands(paths, after, commands, journal)
     text = message(test, found, candidates)
     if taken:
