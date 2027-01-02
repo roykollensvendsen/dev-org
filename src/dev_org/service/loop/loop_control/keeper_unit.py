@@ -16,13 +16,9 @@ from __future__ import annotations
 
 import pathlib
 import sys
-from typing import TYPE_CHECKING
 
 from dev_org.foundation.state import forms
 from dev_org.service.loop.loop_control import install_copy
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 #: The service's file name in the user's service folder.
 SERVICE_NAME = "dev-org-keeper.service"
@@ -84,10 +80,18 @@ def enable(path: pathlib.Path) -> None:
     link.symlink_to(path)
 
 
-def installed_python(facts: Mapping[str, object] | None = None) -> pathlib.Path | None:
-    """The Python of the installed program this process runs, or None from a checkout."""
-    found = facts if facts is not None else install_copy.install_facts()
-    if found.get("install_kind") != "installed":
+def _in_site_packages(package_dir: pathlib.Path) -> bool:
+    """Whether the package folder lies in a ``site-packages`` folder, as an installed copy does."""
+    return "site-packages" in package_dir.resolve().parts
+
+
+def installed_python(package_dir: pathlib.Path | None = None) -> pathlib.Path | None:
+    """The Python of the installed program this process runs, or None from a checkout.
+
+    The answer is read from where the package lies, never by asking git, so
+    ``dev-org start`` starts no child process to find it (CLI-R26).
+    """
+    if not _in_site_packages(package_dir or install_copy.PACKAGE_DIR):
         return None
     return pathlib.Path(sys.executable)
 
