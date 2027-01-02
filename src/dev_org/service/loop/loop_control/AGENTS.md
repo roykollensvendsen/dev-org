@@ -16,6 +16,7 @@ whether it should run, looks once at the board, and restarts after work has fini
 - `restart_range.py`: the same answer over a commit range, which the loop and the night watch both ask.
 - `checks_pause.py`: the broken-checks pause, which `start` lifts once main passes.
 - `refusal_pause.py`: a provider refusal's pause, which `start` lifts before a reset.
+- `pause_retest.py`: what `start` says when it tests a paused loop's cause again (DEL-R9).
 - `pause.py`: `dev-org pause` and `resume`, the operator's pause the night watch honours.
 - `machine_room.py`: the machine's room for deliveries and its disk space.
 - `keeper.py`: `dev-org keep` starts a lost loop within 60 s from the lock and stop marker (DEL-R17).
@@ -33,8 +34,7 @@ whether it should run, looks once at the board, and restarts after work has fini
 
 ## The stored run state
 
-- **Where**: `loop-state.json` in the same folder: `running` or `stopped`, and
-  since when. A missing or unreadable file means `running`.
+- **Where**: `loop-state.json` in the same folder: `running` or `stopped`, and since when; a missing or unreadable file means `running`.
 - **Written by** `start_loop` and `stop_loop`; asking twice changes nothing.
 - **Read by** those two and `StoppedHold`, which merging and board reads pass
   through: `stopped` holds both, also in a loop the night watch started again.
