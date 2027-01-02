@@ -26,6 +26,7 @@ This folder grades every module, layer and the whole system for code quality, ke
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
 - `propagation.py`: how many modules each module depends on, and the propagation cost the system's coupling grade comes from.
 - `unreached.py`: the source files that no entry file reaches by its imports, a warning count that has no grade.
+- `module_folders.py`: whether each module's folder holds its own tests, rules page, docs and agent file, and the share of test files inside module folders.
 - `edges.py`: the import edges whose removal alone lowers propagation cost most, and the names that cross each.
 - `trial.py`: tries a named change on the import graph (cut an import, join or divide modules) and says what it would cause, changing no file.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.
@@ -33,7 +34,6 @@ This folder grades every module, layer and the whole system for code quality, ke
 - `self_reviews.py`: how the deliveries' self-reviews of the last 14 days ended, from the trace.
 - `delivery_effect.py`: for the whole system, modules touched, first CI red and attempts per merged delivery, this week and last.
 - `groom.py`: files and closes the cleanup issues from the worst graded finding.
-- `module.toml`: what the folder may import, and that this page is its guide.
 
 ## How a measurement becomes a grade and a history
 
@@ -49,7 +49,7 @@ This folder grades every module, layer and the whole system for code quality, ke
 
 ## What it may use
 
-Only what `uses` in `module.toml` lists: the agents' engine contract, the runner to read git, and the folder names in `foundation/state/forms.py`. Never any other core module; `tests/test_architecture.py` refuses such an import.
+Only what `uses` in `module.toml` lists, the file that also names this page as the folder's guide: the agents' engine contract, the runner to read git, and the folder names in `foundation/state/forms.py`. Never any other core module; `tests/test_architecture.py` refuses such an import.
 
 ## Skills it loads
 

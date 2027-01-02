@@ -19,6 +19,7 @@ from dev_org.core.observe.quality.quality import groom as _groom
 from dev_org.core.observe.quality.quality import history as _history
 from dev_org.core.observe.quality.quality import jobs as _jobs
 from dev_org.core.observe.quality.quality import measure as _measure
+from dev_org.core.observe.quality.quality import module_folders as _module_folders
 from dev_org.core.observe.quality.quality import moved_upward as _moved_upward
 from dev_org.core.observe.quality.quality import profile as _profile
 from dev_org.core.observe.quality.quality import project_store as _project_store
@@ -40,6 +41,7 @@ __all__ = [
     "CHANGE_DAYS",
     "DOCUMENTS_DIR",
     "HISTORY_FILE",
+    "MODULE_FOLDERS",
     "WHOLE_STORE",
     "JobInputs",
     "Profile",
@@ -65,6 +67,8 @@ __all__ = [
     "load_profile",
     "mark_painful",
     "measure",
+    "module_folders",
+    "module_folders_line",
     "module_jobs",
     "module_of",
     "module_trend",
@@ -141,6 +145,20 @@ def costly_edges_section(facts: Iterable[FileFacts], profile: Profile = CLEAN) -
 def kept_costly_edges(doc: Mapping[str, Any]) -> tuple[list[_edges.Edge], dict[str, str]]:
     """The costliest import edges and module files a kept document holds; none when it predates them."""
     return _edges.kept(doc)
+
+
+#: The document's field of how much each module's folder holds of its own (issue #5856).
+MODULE_FOLDERS = _module_folders.FIELD
+
+
+def module_folders(checkout: Path) -> dict[str, Any]:
+    """How much each module's folder in ``checkout`` holds of its own, with totals and the tests' share."""
+    return _module_folders.measure(checkout)
+
+
+def module_folders_line(part: Mapping[str, Any] | None) -> str:
+    """The one line of the module folders' totals, as ``dev-org quality`` prints it."""
+    return _module_folders.totals_line(dict(part) if part else None)
 
 
 def module_of(rel: Path, profile: Profile = CLEAN) -> str:
