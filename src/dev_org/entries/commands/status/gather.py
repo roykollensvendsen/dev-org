@@ -436,9 +436,8 @@ def _place_running(
     if stage == "opened":
         return "checking", (issue, attempt, "checking")
     if stage != "finishing" and not _lane_running(store, attempt, now=now, answers=answers):
-        # A stale session a restart left behind: the newest lifecycle marker
-        # closed it, so it is not a running lane (t-GH-607). It waits in NEXT
-        # for a pick, never counted as running capacity.
+        # A stale session a restart left behind, closed by the newest lifecycle
+        # marker (t-GH-607): it waits in NEXT, never counted as running capacity.
         return "next", (issue, attempt, "stale")
     seen = _seam("_last_sign")(store, attempt)
     silent = seen is not None and (now - seen) >= cli_view.QUIET_AFTER
