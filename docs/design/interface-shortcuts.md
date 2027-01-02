@@ -57,7 +57,7 @@ Rust coverage helper into one folder, as `agents.quality_rust.coverage`.
 | --- | --- | --- | --- | --- | --- |
 | Engine contract | `entries.cli.cli_shell` | `src/dev_org/entries/cli/cli_shell.py` | 25 | `agents.protocol.ATTEMPT_ENV` | `model.contracts.adapter_contracts` |
 | Board and issues | `entries.commands.approve` | `src/dev_org/entries/commands/approve.py` | 39 | `gateway.github.GitHubAdapter` | `service.hosts.board_wiring` |
-| Board and issues | `entries.commands.audit` | `src/dev_org/entries/commands/audit.py` | 38 | `gateway.board_dir.BoardDirAdapter` | `service.hosts.board_wiring` |
+| Board and issues | `entries.commands.audit` | `src/dev_org/entries/commands/audit/board_pass.py` | 38 | `gateway.board_dir.BoardDirAdapter` | `service.hosts.board_wiring` |
 | Board and issues | `entries.commands.work.evidence_split` | `src/dev_org/entries/commands/work/evidence_split.py` | 20 | `gateway.github.GitHubAdapter` | `service.hosts.board_wiring` |
 | Board and issues | `entries.cli.iteration` | `src/dev_org/entries/cli/iteration.py` | 24 | `gateway.github.GitHubAdapter` | `service.hosts.board_wiring` |
 | Board and issues | `entries.commands.ready_check` | `src/dev_org/entries/commands/ready_check.py` | 22 | `gateway.dependency_reads` | `service.hosts.board_wiring` |
