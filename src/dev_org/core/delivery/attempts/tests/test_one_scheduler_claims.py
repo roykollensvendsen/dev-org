@@ -93,3 +93,11 @@ def test_a_third_command_taking_a_claim_is_named_by_file_and_line(tmp_path: Path
     (folder / "tests" / "test_claim.py").write_text("attempt_claim.take(root)\n", encoding="utf-8")
 
     assert _claimers(folder, tmp_path) == ["src/dev_org/bare.py:1", "src/dev_org/rogue.py:3"]
+
+
+def test_the_attempts_guide_names_the_check_and_sends_new_callers_to_the_scheduler() -> None:
+    guide = (Path(__file__).resolve().parents[1] / "AGENTS.md").read_text(encoding="utf-8")
+    prose = " ".join(guide.split())
+    assert "attempts/tests/test_one_scheduler_claims.py" in prose
+    assert "must be a request to the scheduler" in prose
+    assert "Never add a new caller to that list to get around the test" in prose
