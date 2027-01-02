@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from dev_org.foundation.archive.backlog.fill import StoredIssue, close_missing
+from dev_org.foundation.archive.backlog.fill import close_missing, stored_issue
 from dev_org.foundation.archive.backlog.fill import fill as fill_backlog
 from dev_org.service.hosts.hub_store import UNREACHABLE
 
@@ -48,7 +48,7 @@ def loop_backlog_fill(
         if store is None:
             on_event("backlog.fill_failed", {"reason": "the backlog store is unreachable"})
             return
-        stored = [record for record in map(_stored, issues) if record is not None]
+        stored = [record for record in map(stored_issue, issues) if record is not None]
         try:
             now = datetime.now(UTC)
             fill_backlog(store, stored, at=now)
@@ -57,27 +57,6 @@ def loop_backlog_fill(
             on_event("backlog.fill_failed", {"error": str(error)})
 
     return _keep
-
-
-def _stored(issue: BoardIssue) -> StoredIssue | None:
-    """One open issue as the backlog fill stores it, or None for one that is no task.
-
-    An issue without a number is none, and neither is one from outside that
-    waits in the inbox until the owner accepts it (issue #4607).
-    """
-    if issue.in_inbox:
-        return None
-    try:
-        number = int(issue.external_id.removeprefix("GH-"))
-    except ValueError:
-        return None
-    return StoredIssue(
-        number=number,
-        title=issue.title,
-        text=issue.body,
-        labels=tuple(issue.labels),
-        dependencies=tuple(f"t-GH-{dependency}" for dependency in issue.dependencies),
-    )
 
 
 __all__ = ["loop_backlog_fill"]

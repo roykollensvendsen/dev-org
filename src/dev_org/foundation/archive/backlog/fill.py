@@ -14,12 +14,12 @@ and the store's own ``save_backlog_task`` records the change (issue #4286).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from dev_org.foundation.state.models import BacklogTask
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable
+    from collections.abc import Collection, Iterable, Mapping
     from datetime import datetime
 
     from dev_org.foundation.state.models import BacklogChange
@@ -57,6 +57,55 @@ class StoredIssue:
     def id(self) -> str:
         """The task's own ID, ``t-GH-<number>``, matching the loop's event ID."""
         return f"t-GH-{self.number}"
+
+
+class OpenIssue(Protocol):
+    """What an open issue read from the board offers, as the loop's ``BoardIssue`` does."""
+
+    @property
+    def external_id(self) -> str:
+        """The issue's number in the tracker, with or without a ``GH-`` prefix."""
+
+    @property
+    def title(self) -> str:
+        """The issue's title."""
+
+    @property
+    def body(self) -> str:
+        """The issue's text."""
+
+    @property
+    def labels(self) -> Collection[str]:
+        """The issue's labels, in no order."""
+
+    @property
+    def dependencies(self) -> Mapping[str, str]:
+        """The issue numbers it waits on, each with its state."""
+
+    @property
+    def in_inbox(self) -> bool:
+        """Whether it waits in the inbox for the owner's acceptance."""
+
+
+def stored_issue(issue: OpenIssue) -> StoredIssue | None:
+    """One open issue as the fill stores it, or None for one that is no task.
+
+    An issue without a number is none, and neither is one from outside that
+    waits in the inbox until the owner accepts it (issue #4607).
+    """
+    if issue.in_inbox:
+        return None
+    try:
+        number = int(issue.external_id.removeprefix("GH-"))
+    except ValueError:
+        return None
+    return StoredIssue(
+        number=number,
+        title=issue.title,
+        text=issue.body,
+        labels=tuple(issue.labels),
+        dependencies=tuple(f"t-GH-{dependency}" for dependency in issue.dependencies),
+    )
 
 
 def task_for(issue: StoredIssue) -> BacklogTask:
@@ -129,9 +178,11 @@ __all__ = [
     "DEFAULT_PRIORITY",
     "PRIORITY_LABELS",
     "TRACKER",
+    "OpenIssue",
     "StoredIssue",
     "close_missing",
     "fill",
     "priority_of",
+    "stored_issue",
     "task_for",
 ]
