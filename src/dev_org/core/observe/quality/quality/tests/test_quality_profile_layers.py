@@ -46,6 +46,11 @@ def test_every_top_module_has_its_layer_in_the_map() -> None:
     )
 
 
+def test_the_memory_reader_sits_in_the_support_layer() -> None:
+    """The memory reader imports nothing from dev-org, so it sits with its support neighbours (issue #6885)."""
+    assert CLEAN.members["foundation.support.memory_jump"] == "support"
+
+
 def test_the_decouple_skill_asks_for_the_layer_and_both_measures() -> None:
     """A moved module gets its layer in the same pull request; cost and grade are read before and after."""
     text = " ".join((PACKAGE.parent.parent / "skills" / "dev-org-decouple" / "SKILL.md").read_text().split())
