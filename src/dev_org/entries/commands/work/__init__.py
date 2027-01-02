@@ -705,6 +705,7 @@ def wire_steps(loop: BoardLoop, repo: str) -> None:
         # A PR red only from main is brought up to date once main is fixed (issue #3346).
         lambda red: merge_step_wiring.branch_update_on(board)("", red.pr),
         service.CONFIG_DIR / "follow.jsonl",
+        owner=repo.split("/", maxsplit=1)[0],  # only the operator's change request goes back (GIT-R28)
     )
     # An issue whose drafts keep failing the same test names it, then is held (issue #1560).
     loop.fetch = loop_handback.remembering_failures(loop.fetch, board, loop.on_event)
