@@ -64,6 +64,36 @@ class OneTab(App[None]):
         yield StatsTab()
 
 
+#: One way to draw the tab: the document read (None while it is still being read), chart, window, curve.
+Case = tuple[dict[str, object] | None, int, int, bool]
+
+
+def _shown_all(monkeypatch: pytest.MonkeyPatch, cases: list[Case]) -> list[Shown]:
+    """Draw the tab once for each case in turn, in one app: starting an app costs a tenth of a second."""
+    recorder = Recorder()
+    monkeypatch.setattr(PlotextPlot, "plt", recorder)
+    monkeypatch.setattr(stats_box, "panel", lambda _doc: BOX)
+
+    async def go() -> list[Shown]:
+        app = OneTab()
+        shown: list[Shown] = []
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            tab = app.query_one(StatsTab)
+            for doc, chart, window, curve in cases:
+                tab.chart, tab.window, tab.curve = chart, window, curve
+                tab.docs.clear()
+                if doc is not None:
+                    tab.docs[stats.WINDOWS[window]] = doc
+                recorder.calls = []
+                tab.draw()
+                note = str(tab.query_one("#stats_note", Static).content)
+                shown.append((note, tab.query_one("#plot", PlotextPlot).display, recorder.calls))
+        return shown
+
+    return asyncio.run(go())
+
+
 def _shown(
     monkeypatch: pytest.MonkeyPatch,
     doc: dict[str, object] | None,
@@ -73,24 +103,7 @@ def _shown(
     curve: bool = False,
 ) -> Shown:
     """Draw the tab once with ``doc`` as the document read; None while it is still being read."""
-    recorder = Recorder()
-    monkeypatch.setattr(PlotextPlot, "plt", recorder)
-    monkeypatch.setattr(stats_box, "panel", lambda _doc: BOX)
-
-    async def go() -> Shown:
-        app = OneTab()
-        async with app.run_test() as pilot:
-            await pilot.pause()
-            tab = app.query_one(StatsTab)
-            tab.chart, tab.window, tab.curve = chart, window, curve
-            if doc is not None:
-                tab.docs[stats.WINDOWS[window]] = doc
-            recorder.calls.clear()
-            tab.draw()
-            note = str(tab.query_one("#stats_note", Static).content)
-            return note, tab.query_one("#plot", PlotextPlot).display, recorder.calls
-
-    return asyncio.run(go())
+    return _shown_all(monkeypatch, [(doc, chart, window, curve)])[0]
 
 
 def _start(title: str) -> list[Call]:
@@ -102,16 +115,28 @@ def _names(calls: list[Call]) -> list[str]:
     return [name for name, _, _ in calls]
 
 
-def _check_without_a_chart(monkeypatch: pytest.MonkeyPatch) -> None:
+#: Every way the test below draws the tab, all in one app.
+CASES: dict[str, Case] = {
+    "reading": (None, MERGES, 0, False),
+    "unread": ({}, MERGES, 0, False),
+    "timed out": ({stats.TIMED_OUT: 120}, MERGES, 0, False),
+    "merges as bars": (DOC, MERGES, 1, False),
+    "merges as a curve": (DOC, MERGES, 0, True),
+    "checks as bars": (DOC, CHECKS, 2, False),
+    "checks as a curve": (DOC, CHECKS, 2, True),
+}
+
+
+def _check_without_a_chart(shown: dict[str, Shown]) -> None:
     """Still reading leaves the plot alone; a failed read shows an empty plot and says why."""
-    assert _shown(monkeypatch, None) == (READING, False, [])
+    assert shown["reading"] == (READING, False, [])
     empty = _start("Merges - last 24 h")
-    assert _shown(monkeypatch, {}) == ("No stats document could be read.", True, empty)
+    assert shown["unread"] == ("No stats document could be read.", True, empty)
     timed_out = "The stats command timed out after 120 s, so no stats document could be read."
-    assert _shown(monkeypatch, {stats.TIMED_OUT: 120}) == (timed_out, True, empty)
+    assert shown["timed out"] == (timed_out, True, empty)
 
 
-def _check_merges(monkeypatch: pytest.MonkeyPatch) -> None:
+def _check_merges(shown: dict[str, Shown]) -> None:
     # Merged per hour 1, 0, 2, 0, 0, 3: one bar in the middle of each hour that had any.
     tint = {"marker": "sd", "color": stats_charts.CYAN}
     drawn = [
@@ -124,17 +149,17 @@ def _check_merges(monkeypatch: pytest.MonkeyPatch) -> None:
         ("ylabel", ("merged",), {}),
         *TIME_AXIS,
     ]
-    assert _shown(monkeypatch, DOC, window=1) == (BOX, True, drawn)
-    note, _, calls = _shown(monkeypatch, DOC, curve=True)
+    assert shown["merges as bars"] == (BOX, True, drawn)
+    note, _, calls = shown["merges as a curve"]
     assert note == BOX
     assert _names(calls[2:-2]) == ["plot", "hline", "ylim", "ylabel"]
     assert calls[-2:] == TIME_AXIS
 
 
-def _check_another_chart(monkeypatch: pytest.MonkeyPatch) -> None:
+def _check_another_chart(shown: dict[str, Shown]) -> None:
     """The picked chart's own drawer runs, as bars or curves, and the time axis follows it."""
-    for curve, marker in ((False, "sd"), (True, "braille")):
-        note, on_screen, calls = _shown(monkeypatch, DOC, chart=CHECKS, window=2, curve=curve)
+    for case, marker in (("checks as bars", "sd"), ("checks as a curve", "braille")):
+        note, on_screen, calls = shown[case]
         assert (note, on_screen) == (BOX, True)
         assert calls[:2] == _start("Time in checks - last 7 days")
         assert (calls[2][0], calls[2][2]["marker"]) == ("plot", marker)
@@ -142,9 +167,10 @@ def _check_another_chart(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_tab_shows_the_same_in_every_case(monkeypatch: pytest.MonkeyPatch) -> None:
-    _check_without_a_chart(monkeypatch)
-    _check_merges(monkeypatch)
-    _check_another_chart(monkeypatch)
+    shown = dict(zip(CASES, _shown_all(monkeypatch, list(CASES.values())), strict=True))
+    _check_without_a_chart(shown)
+    _check_merges(shown)
+    _check_another_chart(shown)
 
 
 def test_a_chart_nobody_has_built_yet_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
