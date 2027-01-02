@@ -13,6 +13,8 @@ A new watch takes its red state from the journal, so the first green look after
 a restart still writes ``main.green`` (issue #6159).
 Just before it files, the watch asks again for an open issue of the same title,
 so two loops that see one red main file one issue (issue #6706).
+The older "Mend red main: <test>" title counts as the watch's own: it stops a
+second issue for its test, and a green run closes it (issue #6759).
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ import datetime as dt
 import json
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.merge.main_watch import main_watch, red_main_repeat
+from dev_org.core.merge.main_watch import main_watch, old_red_titles, red_main_repeat
 from dev_org.core.merge.main_watch.main_failures import FailureReader
 from dev_org.core.merge.main_watch.red_main_bound import UNKNOWN
 from dev_org.model.board.board import BoardIssue, slice_reasons
@@ -31,6 +33,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from dev_org.core.merge.main_watch.main_mend import MainMend
+    from dev_org.core.merge.main_watch.old_red_titles import OpenTitled
     from dev_org.core.merge.main_watch.red_main_bound import LaneRoom
     from dev_org.core.merge.main_watch.red_main_repeat import RepeatIssues
 
@@ -155,6 +158,8 @@ class MainWatchStep:
         self.room = room
         #: Set by the caller, so a red from a recently closed issue's test reopens it as flaky (issue #5827).
         self.repeat: RepeatIssues | None = None
+        #: Set by the caller, so a green main also closes the older "Mend red main" issues (issue #6759).
+        self.old_titles: OpenTitled | None = None
         #: The bound holding new work this look; None while the lanes keep working.
         self.bound: str | None = UNKNOWN
         self.on_event = on_event
@@ -234,10 +239,12 @@ class MainWatchStep:
         """Comment on an open issue of the same title instead of filing it again; False when none is open.
 
         The look began by asking for an open issue, but its reads since then take up to
-        a minute, and a second loop may have filed meanwhile (issue #6706).
+        a minute, and a second loop may have filed meanwhile (issue #6706). An open
+        "Mend red main" issue for the same test counts as the same issue (issue #6759).
         """
-        number = self.gateway.open_issue_titled(title)
-        if number is None:
+        twin = old_red_titles.twin_title(title)
+        number = self.gateway.open_issue_titled(title) or (twin and self.gateway.open_issue_titled(twin))
+        if not number:
             return False
         self.watch_issue = number
         self.gateway.add_issue_comment(number, main_watch.same_red_note(newest))
@@ -289,8 +296,11 @@ class MainWatchStep:
         """Close what a green main makes needless, free the mend, and say main is not red."""
         closed = self._close_issue(last_green, runs)
         reverts = self._close_reverts(last_green)
-        if was_red or closed or reverts:
-            extra = {"reverts_closed": reverts} if reverts else {}
+        old = self._close_old_titles(last_green)
+        if was_red or closed or reverts or old:
+            extra: dict[str, object] = {"reverts_closed": reverts} if reverts else {}
+            if old:
+                extra["old_closed"] = old
             self.on_event("main.green", {"held": False, "closed": closed, **extra})
         if self.mend is not None:
             self.mend.green(self.on_event)
@@ -362,6 +372,16 @@ class MainWatchStep:
         )
         self.on_event("main.green_flaky", {"issue": number, "tests": tests, "sha": green.sha})
         return True
+
+    def _close_old_titles(self, last_green: main_watch.MainRun | None) -> list[str]:
+        """Close each open "Mend red main" issue whose test passed in the green run (issue #6759)."""
+        if self.old_titles is None or last_green is None:
+            return []
+        return old_red_titles.close_old(
+            self.old_titles,
+            last_green,
+            lambda number, comment: self.gateway.close_main_issue(number, comment=comment),
+        )
 
     def _close_reverts(self, last_green: main_watch.MainRun | None) -> list[str]:
         """Close the watch's open reverts once a green run proves them needless (issue #3640)."""
