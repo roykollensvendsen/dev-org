@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, Self
 
 from dev_org.model.contracts.delivery_error import DeliveryRefusedError
 from dev_org.model.names.labels import ACCEPTED_LABEL, NEEDS_HUMAN_LABEL, PARTIAL_LABEL, READY_LABEL
@@ -328,3 +328,23 @@ def dead_hold_findings(
             )
         )
     return findings
+
+
+class BranchFiles(frozenset[str]):
+    """The files a pushed branch with no pull request changed, with the branch's name (issue #6869).
+
+    Every reader sees a plain file set; only the skip reason reads ``branch``.
+    """
+
+    branch: str
+
+    def __new__(cls, files: collections.abc.Iterable[str], branch: str = "") -> Self:
+        """A file set that remembers the branch that changed it."""
+        held = super().__new__(cls, files)
+        held.branch = branch
+        return held
+
+
+def branch_of(files: frozenset[str]) -> str:
+    """The branch that changed a file set, or empty when the set does not name one."""
+    return getattr(files, "branch", "")

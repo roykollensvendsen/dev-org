@@ -246,6 +246,13 @@ class BranchFileHolder(FileHolder, Protocol):
         ...
 
 
+def _branch_words(other: BranchFileHolder) -> str:
+    """The holding branch as a skip reason names it: its issue, and its name when known."""
+    words = f"#{other.external_id}'s pushed branch"
+    branch = getattr(other.branch_files, "branch", "")  # Set by board_holds.BranchFiles (issue #6869).
+    return f"{words} {branch}" if branch else words
+
+
 def branch_hold_reason(issue: FileHolder, board: collections.abc.Iterable[BranchFileHolder]) -> str | None:
     """Why another issue's pushed branch with no pull request holds this one, or None (issue #6854).
 
@@ -259,7 +266,7 @@ def branch_hold_reason(issue: FileHolder, board: collections.abc.Iterable[Branch
             continue
         path = shared_file(mine, other.branch_files)
         if path is not None:
-            return f"its expected files overlap #{other.external_id}'s pushed branch with no PR: {path}"
+            return f"its expected files overlap {_branch_words(other)} with no PR: {path}"
     return None
 
 

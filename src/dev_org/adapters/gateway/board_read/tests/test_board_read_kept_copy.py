@@ -13,6 +13,7 @@ import pytest
 from dev_org.adapters.gateway.board_read import kept_copy, reads
 from dev_org.foundation.state import forms
 from dev_org.model.board.board import BoardIssue
+from dev_org.model.board.board_holds import BranchFiles, branch_of
 from dev_org.model.contracts.delivery_error import DeliveryError
 
 if TYPE_CHECKING:
@@ -74,6 +75,21 @@ def test_the_kept_copy_keeps_the_files_an_open_pr_changed(
     copy = kept_copy.read_copy()
     assert copy is not None
     assert copy[0] == [issue]
+
+
+def test_the_kept_copy_keeps_a_bare_branchs_files_and_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #6869: a read from the copy still names the branch that holds the files."""
+    monkeypatch.setenv("DEVORG_STATE_DIR", str(tmp_path / "state"))
+    issue = BoardIssue(external_id="4", title="Four", branch_files=BranchFiles({"a.py"}, "devorg/4-four"))
+
+    kept_copy.keep([issue])
+
+    copy = kept_copy.read_copy()
+    assert copy is not None
+    assert copy[0] == [issue]
+    assert branch_of(copy[0][0].branch_files) == "devorg/4-four"
 
 
 def test_a_failed_read_picks_from_the_kept_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -8,6 +8,7 @@ import subprocess
 
 from dev_org.adapters.gateway.board_read import reads
 from dev_org.adapters.gateway.board_read.branch_reads import files_of_bare_branches
+from dev_org.model.board.board_holds import branch_of
 
 
 class _GitHub:
@@ -51,6 +52,7 @@ def test_the_board_read_gives_an_issue_the_files_its_bare_pushed_branch_changed(
 
     files = {issue.external_id: issue.branch_files for issue in issues}
     assert files == {"4": frozenset({"src/a.py", "src/b.py"}), "5": frozenset()}
+    assert branch_of(files["4"]) == "devorg/4-four"
     assert ["api", "repos/o/r/compare/main...devorg/4-four"] in [call[1:] for call in github.calls]
 
 
