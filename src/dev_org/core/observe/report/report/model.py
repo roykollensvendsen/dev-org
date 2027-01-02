@@ -11,7 +11,8 @@ The document's shape is fixed by the page: ``schema`` is
 ``generation``, ``written_at``, ``written_from``, ``say``, ``period``,
 ``specification``, ``decisions``, ``slices``, ``deliveries``,
 ``stopped_most``, ``step_ins``, ``examples``, ``blind_test``, ``defects``,
-``proposals`` and ``needs_you``. A count is an object such as ``{"value": 64, "was": 46}``:
+``proposals``, ``needs_you`` and ``counts``, the four counts of GEN-R42 in
+one place. A count is an object such as ``{"value": 64, "was": 46}``:
 ``was`` is left out when the report before has no such count, and is
 ``null`` when it said ``unknown``.
 
@@ -311,6 +312,20 @@ class Report:
                 "landed_with_no_repair": _ratio_out(self.landed_with_no_repair),
                 "settled_by_the_text": _ratio_out(self.settled_by_the_text),
             },
+            "counts": self._four_counts(),
+        }
+
+    def _four_counts(self) -> dict[str, object]:
+        """The four counts of GEN-R42, in its order; an unread one is ``null``.
+
+        They repeat numbers of other blocks, so a reader finds them in one
+        place; reading the document takes them from those blocks instead.
+        """
+        return {
+            "examples_target": _count_out(self.examples.target),
+            "open_decisions": _count_out(self.decisions.held),
+            "open_specification_defects": _count_out(self.defects.open),
+            "answers_settled_by_the_text": _ratio_out(self.blind_test.settled),
         }
 
     @classmethod
