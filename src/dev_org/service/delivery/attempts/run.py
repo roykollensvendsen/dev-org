@@ -29,7 +29,7 @@ from dev_org.foundation.state import forms
 from dev_org.model.contracts.delivery_error import DeliveryError, DeliveryRefusedError
 from dev_org.service import settings
 from dev_org.service.delivery import engine_facts
-from dev_org.service.delivery.attempts import dispatch, lease_takeover, trajrl_checks, trajrl_place
+from dev_org.service.delivery.attempts import dispatch, lease_takeover, node_work, trajrl_checks, trajrl_place
 from dev_org.service.delivery.attempts.records import issue_records
 from dev_org.service.hosts import gh_app_run, hub_facts
 from dev_org.service.journal.sinks import loop_journal
@@ -334,9 +334,7 @@ def _build_engine(run: _Run, durable_sink: Any) -> Any:
     )
     if not run.node_id or run.node_id == "local":
         return engine
-    dispatched = dispatch._dispatched_engine(
-        run.args, delegate=engine, node_id=run.node_id, remote_engine=dispatch._remote_engine
-    )
+    dispatched = engine_on_node(run.args, engine, run.node_id)
     if dispatched is None:
         run.journal.release(run.claim_key)
         loop_journal.journal_delivery_ended(
@@ -344,6 +342,17 @@ def _build_engine(run: _Run, durable_sink: Any) -> Any:
         )
         raise _Stop(1)
     return dispatched
+
+
+def engine_on_node(args: argparse.Namespace, engine: object, node_id: str) -> object | None:
+    """The engine sent to a rented node, its work checked on the hub; None when it cannot be sent.
+
+    The hub checks what the node sends back before anything is pushed (DEL-R57, issue #6839).
+    """
+    dispatched = dispatch._dispatched_engine(
+        args, delegate=engine, node_id=node_id, remote_engine=dispatch._remote_engine
+    )
+    return None if dispatched is None else node_work.CheckedNodeEngine(dispatched, node_id)
 
 
 def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
