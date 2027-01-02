@@ -377,6 +377,9 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
     # A late delivery still lints with dev-org's gate, unless the repository names its own (issue #5147).
     own_checks = settings.project_check_commands(run.args.repo)
     runner.lint_commands = () if own_checks else (seams.DELIVERY_LINT_COMMAND,)
+    # The changed files are linted before the full checks, a failure going back at once (issue #6329).
+    if not own_checks:
+        runner.lint_for = seams.changed_lint_commands
     # A redelivery also runs the tests its pull request is red on in CI (issue #5501).
     runner.red_tests_of = functools.partial(seams.red_tests, trace)
     # A stranger's ``ready`` is refused before the engine runs (DEL-R39, issue #6594).
