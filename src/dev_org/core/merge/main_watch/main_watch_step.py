@@ -17,7 +17,8 @@ The older "Mend red main: <test>" title counts as the watch's own: it stops a
 second issue for its test, and a green run closes it (issue #6759).
 A green draft on the watch's issue is readied and armed while main is red (issue #6806).
 A red run whose failing tests pass in a later finished run is left out, and
-``main.red`` names it under ``ignored`` (issue #6955).
+``main.red`` names it under ``ignored`` (issue #6955). While main's last
+finished run is over half an hour old, each look journals ``main.checks_stale``.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ import json
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.merge.main_watch import (
+    checks_age,
     main_watch,
     old_red_titles,
     red_fix_ready,
@@ -201,6 +203,9 @@ class MainWatchStep:
     def look(self) -> bool:
         """Run the watch once; True while main is red."""
         runs = self._runs()
+        stale = checks_age.stale_record(runs, self.now())
+        if stale is not None:  # main has had no finished run for a while (issue #6955)
+            self.on_event(checks_age.CHECKS_STALE, stale)
         self.just_filed = False
         self.watch_issue = self.gateway.open_issue_titled(main_watch.TITLE_MARK)
         last_green, red = main_watch.red_stretch(runs)
