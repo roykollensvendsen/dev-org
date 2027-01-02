@@ -12,6 +12,13 @@ The authoritative requirements are in the
 [architecture diagrams](docs/architecture/system-diagrams.md) for the
 details.
 
+The status below is rewritten by the pull request of each iteration's
+report, from the report's own counts; edit nothing between its two marks.
+
+<!-- devorg:status -->
+No iteration report has rewritten this status yet.
+<!-- /devorg:status -->
+
 ## From a fresh clone to a first dry run
 
 These four steps take a newcomer from nothing to a safe first run. The dry run
