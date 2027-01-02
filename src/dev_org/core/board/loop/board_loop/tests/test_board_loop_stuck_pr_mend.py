@@ -8,6 +8,8 @@ it could not take when its lane stays idle.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from dev_org.core.board.loop.board_loop import BoardLoop
 from dev_org.core.board.loop.board_loop.open_pr_limit import (
     BEHIND_IN_CONFLICT,
@@ -80,3 +82,14 @@ def test_an_idle_lane_at_the_limit_names_the_stuck_pr_and_why() -> None:
     skips = _named_skips(events)
     assert [(p["external_id"], p["pr"]) for p in skips] == [("103", "203")]
     assert skips[0]["reason"] == f"PR #203 is {RED_CHECK}, but no lane took it: a live session holds it"
+
+
+def test_a_stuck_pr_whose_issue_is_malformed_is_named_with_the_fault() -> None:
+    """The gate's own words, not "the selection left it waiting" (issue #6967)."""
+    events: Events = []
+    loop = _loop([StuckPr("103", "203", RED_CHECK)], events)
+    board = [replace(one, body=f"Part of epic #999\n\n{one.body}") for one in _board()]
+    loop.fetch = lambda: board
+    assert loop.run_once() is None
+    reason = f"PR #203 is {RED_CHECK}, but no lane took it: #999 is not an epic"
+    assert [p["reason"] for p in _named_skips(events)] == [reason]

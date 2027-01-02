@@ -389,7 +389,8 @@ class IssueSelection:
                         issue=mend.external_id, pr=stuck.pr, why=stuck.why, emit=self._emit
                     )
                     return chosen
-                cause = causes[0] if causes else "the selection left it waiting"
+                # A gate that holds the issue reports nothing to on_skip, so it is asked (issue #6967).
+                cause = next(iter([*causes, *slice_reasons(mend, peers)]), "the selection left it waiting")
             skipped.append((mend, stuck, cause))
         for mend, stuck, cause in skipped:
             payload = {"external_id": mend.external_id, "title": mend.title, "pr": stuck.pr}

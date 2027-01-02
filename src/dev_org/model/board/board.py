@@ -556,12 +556,16 @@ def pick(
     no PR to merge) is the hold reported as a blockage and the walk goes on
     (AC1, AC2). When no ``peers`` are given the issues themselves are the
     peers, so a caller that passes only the candidate pool keeps the old
-    behaviour.
+    behaviour. A candidate is judged as a slice against the peers too: on
+    2 January the red PR #6949 was offered alone, and its epic, left out of
+    that pool, made the issue read as malformed (issue #6967).
     """
     del age  # BOARD-R15: priority then number, never aging
     occupied = _occupied(running_files)
     board = list(issues) if peers is None else list(peers)
-    candidates = [issue for issue in issues if not slice_reasons(issue, issues)]
+    offered = {issue.external_id for issue in issues}
+    known = [*issues, *(peer for peer in board if peer.external_id not in offered)]
+    candidates = [issue for issue in issues if not slice_reasons(issue, known)]
     for issue in sorted(candidates, key=_pick_key):
         if _declared_in_flight(issue, occupied, on_skip):
             continue
