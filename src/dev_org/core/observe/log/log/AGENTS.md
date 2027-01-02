@@ -14,8 +14,8 @@ LOG-R and a number, are on [the log page](../../../../../../spec/surfaces/log.md
 - `__init__.py`: re-exports the names other modules import, and nothing else.
 - `schema.py`: owns the shape (`LogRecord`) and the check of a whole record.
   `make_record` builds a checked record; `LogRecord.from_dict` reads any one.
-- `field_checks.py`: checks one payload field's value, and holds the table that
-  picks the check by the field's name. It never imports `schema.py`.
+- `field_checks.py`: checks one payload field and holds the table of checks by name.
+- `cleanup_words.py`: the removed and `left alone:` lines of a `cleanup.done` record.
 - `payload_fields.py`: names which payload field holds a number, text or list.
 - `event_shape.py`: lists every event's required fields and types, as data.
 - `store.py`: `FileLogStore` appends each record to `events.jsonl`, or `kept.jsonl`.
