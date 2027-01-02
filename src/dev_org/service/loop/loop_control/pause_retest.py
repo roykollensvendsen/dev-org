@@ -14,7 +14,7 @@ from typing import NamedTuple
 from dev_org.service.loop.loop_control import checks_pause, refusal_pause
 
 #: The step a paused loop still waiting for a provider's reset leaves the operator.
-WAIT_FOR_RESET = "nothing: the loop resumes by itself at the reset; dev-org status shows when"
+WAIT_FOR_RESET = "nothing: the loop resumes by itself at the reset shown by dev-org status"
 
 
 class Retest(NamedTuple):
@@ -73,8 +73,13 @@ def held(found: list[Retest]) -> Retest | None:
 
 
 def say_held(one: Retest) -> int:
-    """Say why the loop stays paused, in the ``why:`` and ``next:`` shape, and return exit code 1."""
-    sys.stdout.write(f"dev-org start: {one.says}\n  why:  {one.why}\n  next: {one.next_step}\n")
+    """Say why the loop stays paused, in the ``why:`` and ``next:`` shape, and return exit code 1.
+
+    The first line is written on its own: a text holding ``next:`` is read for
+    the commands it suggests (CLI-R44), and ``dev-org start:`` is none.
+    """
+    sys.stdout.write(f"dev-org start: {one.says}\n")
+    sys.stdout.write(f"  why:  {one.why}\n  next: {one.next_step}\n")
     return 1
 
 
