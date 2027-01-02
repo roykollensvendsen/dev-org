@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dev_org.core.observe.report.report import Count, Deliveries, Period, Report
@@ -21,7 +22,6 @@ from dev_org.core.observe.report.report.readme_status import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
 WRITTEN = datetime(2027, 2, 2, 8, 30, tzinfo=UTC)
 BEFORE = "# dev-org\n\nThe opening.\n\n"
@@ -65,6 +65,17 @@ def test_a_readme_without_the_marks_once_each_is_not_rewritten() -> None:
     assert rewrite_readme(BEFORE + AFTER, report) is None
     assert rewrite_readme(README + STATUS_START, report) is None
     assert rewrite_readme(f"{STATUS_END}\n{STATUS_START}\n", report) is None
+
+
+def test_the_repositorys_readme_holds_the_marks_once_each() -> None:
+    """The real README can be rewritten, and keeps everything outside its marks."""
+    readme = (Path(__file__).parents[7] / "README.md").read_text(encoding="utf-8")
+    assert readme.count(STATUS_START) == 1
+    assert readme.count(STATUS_END) == 1
+    rewritten = rewrite_readme(readme, Report(iteration=1))
+    assert rewritten is not None
+    assert rewritten.split(STATUS_START)[0] == readme.split(STATUS_START)[0]
+    assert rewritten.split(STATUS_END)[1] == readme.split(STATUS_END)[1]
 
 
 class StandInPublisher:
