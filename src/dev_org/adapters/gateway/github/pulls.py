@@ -34,7 +34,7 @@ from dev_org.model.contracts.adapter_contracts.gateway import (
 from dev_org.model.names.branches import is_delivery_branch
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
 #: GitHub's words when a branch update has nothing to do, lower case.
 _ALREADY_UPDATED = ("up to date", "up-to-date", "no new commits on the base branch")
@@ -63,6 +63,28 @@ def _raise_named_refusal(error: RuntimeError) -> None:
     for words, named in _NAMED_REFUSALS:
         if words in text:
             raise named(str(error)) from error
+
+
+def _merged_delivery_of(raw: Mapping[str, object], number: str) -> bool:
+    """Whether the pull request ``raw`` merged from a delivery branch of issue ``number``."""
+    head = raw.get("head")
+    branch = str(head.get("ref") or "") if isinstance(head, dict) else ""
+    return bool(raw.get("merged_at")) and branch.startswith(f"devorg/{number}-")
+
+
+def _merged_pr_numbers(events: Sequence[Mapping[str, object]]) -> list[str]:
+    """The merged pull requests an issue's timeline names as cross-references, oldest first."""
+    return [number for number in map(_merged_reference, events) if number]
+
+
+def _merged_reference(event: Mapping[str, object]) -> str | None:
+    """The number of the merged pull request one timeline event refers to, or None."""
+    source = event.get("source")
+    if not isinstance(source, dict) or not isinstance(source.get("issue"), dict):
+        return None
+    issue = source["issue"]
+    pull = issue.get("pull_request")
+    return str(issue.get("number")) if isinstance(pull, dict) and pull.get("merged_at") else None
 
 
 class PartialTagNotConfirmedError(RuntimeError):
@@ -187,15 +209,25 @@ class GitHubPullsMixin(GitHubClient):
         return None
 
     def merged_pr_for_issue(self, *, issue: str) -> str | None:
-        """The newest merged delivery PR whose branch names ``issue``, or None (issue #3261)."""
+        """The newest merged delivery PR whose branch names ``issue``, or None (issue #3261).
+
+        The 100 most recently changed closed PRs are read first. A replacement
+        older than those is found through the issue's own timeline, so it is
+        not missed and its old PR never waits open for nothing (issue #6767).
+        """
         number = issue.removeprefix("GH-")
         prs = self._api_list(
             "GET", f"/repos/{self.repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100"
         )
-        for raw in prs:
-            branch = str((raw.get("head") or {}).get("ref") or "")
-            if raw.get("merged_at") and branch.startswith(f"devorg/{number}-"):
-                return str(raw.get("number"))
+        found = next((str(raw.get("number")) for raw in prs if _merged_delivery_of(raw, number)), None)
+        return found or self._merged_pr_in_timeline(number)
+
+    def _merged_pr_in_timeline(self, number: str) -> str | None:
+        """The newest merged delivery PR that the timeline of issue ``number`` names, or None."""
+        events = self._api_pages(f"/repos/{self.repo}/issues/{number}/timeline")
+        for candidate in reversed(_merged_pr_numbers(events)):
+            if _merged_delivery_of(self._api("GET", f"/repos/{self.repo}/pulls/{candidate}"), number):
+                return candidate
         return None
 
     def recently_merged_prs(self) -> list[dict[str, object]]:
