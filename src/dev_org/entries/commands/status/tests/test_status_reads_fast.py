@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dev_org.core.board.issues import status_door
+from dev_org.entries.commands import status
 from dev_org.entries.commands.status import gather
 from dev_org.entries.commands.status.merged_today import merged_today
 from dev_org.entries.commands.status.trace_kinds import STATUS_KINDS
@@ -26,6 +27,7 @@ from dev_org.foundation.state.trace_records.trace import records_of
 
 if TYPE_CHECKING:
     import pathlib
+    from collections.abc import Callable
 
 #: The lines of the generated trace, about a quarter of the real one.
 _LINES = 400_000
@@ -193,3 +195,27 @@ def test_the_flow_row_reads_the_index_status_built(
     monkeypatch.setattr(kind_index, "_index_block", lambda _block, start, *_rest: scanned.append(start))
     status_door.flow_lines(trace)
     assert scanned == []
+
+
+def test_status_reads_the_board_while_it_reads_the_trace(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The board's wait on GitHub and the trace read overlap, so the slower sets the time, not the sum."""
+    wait_s = 0.6
+
+    def slow_board(_repo: str) -> list[object]:
+        time.sleep(wait_s)
+        return []
+
+    def slow_records(_path: object, _kinds: object) -> list[dict[str, object]]:
+        time.sleep(wait_s)
+        return []
+
+    monkeypatch.setattr(status, "_board", slow_board)
+    monkeypatch.setattr(status, "records_of", slow_records)
+
+    def overview(records: list[object], repo: str, *, board: Callable[[str], list[object]]) -> object:
+        return records, board(repo)
+
+    monkeypatch.setattr(status, "read_overview", overview)
+    started = time.monotonic()
+    assert vars(status)["_read_side_by_side"]("o/r") == ([], [])
+    assert time.monotonic() - started < 1.8 * wait_s
