@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import functools
 import os
+import shlex
 import sys
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, NoReturn
@@ -55,7 +56,7 @@ from dev_org.service.settings import scratch_dir as _scratch_dir
 if TYPE_CHECKING:
     import argparse
     import pathlib
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
 #: The names only the engine run reads, through this module as its seams.
 __all__ = [
@@ -207,6 +208,15 @@ DELIVERY_VERIFY_COMMAND = f"{UV_RUN} dev-org check"
 #: dev-org's lint gate, which a late delivery still runs (issue #5147); one
 #: line per fault, so the draft's body names each rule and file.
 DELIVERY_LINT_COMMAND = "uv run ruff check --output-format concise --quiet . && uv run ruff format --check ."
+
+
+def changed_lint_commands(paths: Sequence[str]) -> tuple[str, ...]:
+    """dev-org's lint gates over the changed Python files, run before the full checks (issue #6329)."""
+    files = " ".join(shlex.quote(path) for path in paths if path.endswith(".py"))
+    if not files:
+        return ()
+    return (f"uv run ruff check --output-format concise {files}", f"uv run ruff format --check {files}")
+
 
 #: The board and gateway the run reads here (issue #3920); the board wiring builds both.
 delivery_board = _board_wiring.delivery_board

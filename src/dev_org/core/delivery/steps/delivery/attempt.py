@@ -25,6 +25,7 @@ from dev_org.core.delivery.checks.checks_handback import (
     red_check_decision,
     room_at_red,
 )
+from dev_org.core.delivery.checks.lint_first import LINT_FIRST_EVENT, lint_first
 from dev_org.core.delivery.failures import provider_refusal
 from dev_org.core.delivery.steps.delivery import (
     check_tests,
@@ -32,6 +33,7 @@ from dev_org.core.delivery.steps.delivery import (
     endings,
     history_rewrite,
     late_checks,
+    lint_step,
     on_main,
 )
 from dev_org.core.delivery.steps.delivery.attempt_steps import AttemptStepsMixin
@@ -64,7 +66,7 @@ from dev_org.model.slices import released_split
 from dev_org.model.slices.slice_parser import parse_issue, try_command
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from dev_org.core.delivery.steps.delivery.engine_report import EngineReport
     from dev_org.foundation.state.models import Attempt, Task
@@ -313,8 +315,10 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         collect_first.refuse_broken_collection(self._continued_pr, self.check_runner, workspace, env)
         self._push(branch=branch)
         republish = (catch_up, regenerate, partial(self._retrail, branch), partial(self._push, branch=branch))
+        linted = self._lint_first(run, env, republish)  # seconds of lint before 414 s of checks (issue #6329)
         checks_started = time.monotonic()
-        self._late_at = self._late_point(run)
+        # A lint turn was priced to leave the full checks their time, so they still start (issue #6329).
+        self._late_at = max(self._late_point(run), checks_started if linted else 0.0)
         self._ends_at = run.started + self.engine_budget_s
         verify = partial(
             self._verify,
@@ -347,6 +351,34 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         )
         return verified
 
+    def _lint_first(self, run: _Run, env: dict[str, str], republish: Sequence[Callable[[], object]]) -> bool:
+        """Lint the changed files before the full checks, a failure going back once; whether a turn ran."""
+        workspace = self._active_dir()
+        gates = lint_step.changed_gates(self.lint_for, self._git, run.branch, workspace)
+        box = lint_step.LintBox(self.check_runner, workspace, env, self.verify_budget_s)
+        checks_s = self.last_check_time_s or self.verify_budget_s  # the full checks still to run
+        clock = lint_step.Clock(self.engine_budget_s, run.started, checks_s)
+        decided = lint_first(
+            gates,
+            run=box.run,
+            room=clock.room,
+            engine_turn=partial(self._engine_turn, run),
+            republish=republish,
+        )
+        if decided is not None:
+            self._emit(self._event(run, LINT_FIRST_EVENT, decided))
+        return bool(decided and decided["given"])
+
+    def _engine_turn(self, run: _Run, prompt: str, left: int) -> object:
+        """One more engine turn on this attempt's workspace, with ``left`` seconds."""
+        return self.engine.deliver_issue(
+            task=run.task,
+            attempt=run.attempt,
+            mandate=prompt,
+            budget=f"{left}s",
+            workspace=str(self._active_dir()),
+        )
+
     def _late_point(self, run: _Run) -> float:
         """When the delivery counts as late (issue #3265).
 
@@ -362,19 +394,21 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
 
     def _note_handback(self, run: _Run, decided: dict[str, object] | None) -> None:
         """Journal whether a red check went back to the engine, and why (t-GH-2491)."""
-        if decided is None:
-            return
-        self._emit(
-            {
-                "event_type": "delivery.checks_handback",
-                "task_id": run.task.id,
-                "attempt_id": run.attempt.id,
-                "external_id": run.external_id,
-                "source": "dev-org",
-                "occurred_at": datetime.now(UTC).isoformat(),
-                "payload": decided,
-            }
-        )
+        if decided is not None:
+            self._emit(self._event(run, "delivery.checks_handback", decided))
+
+    @staticmethod
+    def _event(run: _Run, event_type: str, payload: dict[str, object]) -> dict[str, object]:
+        """A trace record of this attempt, from dev-org, at this moment."""
+        return {
+            "event_type": event_type,
+            "task_id": run.task.id,
+            "attempt_id": run.attempt.id,
+            "external_id": run.external_id,
+            "source": "dev-org",
+            "occurred_at": datetime.now(UTC).isoformat(),
+            "payload": payload,
+        }
 
     def _ending(self, run: _Run, report: EngineReport | None, verified: _Verified) -> _Ending:
         """The one record of how this attempt ended (GIT-R15), and the pull request body it gives."""
