@@ -61,6 +61,8 @@ uses = [
     "dev_org.core.board.loop.reconcile",
     "dev_org.core.merge.ci.red_pr_sweep",
     "dev_org.model.results.red_runs",
+    "dev_org.model.results.released_failures",
+    "dev_org.core.delivery.attempts.retry_gate",
     "dev_org.model.backlog.refill_hotspots",
     "dev_org.model.slices.released_split",
     "dev_org.model.results.repeated_red",
