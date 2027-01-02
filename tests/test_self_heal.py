@@ -212,10 +212,10 @@ def test_e2e_smoke_loop_picks_watch_survives_gh_answers_no_blocked(tmp_path) -> 
         f'SELF_HEAL_REPORT="{tmp_path}/self-heal.jsonl"',
         f'GH_HOSTS_YML="{tmp_path}/hosts.yml"',
         f'GIT_CREDENTIALS="{tmp_path}/.git-credentials"',
-        # A healthy rig: loop alive, code current, not stuck, gh answers.
+        # A healthy rig: loop alive, code current, not quiet, gh answers.
         "loop_running() { return 0; }",
         "loop_code_advanced() { return 1; }",
-        "loop_stuck() { return 1; }",
+        "loop_quiet() { return 1; }",
         "gh_hung() { return 1; }",
         "check_blockage() { return 0; }",
         "merge_green_prs() { :; }",

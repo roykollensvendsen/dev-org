@@ -92,6 +92,25 @@ kill_loop_processes() {
     log "killed own loop (pid $pid)"
 }
 
+#: Where the watch remembers the loop it last logged as quiet.
+QUIET_MARKER="$(dirname "$LOOP_PID_FILE")/loop-quiet"
+
+#: Log once that the loop is quiet, and leave it running: silence alone never
+#: ends an attempt (DEL-R18, issue #6768). The marker holds the loop's pid.
+note_quiet_loop() {
+    local pid
+    pid=$(pgrep -f "$LOOP_PATTERN" | head -1)
+    [ "$(cat "$QUIET_MARKER" 2>/dev/null)" = "$pid" ] && return 0
+    log "loop quiet: no event for >${QUIET_AFTER_S}s and no live session; left running (pid ${pid:-none})"
+    mkdir -p "$(dirname "$QUIET_MARKER")"
+    printf '%s\n' "$pid" >"$QUIET_MARKER"
+}
+
+#: Forget the quiet note once the loop writes again, so a later quiet spell is logged.
+forget_quiet_loop() {
+    rm -f "$QUIET_MARKER"
+}
+
 #: The reason of the newest `loop.stopped` written at or after ``$1`` (epoch
 #: seconds), or nothing when no such event is on the trace.
 stop_reason_since() {
