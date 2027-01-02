@@ -92,8 +92,10 @@ class SessionSteer:
             msg = f"steer refused by the server ({error.code}): {detail}"
             raise SteerError(msg) from None
         except urllib.error.URLError as error:
-            msg = f"steer could not reach the engine server: {error.reason}"
-            raise SteerError(msg) from None
+            raise SteerError(self._unreached(error.reason)) from None
+        except TimeoutError as error:
+            # A server that took the connection but never answered is no receipt (DEL-R44).
+            raise SteerError(self._unreached(error)) from None
         data = body.get("data") if isinstance(body, dict) else None
         message_id = data.get("id") if isinstance(data, dict) else None
         if not isinstance(message_id, str) or not message_id:
@@ -118,6 +120,12 @@ class SessionSteer:
             msg = "the engine service registration has no password"
             raise SteerError(msg)
         return url.rstrip("/"), password
+
+    def _unreached(self, reason: object) -> str:
+        """Why no receipt came back: no answer within the time limit, or no server at all."""
+        if isinstance(reason, TimeoutError):
+            return f"the engine did not answer within {self.timeout:g}s"
+        return f"steer could not reach the engine server: {reason}"
 
     @staticmethod
     def _error_detail(error: urllib.error.HTTPError) -> str:
