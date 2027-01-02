@@ -143,7 +143,8 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
 
     A good GitHub read is kept in the state folder (epic #4283). When the
     read fails, a fresh kept copy is read instead and the loop picks from
-    it, journaling ``board.read_from_copy`` with the copy's age; a copy
+    it, journaling ``board.read_from_copy`` with the copy's age and why the
+    live read failed (issue #6845); a copy
     older than the named limit, or no copy at all, raises as it does today,
     so the loop waits rather than choosing stale work. Only a live read that
     surely holds every open issue is a ``CompleteRead`` (issue #4615).
@@ -152,12 +153,12 @@ def fetch_open_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
         return fetch_local_issues(repo.removeprefix("local:"))
     try:
         issues = _read_in_time(repo, run=run)
-    except DeliveryError:
+    except DeliveryError as error:
         copy = read_copy()
         if copy is None:
             raise
         issues, age = copy
-        journal_read_from_copy(age_s=age)
+        journal_read_from_copy(age_s=age, reason=error.reason or "", error=str(error))
         return issues
     keep_copy(issues)
     return issues

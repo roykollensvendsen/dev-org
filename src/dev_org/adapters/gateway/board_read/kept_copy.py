@@ -90,20 +90,30 @@ def written_at() -> datetime | None:
     return datetime.fromtimestamp(written, UTC)
 
 
-def journal_read_from_copy(age_s: float) -> None:
+#: How much of the failed live read's message the record keeps: its end, where
+#: gh puts the cause (issue #6845).
+ERROR_TAIL_CHARS = 200
+
+
+def journal_read_from_copy(age_s: float, *, reason: str = "", error: str = "") -> None:
     """Write one ``board.read_from_copy`` record to the follow trace, best effort.
 
     Shaped like the loop's own events so ``follow``, ``status`` and ``health``
-    read it in the same rows. A failed write never stops the loop: the copy was
-    already picked from, so the record is only the audit trail (A28).
+    read it in the same rows. ``reason`` and ``error`` say why the live read
+    failed, so an outage can be told from a bad token (issue #6845); only the
+    error's last :data:`ERROR_TAIL_CHARS` characters are kept. A failed write
+    never stops the loop: the copy was already picked from, so the record is
+    only the audit trail (A28).
     """
+    payload = {"age_s": round(age_s, 1), "copy": str(copy_path()), "reason": reason}
+    payload["error"] = error[-ERROR_TAIL_CHARS:]
     record: dict[str, object] = {
         "event_type": "board.read_from_copy",
         "task_id": "",
         "title": "",
         "source": "dev-org-loop",
         "occurred_at": datetime.now(UTC).isoformat(),
-        "payload": {"age_s": round(age_s, 1), "copy": str(copy_path())},
+        "payload": payload,
     }
     trace_file.append_record(forms.config_dir() / "follow.jsonl", record)
 
