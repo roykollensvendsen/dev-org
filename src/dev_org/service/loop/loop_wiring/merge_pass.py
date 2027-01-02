@@ -24,9 +24,9 @@ from dev_org.core.board.loop.reconcile import ReconcileOperation, Reconciler
 from dev_org.core.delivery.workspace import processes, workspace
 from dev_org.core.generation.switch.protected_paths import protected_changes_digest, protected_classes_for
 from dev_org.core.merge.gate import ci_hold, merge_pass_clock, stale_review
+from dev_org.core.merge.gate.change_request_hold import operator_of, review_gate_facts
 from dev_org.core.merge.gate.merge_pass_clock import timed
 from dev_org.core.merge.gate.pr_risk import risk_facts
-from dev_org.core.merge.gate.review_facts import review_summary
 from dev_org.core.merge.steps.merge import MergeFront, MergeStateStore, make_merge_policy
 from dev_org.core.merge.steps.merge.review_ask import ask_after_fix, mark_awaited
 from dev_org.core.merge.steps.merge.verdict_memory import VerdictMemory
@@ -276,8 +276,10 @@ def _judge_pr(adapter: GitHubAdapter, raw: Mapping[str, object]) -> dict[str, ob
         paths = adapter.pr_files(pr=number)
     except Exception:  # noqa: BLE001 - an unreadable diff cannot raise the class
         paths = []
-    # Only each reviewer's latest review counts, as on GitHub (issue #1334).
-    review_present, approvals, blocking = review_summary(reviews)
+    # Only each reviewer's latest review counts, as on GitHub (issue #1334); the operator's
+    # change request no push has answered holds the PR (GIT-R28, issue #6819).
+    head, owner = str(raw.get("head_sha") or ""), operator_of(str(getattr(adapter, "repo", "")))
+    review = review_gate_facts(reviews, head, owner)
     protected_classes = protected_classes_for(paths)
     labels, body = label_names(raw.get("labels")), str(raw.get("body") or "")
     return {
@@ -287,9 +289,7 @@ def _judge_pr(adapter: GitHubAdapter, raw: Mapping[str, object]) -> dict[str, ob
         "protected": bool(protected_classes),
         "protected_class": protected_classes[0] if protected_classes else None,
         "protected_digest": _protected_digest(adapter, number) if protected_classes else "",
-        "review_present": review_present,
-        "approvals": approvals,
-        "blocking_findings": blocking,
+        **review,
     }
 
 

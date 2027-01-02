@@ -163,6 +163,7 @@ class PullRequest:
     required_reviews: int = 0
     blocking_findings: int = 0
     review_stale: bool = False  # the blocking review predates the head (issue #1333)
+    change_request: str = ""  # why the operator's unanswered change request holds it (GIT-R28, issue #6819)
     auto_merge_armed: bool = False
     merged: bool = False
     required_checks: bool = True
@@ -641,6 +642,7 @@ def pull_request_from_mapping(data: Mapping[str, object]) -> PullRequest:
         required_reviews=_as_int(data.get("required_reviews"), 0),
         blocking_findings=_as_int(data.get("blocking_findings", data.get("blocking_reviews")), 0),
         review_stale=fields.flag(data, "review_stale"),
+        change_request=fields.text(data, "change_request"),
         auto_merge_armed=fields.flag(data, "auto_merge_armed", "is_auto_merge_armed", "auto_merge"),
         merged=fields.flag(data, "merged"),
         required_checks=bool(data.get("required_checks", True)),
