@@ -61,16 +61,13 @@ def _board_issue(graph: BacklogGraph, task: BacklogTask) -> BoardIssue:
     A dependency the store does not know counts as open, so the task waits.
     """
     states = {_number(dep): "open" if graph.is_open(dep) else "completed" for dep in task.dependencies}
-    outside = _from_outside(task)
     return BoardIssue(
         external_id=_number(task.id),
         title=task.title,
         labels=frozenset(task.labels),
         body=task.text,
         dependencies=states,
-        in_inbox=outside,
-        # The copy cannot tell who added ready, so it never accepts an inbox issue (issue #6774).
-        ready_by_operator=not outside,
+        in_inbox=_from_outside(task),
     )
 
 
