@@ -32,3 +32,23 @@ A test's stand-in overview must set `board_ok` and `log_ok`. Test the board unre
 the log unread with some found, and the log unread with none found. Run the verb
 through the real command-line entry, since a test that calls `approve.approve`
 alone never sees the count.
+
+## Where the time of `dev-org status` goes (issue #6750)
+
+Status waits on two things: the trace on disk and GitHub for the board. Once the
+trace read was made fast (issue #6718), GitHub was most of the wait, not the trace
+that the issue's profile and expected files pointed at. Before you make status
+faster, time the whole command on the real trace, then each of the two reads alone.
+
+- `_read_side_by_side` in `status/__init__.py` starts the board read in a thread
+  and hands it to `read_overview` as `board=lambda _repo: future.result()`. The
+  future raises the board's error again, so `read_overview` still sets
+  `board_ok=False`. Never catch the error inside the thread; a board read that
+  fails would then show as an empty board that was read.
+- The `--json` path and any other caller that calls `read_overview` without
+  `board=` still read the board and the trace one after the other.
+- The `## Depends on` states come from one GraphQL query per 100 numbers
+  (`adapters/gateway/dependency_batch.py`). It returns None when an answer cannot
+  be read, and only then does the older way run: the newest 500 closed issues,
+  then one call for each number left. A number with no clear answer stays
+  unreadable and is never counted as done.
