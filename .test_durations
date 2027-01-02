@@ -14470,5 +14470,12 @@
     "tests/test_workspace_worktrees.py::test_the_delivery_identity_is_set_in_the_tree": 0.051,
     "tests/test_workspace_worktrees.py::test_the_preparing_steps_run_in_order_and_skip_a_fresh_start": 0.003,
     "tests/test_workspace_worktrees.py::test_the_shared_workspace_is_checked_out_onto_the_branch": 0.056,
-    "tests/test_workspace_worktrees.py::test_the_workspace_folder_never_imports_the_runner": 0.003
+    "tests/test_workspace_worktrees.py::test_the_workspace_folder_never_imports_the_runner": 0.003,
+    "src/dev_org/entries/tui/tests/test_shots_stats.py::test_the_prs_by_model_picture_shows_a_day_two_models_delivered": 0.049,
+    "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_a_model_keeps_its_colour_in_every_window": 0.053,
+    "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_more_than_six_models_are_drawn_with_the_rest_as_other": 0.044,
+    "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_the_chart_counts_merged_prs_per_model_in_each_window": 0.052,
+    "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_the_stats_tab_draws_prs_by_model_in_every_window": 0.062,
+    "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_the_table_gives_each_models_four_figures_and_a_dash_when_missing": 0.043,
+    "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_the_table_stands_under_the_prs_by_model_chart_only": 0.044
 }

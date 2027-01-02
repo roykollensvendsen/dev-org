@@ -279,10 +279,10 @@ class StatsTab(Vertical, can_focus=True):
         plot.display = True
         plot.plt.clear_figure()
         plot.plt.title(chart_title(self.chart, window))
-        note.update(self._draw_chart(plot, doc))
+        note.update(self.draw_chart(plot, doc))
         plot.refresh()
 
-    def _draw_chart(self, plot: PlotextPlot, doc: dict[str, object]) -> RenderableType:
+    def draw_chart(self, plot: PlotextPlot, doc: dict[str, object]) -> RenderableType:
         """Draw the picked chart when there is one to draw, and return the note beside it."""
         drawer = draw_merges if self.chart == 0 else DRAWERS.get(self.chart)
         if drawer is None or not doc or TIMED_OUT in doc:
