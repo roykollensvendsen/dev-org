@@ -21,6 +21,11 @@ a dead claim is theirs to replace.
 
 The module knows only files and processes, never an engine or an adapter
 (ADR-DEV-012); the caller chooses the folder.
+
+Only the one scheduler takes a claim (RUN-R4, issue #6866):
+``tests/test_one_scheduler_claims.py`` names every caller of :func:`take`
+outside its short list. A new way to start a delivery asks the scheduler,
+and is never added to that list.
 """
 
 from __future__ import annotations
