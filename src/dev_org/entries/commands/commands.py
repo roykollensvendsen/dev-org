@@ -74,6 +74,25 @@ def describe(parser: argparse.ArgumentParser) -> dict[str, Any]:
     return {"format": FORMAT, "program": parser.prog, "commands": commands}
 
 
+#: The sorted words of ``dev-org --help --json``, with either help flag.
+_HELP_JSON = (["--help", "--json"], ["--json", "-h"])
+
+
+def asks_for_help_json(argv: list[str]) -> bool:
+    """Whether ``argv`` is ``dev-org --help --json``, in either order (CLI-R49).
+
+    Only the program's own help counts: ``--json`` after a command keeps that
+    command's meaning, so a command word anywhere makes this false.
+    """
+    return sorted(argv) in _HELP_JSON
+
+
+def print_document(parser: argparse.ArgumentParser) -> int:
+    """Print the ``dev-org.commands.v1`` document of ``parser``, as ``commands --json`` does."""
+    cli_shell.result(json.dumps(describe(parser), indent=2))
+    return 0
+
+
 def commands_cmd(args: argparse.Namespace) -> int:
     """List every command and its options; with --json, as one JSON document.
 
@@ -84,10 +103,9 @@ def commands_cmd(args: argparse.Namespace) -> int:
     parser = getattr(args, "root_parser", None)
     if not isinstance(parser, argparse.ArgumentParser):
         raise cli_shell.usage("dev-org commands needs the dev-org parser", next_step="dev-org commands")
-    document = describe(parser)
     if getattr(args, "json", False):
-        cli_shell.result(json.dumps(document, indent=2))
-        return 0
+        return print_document(parser)
+    document = describe(parser)
     width = max((len(c["name"]) for c in document["commands"]), default=0)
     for command in document["commands"]:
         cli_shell.result(f"{command['name'].ljust(width)}  {command['purpose']}")
