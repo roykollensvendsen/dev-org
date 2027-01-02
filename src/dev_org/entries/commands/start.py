@@ -8,7 +8,7 @@ from dev_org.entries.cli import cli_shell, durable_store
 from dev_org.entries.commands import wiring
 from dev_org.entries.commands.work import loop_once
 from dev_org.service.loop import cli_errors
-from dev_org.service.loop.loop_control import keeper, start_loop
+from dev_org.service.loop.loop_control import keeper, keeper_unit, start_loop
 from dev_org.service.loop.loop_control import start as loop_start
 
 if TYPE_CHECKING:
@@ -38,7 +38,21 @@ def start(args: argparse.Namespace) -> int:
         return loop_start.start_once(args, *loop_once.once_seams())
     if loop_start.other_generation_runs(wiring.attempt_parts()):
         return 1
-    return start_loop(args)
+    code = start_loop(args)
+    if code == 0:
+        _ensure_keeper_service()
+    return code
+
+
+def _ensure_keeper_service() -> None:
+    """Let the hub's next boot start the keeper, so the loop comes back (DEL-R17).
+
+    A service folder that cannot be written costs the start nothing: it is named.
+    """
+    try:
+        keeper_unit.ensure_service()
+    except OSError as exc:
+        cli_shell.warning(f"dev-org start: the keeper's login service could not be written: {exc}")
 
 
 def keep(args: argparse.Namespace) -> int:
