@@ -22,6 +22,8 @@ close (issue #1867, slice S6 of docs/design/module-map.md).
   shared by a whole loop cycle, and a wait after a rate limit (issue #6873).
   Only a process whose loop marks its cycles shares a read; any other reads
   live each time.
+- `branch_reads.py`: the files each pushed `devorg/` branch with no open pull
+  request changed, so the pick holds them (issue #6869).
 - `closed_keep.py`: keeps each issue or pull request a read sees close.
 - `expert_reads.py`: the line count of each expert an issue names.
 - `inbox_keep.py`: stores each outside issue a read marked as waiting.

@@ -61,6 +61,7 @@ def test_the_open_board_read_runs_gh_through_the_runner_it_is_given() -> None:
     answers = {
         "issue": '[{"number": 4, "title": "Four", "labels": [{"name": "type:slice"}], "body": ""}]',
         "pr": '[{"number": 7, "headRefName": "devorg/4-four", "body": "", "isDraft": true, "labels": []}]',
+        "api": "[]",
     }
     calls: list[list[str]] = []
 
@@ -72,7 +73,8 @@ def test_the_open_board_read_runs_gh_through_the_runner_it_is_given() -> None:
     assert [(i.external_id, i.labels, i.has_open_pr) for i in issues] == [
         ("4", frozenset({"type:slice"}), True)
     ]
-    assert [call[1] for call in calls] == ["issue", "pr"]
+    # The third call lists the pushed dev-org branches, which hold files too (issue #6869).
+    assert [call[1] for call in calls] == ["issue", "pr", "api"]
 
 
 def test_the_board_read_carries_the_files_github_reports_an_open_pr_changed() -> None:
@@ -82,6 +84,7 @@ def test_the_board_read_carries_the_files_github_reports_an_open_pr_changed() ->
         "issue": '[{"number": 4, "title": "Four", "labels": [], "body": ""}]',
         "pr": f'[{{"number": 7, "headRefName": "roy/x", "body": "Closes #4", "isDraft": false, '
         f'"labels": [], "files": {files}}}]',
+        "api": "[]",
     }
     calls: list[list[str]] = []
 

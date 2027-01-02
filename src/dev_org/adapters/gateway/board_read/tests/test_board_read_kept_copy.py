@@ -25,6 +25,7 @@ def _good_runner() -> Callable[..., subprocess.CompletedProcess[str]]:
     answers = {
         "issue": '[{"number": 4, "title": "Four", "labels": [{"name": "type:slice"}], "body": ""}]',
         "pr": "[]",
+        "api": "[]",
     }
 
     def run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:

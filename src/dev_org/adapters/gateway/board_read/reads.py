@@ -13,6 +13,7 @@ import subprocess
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from dev_org.adapters.gateway.board_read.branch_reads import pushed_branch_files
 from dev_org.adapters.gateway.board_read.closed_keep import keep_closed
 from dev_org.adapters.gateway.board_read.expert_reads import expert_lines
 from dev_org.adapters.gateway.board_read.inbox_keep import hold_edited, keep_inbox
@@ -31,7 +32,13 @@ from dev_org.adapters.gateway.dependency_reads import (
 )
 from dev_org.adapters.gateway.local import LocalBoard, LocalBoardAdapter
 from dev_org.model.board.board import BoardIssue, dependency_states
-from dev_org.model.board.board_holds import files_of_open_prs, pr_claims, prs_waiting_on_human, waits_in_inbox
+from dev_org.model.board.board_holds import (
+    files_of_open_prs,
+    files_of_pushed_branches,
+    pr_claims,
+    prs_waiting_on_human,
+    waits_in_inbox,
+)
 from dev_org.model.contracts.delivery_error import GITHUB_UNREACHABLE, DeliveryError
 from dev_org.model.names.branches import issue_number_from_branch
 from dev_org.model.names.labels import ensure as ensure_labels
@@ -199,6 +206,7 @@ def _fetch_github_issues(repo: str, *, run: GhRunner) -> list[BoardIssue]:
     held, ready = pr_claims(prs, branch_issue=branch_issue_number)
     board = [_board_issue(issue, held, ready, open_numbers, closed) for issue in issues]
     board = _with_pr_files(board, files_of_open_prs(prs, branch_issue=branch_issue_number))
+    board = _with_branch_files(board, _branch_holds(gh_path, repo, prs, open_numbers, run=run))
     board = _with_human_waits(board, prs_waiting_on_human(prs, branch_issue=branch_issue_number))
     owner = repo.split("/", maxsplit=1)[0]
     board = [_with_inbox(issue, raw, owner=owner) for issue, raw in zip(board, issues, strict=True)]
@@ -252,6 +260,31 @@ def _board_issue(
 def _with_pr_files(board: list[BoardIssue], files: dict[str, frozenset[str]]) -> list[BoardIssue]:
     """Each issue with the files GitHub reports its open pull requests changed (issue #6101)."""
     return [replace(issue, pr_files=files.get(issue.external_id, frozenset())) for issue in board]
+
+
+def _branch_holds(
+    gh_path: str, repo: str, prs: list[dict[str, object]], open_numbers: set[str], *, run: GhRunner
+) -> dict[str, tuple[str, frozenset[str]]]:
+    """Each open issue's pushed ``devorg/`` branch with no open pull request, and its files (issue #6869)."""
+    branches = pushed_branch_files(
+        gh_path, repo, prs, wanted=lambda name: branch_issue_number(name) in open_numbers, run=run
+    )
+    return files_of_pushed_branches(branches, branch_issue=branch_issue_number)
+
+
+def _with_branch_files(
+    board: list[BoardIssue], held: dict[str, tuple[str, frozenset[str]]]
+) -> list[BoardIssue]:
+    """Each issue with the pushed branch that holds its files, if any (issue #6869)."""
+    empty: tuple[str, frozenset[str]] = ("", frozenset())
+    return [
+        replace(
+            issue,
+            pushed_branch=held.get(issue.external_id, empty)[0],
+            branch_files=held.get(issue.external_id, empty)[1],
+        )
+        for issue in board
+    ]
 
 
 def _with_human_waits(board: list[BoardIssue], waiting: dict[str, str]) -> list[BoardIssue]:
