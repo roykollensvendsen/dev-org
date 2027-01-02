@@ -42,7 +42,13 @@ from dev_org.core.delivery.steps.delivery.errors import DeliveryError
 from dev_org.core.delivery.steps.delivery.generators import rewrite_generated
 from dev_org.core.delivery.steps.delivery.git_steps import GitStepsMixin
 from dev_org.core.delivery.steps.delivery.open_pr import Opening, open_reviewed_pr
-from dev_org.core.delivery.steps.delivery.pr_body import PrBodyMixin, PrFacts, _checks_passed
+from dev_org.core.delivery.steps.delivery.pr_body import (
+    PrBodyMixin,
+    PrBodyWriter,
+    PrFacts,
+    _checks_passed,
+    rewrite_body,
+)
 from dev_org.core.delivery.steps.delivery.workspace import DEV_ORG_ACTOR, WorkspaceStepsMixin
 from dev_org.core.delivery.workspace.workspace import rebase
 from dev_org.core.merge.ci import ci_budget
@@ -453,7 +459,12 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         kept = None if draft else self._continued_pr and pr_number
         require_ready(self.gateway, kept, body, DeliveryError, checks)
         self._ended_facts = self._draft_facts(run, report, verified, ending, pr_number)
-        draft_body.refresh(self.gateway, pr=pr_number, body=body, draft=draft)  # after the reason (#1272)
+        # Every push writes the body from the newest record, unless it says the same (GIT-R17).
+        written = draft_body.waiting_status(body, pr=pr_number) if draft else body
+        if not isinstance(self.gateway, PrBodyWriter):
+            draft_body.refresh(self.gateway, pr=pr_number, body=body, draft=draft)  # after the reason (#1272)
+        else:
+            rewrite_body(self.gateway, pr=str(pr_number), body=written)
         return pr_number
 
     def _draft_facts(
