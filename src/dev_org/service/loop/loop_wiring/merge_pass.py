@@ -15,7 +15,7 @@ from __future__ import annotations
 import pathlib
 import shutil
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from dev_org.adapters.gateway.github import GitHubAdapter
@@ -31,6 +31,7 @@ from dev_org.core.merge.steps.merge import MergeFront, MergeStateStore, make_mer
 from dev_org.core.merge.steps.merge.review_ask import ask_after_fix, mark_awaited
 from dev_org.core.merge.steps.merge.verdict_memory import VerdictMemory
 from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.core.observe.watch.stuck import StuckWatch
 from dev_org.core.plan.slices import split as _split
 from dev_org.core.plan.spec import spec_label
 from dev_org.foundation.archive.backlog.closed_pulls import ClosedPulls
@@ -96,7 +97,9 @@ def loop_merge_pass(
     long as the loop, so a pass reads only what the trace gained since. An
     attempt whose issue has closed is ended first (issue #2760). It also gets
     the issues the trace's merges should have closed, held against the open
-    issues the ``epics`` step has just read (issue #5683).
+    issues the ``epics`` step has just read (issue #5683). It writes one
+    ``org.stuck`` when nothing merged for the ``no_merge_after`` of
+    ``[limits]`` while green work waits (issue #6821).
     """
     attempts = stall_facts.RunningAttempts(settings.CONFIG_DIR / "follow.jsonl")
     merged = MergedIssues(settings.CONFIG_DIR / "follow.jsonl")
@@ -105,6 +108,8 @@ def loop_merge_pass(
     kept_pulls = ClosedPulls()  # a copy of each pull request that leaves the open list (issue #5029)
     verdicts = VerdictMemory()  # an unchanged pull request is not judged again (issue #6683)
     stall_kept = StallFactsMemory()  # nor are its checks and conflict read again (issue #6716)
+    # Nothing merged for this long while green work waits is a spell of being stuck (DEL-R11, issue #6821).
+    stuck = StuckWatch(timedelta(seconds=settings.load_limits().no_merge_after_s), datetime.now(UTC))
 
     def _pass() -> str:
         adapter = door.adapter(repo)
@@ -141,6 +146,7 @@ def loop_merge_pass(
             delivery_running=delivery_running,
             merged=stall_read(lambda: merged.rows(open_issues), sink),
         )
+        stall_read(lambda: stall_facts.stuck_record(stuck, merged.newest, snapshots, sink, now), sink)
         return timed(MERGE_RUN, stall_watch.watched_pass)(snapshots, adapter, run_once, record, live)
 
     return _pass

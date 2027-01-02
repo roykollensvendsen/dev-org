@@ -75,6 +75,7 @@ uses = [
     "dev_org.core.merge.gate.stale_review",
     "dev_org.core.observe.watch.stall",
     "dev_org.core.observe.watch.stall_memory",
+    "dev_org.core.observe.watch.stuck",
     "dev_org.model.backlog.set_aside",
     "dev_org.core.plan.groom.stopped_groom",
     "dev_org.core.merge.drafts.stranded_drafts",
