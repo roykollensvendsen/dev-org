@@ -16,7 +16,7 @@ from dev_org.service.hosts import board_wiring
 SRC = Path(__file__).resolve().parents[1] / "src" / "dev_org"
 
 FREED = (
-    "entries/commands/audit.py",
+    "entries/commands/audit/board_pass.py",
     "entries/commands/issue_check.py",
     "entries/commands/check/__init__.py",
     "entries/commands/work/evidence_split.py",
