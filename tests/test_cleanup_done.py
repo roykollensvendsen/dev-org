@@ -99,4 +99,26 @@ def test_a_cleanup_names_what_it_removed_and_what_it_left_alone(repo, monkeypatc
     assert logged is not None
     lines = logged.details
     assert lines[1].startswith("left alone: ")
-    assert f"{theirs} (no record)" in lines[1]
+    assert f"left alone: {theirs} (no record)" in lines
+
+
+def _left_alone_lines(written: list[tuple[str, dict]]) -> list[str]:
+    """The ``left alone:`` lines of the one ``cleanup.done`` a start-up wrote."""
+    done = [body for kind, body in written if kind == "cleanup.done"]
+    assert len(done) == 1
+    logged = records.log_record_for({"event_type": "cleanup.done", "payload": done[0]})
+    assert logged is not None
+    return [line for line in logged.details if line.startswith("left alone: ")]
+
+
+def test_an_unrecorded_copy_gets_one_line_of_its_own(repo, monkeypatch):
+    """The copy without a record stays, and one line names its path and ``no record`` (issue #6874)."""
+    ours = _make_ours(repo)
+    theirs = forms.work_dir() / "devorg/2-theirs"
+    _git(repo, "worktree", "add", "-q", "-b", "devorg/2-theirs", str(theirs))
+
+    lines = _left_alone_lines(_run_cleanup(repo, monkeypatch))
+
+    assert theirs.is_dir()
+    assert [line for line in lines if str(theirs) in line] == [f"left alone: {theirs} (no record)"]
+    assert all(str(ours) not in line for line in lines)

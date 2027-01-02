@@ -243,14 +243,21 @@ def _named(entry: object) -> str:
     return f"{entry.get('name')} ({reason})" if reason else str(entry.get("name"))
 
 
+def _names(payload: Mapping[str, object], key: str) -> list[str]:
+    """The named things under one ``cleanup.done`` payload key, or none."""
+    entries = payload.get(key)
+    return [_named(entry) for entry in entries] if isinstance(entries, list) else []
+
+
 def cleanup_lines(payload: Mapping[str, object]) -> tuple[str, ...]:
-    """A ``cleanup.done`` record's two lines: what was removed, then ``left alone:`` (DEL-R36)."""
-    lines = []
-    for label, key in (("removed", "removed"), ("left alone", "left_alone")):
-        entries = payload.get(key)
-        names = [_named(entry) for entry in entries] if isinstance(entries, list) else []
-        lines.append(f"{label}: {', '.join(names) or 'nothing'}")
-    return tuple(lines)
+    """A ``cleanup.done`` record's lines: what was removed, then ``left alone:`` (DEL-R36, BOX-R1).
+
+    Each thing left alone gets a line of its own, naming it and the reason,
+    so a leftover working copy is never lost in a long list.
+    """
+    removed = f"removed: {', '.join(_names(payload, 'removed')) or 'nothing'}"
+    kept = _names(payload, "left_alone") or ["nothing"]
+    return (removed, *(f"left alone: {name}" for name in kept))
 
 
 #: The stop request authors that are the operator's own commands (LOG-R26).
