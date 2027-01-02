@@ -14,7 +14,7 @@ behaviour.
 | --- | --- |
 | It states the contract every board adapter offers. | `protocol.py` |
 | It asks the policy before an outside action. | `service.py` |
-| It reads the state of the issues an issue depends on. | `dependency_reads.py` |
+| It reads the state of the issues an issue depends on. | `dependency_reads.py`, `dependency_batch.py` |
 | It tells the loop why a pull request was sent back. | `github_sent_back.py`, `github_ci_handback.py` |
 | It takes a pull request out of draft. | `pr_ready.py` |
 | It finds conflicting lines by a trial rebase. | `conflict_hunks.py` |
