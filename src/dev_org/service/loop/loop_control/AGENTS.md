@@ -9,8 +9,7 @@ whether it should run, looks once at the board, and restarts after work has fini
 
 ## What is here
 
-- `__init__.py`: the stop marker, the run state, `start`, `stop` and its dry run,
-  the loop's lock (GEN-R36); `start` checks the hub, or `--force` (not two projects).
+- `__init__.py`: the stop marker, run state and lock (GEN-R36); `start` checks the hub; `stop`.
 - `start.py`: one look at the board, and what counts as live work for `restart.py`.
 - `restart.py`: `dev-org restart` (stop, `drain_until_clean`, start) and `dev-org update` of OpenCode.
 - `restart_need.py`: whether merged changes need a restart (DEL-R58).
@@ -20,6 +19,7 @@ whether it should run, looks once at the board, and restarts after work has fini
 - `pause.py`: `dev-org pause` and `resume`, the operator's pause the night watch honours.
 - `machine_room.py`: the machine's room for deliveries and its disk space.
 - `keeper.py`: `dev-org keep` starts a lost loop within 60 s from the lock and stop marker (DEL-R17).
+- `keeper_unit.py`: the login service `dev-org start` writes, so the keeper runs after the hub restarts.
 - `install_copy.py`: whether the loop runs an installed copy or a checkout (DEL-R35).
 
 ## The stop marker
