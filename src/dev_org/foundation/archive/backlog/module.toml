@@ -34,6 +34,7 @@ tests = [
     "src/dev_org/foundation/archive/backlog/tests/test_backlog_restore_age.py",
     "src/dev_org/foundation/archive/backlog/tests/test_join_small.py",
     "tests/test_backlog_differences.py",
+    "tests/test_backlog_drift.py",
 ]
 
 # Who looks after the backlog module: read by dev-org who and the delivery brief.

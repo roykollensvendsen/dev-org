@@ -76,10 +76,11 @@ POSITIONALS: dict[str, tuple[str, dict[str, Any]] | list[tuple[str, dict[str, An
             "action",
             {
                 "nargs": "?",
-                "choices": ("show", "diff", "edit", "import"),
+                "choices": ("show", "diff", "differences", "edit", "import"),
                 "default": "show",
                 "help": "show: print one entry from the newest backlog backup; "
                 "diff: name each open issue whose stored task differs; "
+                "differences: name each task on one side only or differing, exiting 1 while one does; "
                 "edit: change a task on the board and in the store; "
                 "import: copy every GitHub issue and its comments into the store, "
                 "or read an export file named by --file into an empty store",

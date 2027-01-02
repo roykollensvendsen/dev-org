@@ -13,6 +13,11 @@ says so in one line when nothing differs; ``--json`` prints the same as one
 two have agreed, from the comparison records the looks already wrote
 (issue #4616).
 
+``dev-org backlog differences`` names each task found on only one side, and
+each field that differs on a task held by both. It exits 0 when nothing
+differs and 1 otherwise, so step 3 of the own-backlog plan can wait on it;
+``--json`` prints one ``dev-org.backlog-drift.v1`` document (issue #4476).
+
 ``dev-org backlog edit <number>`` changes a task's title, text, priority or
 labels on the board and in the store in one step, keeping who did it
 (issue #4667).
@@ -34,7 +39,9 @@ from dev_org.core.board.store.task_diff_days import agreed_since_from_trace
 from dev_org.entries.cli import cli_shell, durable_store
 from dev_org.foundation.archive.backlog import export as backlog_export
 from dev_org.foundation.archive.backlog import lookup
+from dev_org.foundation.archive.backlog.drift import drift
 from dev_org.foundation.archive.backlog.edit import Edit, EditRefusedError, Stamp, edit_task
+from dev_org.foundation.archive.backlog.fill import stored_issue
 from dev_org.foundation.support import hub_repo
 from dev_org.service.hosts import board_wiring, hub_store
 from dev_org.service.loop import cli_errors
@@ -71,12 +78,17 @@ def backlog(args: argparse.Namespace) -> int:
     ``dev-org backlog diff`` names each open issue whose stored task differs,
     and the fields that do; a board or a store it cannot read exits 3.
 
+    ``dev-org backlog differences`` also names a stored open task GitHub no
+    longer holds open, and exits 1 while any task differs.
+
     ``dev-org backlog edit <number>`` changes the task on the board and in
     the store; a number the store lacks or an inbox issue exits 1.
     """
     action = getattr(args, "action", None)
     if action == "diff":
         return _diff(as_json=bool(getattr(args, "json", False)))
+    if action == "differences":
+        return _differences(as_json=bool(getattr(args, "json", False)))
     if action == "edit":
         return _edit(args)
     if action == "import":
@@ -100,6 +112,21 @@ def _diff(*, as_json: bool) -> int:
     for line in printed:
         cli_shell.result(line)
     return int(cli_shell.Exit.OK)
+
+
+def _differences(*, as_json: bool) -> int:
+    """Print each task found on one side only or differing in a field; exit 1 while one does (issue #4476)."""
+    try:
+        issues = [issue for issue in map(stored_issue, _open_issues()) if issue is not None]
+        found = _stored_read(lambda store: drift(issues, store))
+    except cli_shell.CliError as error:
+        if as_json:
+            return cli_shell.json_error(error)
+        raise
+    printed = [json.dumps(found.document(), ensure_ascii=False)] if as_json else found.lines()
+    for line in printed:
+        cli_shell.result(line)
+    return int(cli_shell.Exit.FAILED if found.differs else cli_shell.Exit.OK)
 
 
 def _document(document: dict[str, object], since: datetime | None) -> dict[str, object]:
@@ -126,11 +153,16 @@ def _open_issues() -> list[BoardIssue]:
 
 def _stored_tasks() -> list[BacklogTask]:
     """Every task dev-org's own store holds."""
+    return _stored_read(lambda store: store.all_backlog_tasks())
+
+
+def _stored_read[T](read: Callable[[BacklogStore], T]) -> T:
+    """What ``read`` finds in dev-org's own store, or the error for a store that cannot be read."""
     store: BacklogStore | None = durable_store.open_store(read_only=True)
     if store is None:
         raise cli_errors.log_unreadable()
     try:
-        return store.all_backlog_tasks()
+        return read(store)
     except UNREADABLE_STORE as error:
         raise cli_shell.unreachable(
             "the stored tasks cannot be read", why=str(error)[:200], next_step="dev-org doctor"
