@@ -125,6 +125,7 @@ _SCHEMA_STATEMENTS = (
     )
     """,
     *_EVENTS_APPEND_ONLY,
+    pg_migrations.EVENTS_BY_ATTEMPT_SQL,  # one attempt's events without reading them all (migration 5)
     """
     CREATE TABLE IF NOT EXISTS devorg_knowledge_records (
         id TEXT PRIMARY KEY,
