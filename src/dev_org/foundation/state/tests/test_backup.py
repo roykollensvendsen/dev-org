@@ -31,6 +31,7 @@ from dev_org.foundation.state import BackupError, BackupService, PostgresStore
 from dev_org.foundation.state.backup import STORE_TABLES
 from dev_org.foundation.state.models import (
     Attempt,
+    BacklogTask,
     CiWaitCondition,
     Event,
     KnowledgeRecord,
@@ -225,6 +226,7 @@ def test_a_backup_restores_the_full_store_after_a_loss(
     assert store.get_wait_condition("t-1").sha == "abc"  # type: ignore[union-attr]
     assert [e.id for e in store.events_for_task("t-1")] == ["ev-1"]
     assert store.get_knowledge_record("k-1").problem == "p"  # type: ignore[union-attr]
+    assert "append-only" in _refused(pg_test_dsn, "DELETE FROM devorg_events")
 
 
 def test_a_backup_captures_every_store_table(
@@ -401,6 +403,49 @@ def test_backup_restores_into_an_empty_database_no_store_ever_opened(
         assert result.restored is True
         assert _row_counts(fresh_dsn) == expected
         assert expected["devorg_events"] == 1
+    finally:
+        _pg.drop_disposable_dsn(fresh_dsn)
+
+
+def _refused(dsn: str, statement: str) -> str:
+    """Run ``statement`` at ``dsn``; return the database's refusal, or fail when it is allowed."""
+    with psycopg.connect(dsn) as conn, pytest.raises(psycopg.errors.RaiseException) as refusal:
+        conn.execute(statement)
+    return str(refusal.value)
+
+
+def test_history_guards_refuse_changes_after_a_restore_into_an_empty_database(
+    service: BackupService, pg_test_dsn: str
+) -> None:
+    """After a restore into a new, empty database both history guards still refuse (issue #6927).
+
+    The dump carries the triggers and the restore creates the functions they
+    run, so on the new server a stray delete of an event is refused, and so is
+    an edit or a delete of a kept backlog change.
+    """
+    with psycopg.connect(pg_test_dsn) as conn:
+        source = PostgresStore(conn)
+        _pg.wipe(pg_test_dsn)
+        _fill_every_entity(source)
+        source.save_backlog_task(
+            BacklogTask(id="t-GH-1", title="keep my history", author="roy"),
+            by="test",
+            at=datetime(2027, 1, 2, tzinfo=UTC),
+        )
+    host_path, container_dump = _backup_in_container(service, "guards", pg_test_dsn)
+
+    fresh_dsn = _pg.create_disposable_dsn()
+    if fresh_dsn is None:
+        pytest.skip("a second disposable database could not be provisioned")
+    try:
+        _docker("cp", str(host_path), f"{CONTAINER}:{container_dump}")
+        pgpass = _container_pgpass(service, _container_dsn(fresh_dsn))
+        service.restore(dsn=_container_dsn(fresh_dsn), path=Path(container_dump), pgpass_file=pgpass)
+
+        assert _row_counts(fresh_dsn)["devorg_backlog_changes"] == 1
+        assert "append-only" in _refused(fresh_dsn, "DELETE FROM devorg_events")
+        assert "append-only" in _refused(fresh_dsn, "UPDATE devorg_backlog_changes SET changed_by = 'x'")
+        assert "append-only" in _refused(fresh_dsn, "DELETE FROM devorg_backlog_changes")
     finally:
         _pg.drop_disposable_dsn(fresh_dsn)
 
