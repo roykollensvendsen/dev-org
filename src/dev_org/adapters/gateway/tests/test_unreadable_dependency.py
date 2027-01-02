@@ -157,8 +157,8 @@ def test_a_dependency_read_uses_the_runner_it_is_given(monkeypatch) -> None:
     assert states == {"3": "completed", "4": "completed"}
     closed_list = ["gh", "issue", "list", "-R", "o/r", "--state", "closed", "--limit", "500"]
     assert calls == [
+        (["gh", "api", "graphql", "-f", calls[0][0][4]], "o/r"),
         ([*closed_list, "--json", "number,stateReason"], "o/r"),
-        (["gh", "api", "graphql", "-f", calls[1][0][4]], "o/r"),
         (["gh", "issue", "view", "4", "-R", "o/r", "--json", "state,stateReason,url"], "o/r"),
         (["gh", "pr", "view", "4", "-R", "o/r", "--json", "state"], "o/r"),
     ]

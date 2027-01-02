@@ -1,4 +1,4 @@
-"""The older dependencies are asked of GitHub in one query, not one call each (issue #6750)."""
+"""The dependencies are asked of GitHub in one query, not one call each (issue #6750)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ _ANSWER = {
             "n7": {"__typename": "PullRequest", "state": "OPEN"},
             "n8": None,
             "n9": None,
+            "n3": {"__typename": "Issue", "state": "CLOSED", "stateReason": "COMPLETED"},
         }
     },
     "errors": [{"type": "NOT_FOUND", "path": ["repository", "n8"]}],
@@ -39,7 +40,7 @@ def _runner(calls: list[list[str]], graphql: subprocess.CompletedProcess[str]):
     return run
 
 
-def test_every_older_dependency_is_read_in_one_query() -> None:
+def test_every_dependency_is_read_in_one_query() -> None:
     calls: list[list[str]] = []
     run = _runner(calls, _result(1, json.dumps(_ANSWER)))
     numbers = {"3", "4", "5", "6", "7", "8", "9"}
@@ -52,7 +53,7 @@ def test_every_older_dependency_is_read_in_one_query() -> None:
         "7": "open",
         "8": "not_found",
     }
-    assert len(calls) == 2
+    assert calls == [["gh", "api", "graphql", "-f", calls[0][4]]]
 
 
 def test_a_failed_query_falls_back_to_one_read_each() -> None:
@@ -60,4 +61,5 @@ def test_a_failed_query_falls_back_to_one_read_each() -> None:
     run = _runner(calls, _result(1, "gh: boom"))
     states = dependency_reads.closed_dependency_states("gh", "o/r", {"4", "5"}, run=run)
     assert states == {}
+    assert "list" in calls[1]
     assert len([cmd for cmd in calls if "view" in cmd]) == 2
