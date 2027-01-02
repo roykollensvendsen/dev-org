@@ -26,7 +26,7 @@ This folder grades every module, layer and the whole system for code quality, ke
 - `stability.py`: how stable and abstract each module is, and which much used modules also change often.
 - `propagation.py`: how many modules each module depends on, and the propagation cost the system's coupling grade comes from.
 - `unreached.py`: the source files that no entry file reaches by its imports, a warning count that has no grade.
-- `module_folders.py`: whether each module's folder holds its own tests, rules page, docs and agent file, and the share of test files inside module folders.
+- `module_folders.py`: whether each module's folder holds its own tests, rules page, docs and agent file, and the share of test files inside module folders, tests of the test setup left out.
 - `edges.py`: the import edges whose removal alone lowers propagation cost most, and the names that cross each.
 - `trial.py`: tries a named change on the import graph (cut an import, join or divide modules) and says what it would cause, changing no file.
 - `jobs.py`: how many jobs a module seems to do, by imports, changes and shared variables.

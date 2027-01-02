@@ -6,14 +6,14 @@ import argparse
 import json
 from typing import TYPE_CHECKING, Any
 
+import pytest
+
 from dev_org.core.observe.quality.quality import deliveries as quality_deliveries
 from dev_org.core.observe.quality.quality import module_folders
 from dev_org.entries.commands import quality as quality_cmd
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 #: A small checkout: one module holds everything of its own, the other only its agent file.
 CHECKOUT = {
@@ -105,3 +105,37 @@ def test_dev_org_quality_prints_the_module_folders_totals(
         in "\n".join(out)
     )
     assert any(line.endswith("test files inside module folders: 1 of 3 (33.3%)") for line in out)
+
+
+def test_dev_org_quality_leaves_tests_of_the_test_setup_out_of_the_share(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A test that imports only the suite's helpers belongs to no module (issue #6967)."""
+    setup = {
+        "tests/test_helper.py": "import json\n\nimport helper\nimport pytest\n",
+        "tests/test_helper_by_package.py": "from tests import helper\n",
+    }
+    counted = {
+        "tests/test_gate.py": "import helper\nfrom dev_org import gate\n",
+        "tests/test_more.py": "def test_more():\n    import helper\n    import dev_org.lane\n",
+    }
+    root = _tree(tmp_path, CHECKOUT | setup | counted)
+    share = module_folders.tests_share(module_folders.checkout_paths(root), module_folders.reader(root))
+    assert share == {"test_files": 3, "in_module_folders": 1, "share": 33.3}
+    out = _run(monkeypatch, capsys, root).splitlines()
+    assert any(line.endswith("test files inside module folders: 1 of 3 (33.3%)") for line in out)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import json\n",  # no helper of the suite
+        "import helper\nimport changelog\n",  # tests a script too
+        "import test_gate\n",  # another test is no helper
+        "import helper\ndef (\n",  # cannot be read
+    ],
+)
+def test_a_shared_test_of_anything_but_the_setup_still_counts(source: str) -> None:
+    paths = ["tests/helper.py", "tests/test_gate.py", "tests/test_x.py"]
+    sources = {"tests/test_gate.py": "", "tests/test_x.py": source}
+    assert module_folders.setup_tests(paths, sources.__getitem__) == set()
