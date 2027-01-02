@@ -11,7 +11,7 @@ contracts in `protocol.py` and never learns which service answers.
 ## Files that reach a real service
 
 - `github/`: the GitHub adapter; read [its own guide](github/AGENTS.md) first.
-- `board_read/reads.py`, `board_read/kept_copy.py`, `board_read/closed_keep.py`: the loop's reads of open issues, the last good read it falls back to, and the records it keeps of tasks that closed.
+- `board_read/reads.py`, `board_read/read_backoff.py`, `board_read/kept_copy.py`, `board_read/closed_keep.py`: the loop's reads of open issues, the wait after GitHub refuses one on a rate limit, the last good read it falls back to, and the records it keeps of tasks that closed.
 - `board_read/expert_reads.py`, `board_read/inbox_keep.py`, `board_read/trust_reads.py`: the line counts of the guides an issue names, the store of each outside issue a read marked, and who set `ready` or edited the text since.
 - `dependency_reads.py`, `dependency_batch.py`: the state of issues another issue depends on, all asked of GitHub in one query when it answers.
 - `github_sent_back.py`: whether a reviewer or a conflict sent a pull request back.
