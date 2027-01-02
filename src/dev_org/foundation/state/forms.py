@@ -103,6 +103,20 @@ def state_dir() -> Path:
     return Path(home) / ".local" / "state" / "dev-org" if home else Path(".local") / "state" / "dev-org"
 
 
+def user_service_dir() -> Path:
+    """The user's own systemd service folder, where the keeper's service lies (DEL-R17).
+
+    ``XDG_CONFIG_HOME`` moves it when set, as systemd itself reads it;
+    otherwise it is ``~/.config/systemd/user``. It is systemd's folder, not
+    dev-org's, so ``DEVORG_CONFIG_DIR`` never moves it.
+    """
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if xdg:
+        return Path(xdg) / "systemd" / "user"
+    home = os.environ.get("HOME", "").strip()
+    return Path(home) / ".config" / "systemd" / "user" if home else Path(".config") / "systemd" / "user"
+
+
 def project_start_dir() -> Path:
     """The folder a paused project start keeps its answers in (issue #4379)."""
     return state_dir() / "project-start"
@@ -499,5 +513,6 @@ __all__ = [
     "sandbox_key_path",
     "scratch_dir",
     "state_dir",
+    "user_service_dir",
     "work_dir",
 ]
