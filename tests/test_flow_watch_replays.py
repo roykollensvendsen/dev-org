@@ -23,15 +23,19 @@ from pathlib import Path
 
 import pytest
 
-from dev_org.core.board import BoardIssue
-from dev_org.core.flow.idle_relief import ReworkRelief
-from dev_org.core.flow.owner_blocker import owner_blocker
-from dev_org.core.flow.ready_top_blocker import no_relief_reason
-from dev_org.core.flow.top_blocker import top_blocker
-from dev_org.core.labels import NEEDS_SPLIT_LABEL, READY_LABEL
-from dev_org.core.stall.idle import IdleWatch
-from dev_org.loop_wiring.flow_watch import ready_blocker_watch, split_lift_watch, timed_split_hold_watch
-from dev_org.loop_wiring.groom_split import split_hold_watch
+from dev_org.core.observe.flow.flow.idle_relief import ReworkRelief
+from dev_org.core.observe.flow.flow.owner_blocker import owner_blocker
+from dev_org.core.observe.flow.flow.ready_top_blocker import no_relief_reason
+from dev_org.core.observe.flow.flow.top_blocker import top_blocker
+from dev_org.core.observe.watch.idle_watch.idle import IdleWatch
+from dev_org.model.board.board import BoardIssue
+from dev_org.model.names.labels import NEEDS_SPLIT_LABEL, READY_LABEL
+from dev_org.service.loop.loop_wiring.flow_watch import (
+    ready_blocker_watch,
+    split_lift_watch,
+    timed_split_hold_watch,
+)
+from dev_org.service.loop.loop_wiring.groom_split import split_hold_watch
 
 FIXTURES = Path(__file__).parent / "fixtures" / "flow_replays"
 PASS_ENDS = frozenset({"loop.picked", "loop.no_eligible"})
@@ -39,10 +43,8 @@ PASS_ENDS = frozenset({"loop.picked", "loop.no_eligible"})
 READ_KINDS = PASS_ENDS | {"loop.skipped", "loop.retry_after_review", "backlog.groom_failed"}
 #: What epic #3611 allows from the stall's start to its record.
 LIMIT = timedelta(minutes=15)
-#: The loop looks about once a minute, and the watch acts at the first look after its limit.
+#: The loop looks about once a minute; the watch acts at the last look inside its limit (issue #4638).
 LOOK = timedelta(minutes=1)
-#: When the watch acts today: up to one look later than the epic allows (issue #4638).
-MEASURED = LIMIT + LOOK
 #: A personal path, an email address or a token that must never be kept in a fixture.
 _PRIVATE = re.compile(
     r"/home/|/Users/|@[a-z0-9-]+\.[a-z]|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_|sk-[A-Za-z0-9]{8,}|Bearer "
@@ -118,7 +120,7 @@ def _until_limit(records: list[Record]) -> list[Record]:
     ends = [i for i, r in enumerate(records) if r["event_type"] in PASS_ENDS]
     last_pass = records[ends[-2] + 1 :]
     last, start = _at(records[-1]), _start(records)
-    looks = max(0, -((last - start - MEASURED) // LOOK))
+    looks = max(0, -((last - start - LIMIT - LOOK) // LOOK))
     shifted = [
         record | {"occurred_at": (_at(record) + LOOK * n).isoformat()}
         for n in range(1, looks + 1)
@@ -261,38 +263,26 @@ def test_each_excerpt_is_trimmed_and_holds_nothing_private(stall: str) -> None:
 
 
 @pytest.mark.parametrize("stall", sorted(STALLS))
-def test_each_stall_is_named_idle_within_16_minutes(stall: str, tmp_path: Path) -> None:
-    """Acceptance 2: one ``flow.idle`` at most 16 minutes after the start, with the stall's own issues."""
+def test_each_stall_is_named_idle_within_15_minutes(stall: str, tmp_path: Path) -> None:
+    """Acceptance 2: one ``flow.idle`` at most 15 minutes after the start, with the stall's own issues."""
     replay = Replay(stall, tmp_path / "trace.jsonl").run()
-    [idle] = replay.within(MEASURED, "flow.idle")
+    [idle] = replay.within(LIMIT, "flow.idle")
     waiting = idle["waiting"]
     assert isinstance(waiting, list)
     assert set(waiting) >= STALLS[stall].held
 
 
 @pytest.mark.parametrize("stall", ["3534", "3541"])
-def test_a_lifted_stall_is_noticed_and_freed_within_16_minutes(stall: str, tmp_path: Path) -> None:
-    """Acceptance 2: at most 16 minutes after the start, the spell is recorded and all it held is freed."""
+def test_a_lifted_stall_is_noticed_and_freed_within_15_minutes(stall: str, tmp_path: Path) -> None:
+    """Acceptance 2: at most 15 minutes after the start, the spell is recorded and all it held is freed."""
     replay = Replay(stall, tmp_path / "trace.jsonl").run()
-    assert len(replay.within(MEASURED, "flow.idle")) == 1
+    assert len(replay.within(LIMIT, "flow.idle")) == 1
     freed: set[str] = set()
-    for relief in replay.within(MEASURED, "flow.relieved"):
+    for relief in replay.within(LIMIT, "flow.relieved"):
         frees = relief["frees"]
         assert isinstance(frees, list)
         freed.update(frees)
     assert freed == STALLS[stall].held
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="missing rule: name an idle spell before 15 minutes have passed (issue #4638)",
-)
-@pytest.mark.parametrize("stall", sorted(STALLS))
-def test_each_stall_is_recorded_no_later_than_the_limit(stall: str, tmp_path: Path) -> None:
-    """Acceptance 2 to the letter: the watch waits 15 minutes and then for a look, so it is just late."""
-    replay = Replay(stall, tmp_path / "trace.jsonl").run()
-    assert len(replay.within(LIMIT, "flow.idle")) == 1
 
 
 def test_every_wait_of_the_unlifted_stall_ends_at_its_one_blocker() -> None:
@@ -326,5 +316,5 @@ def test_every_wait_of_the_unlifted_stall_ends_at_its_one_blocker() -> None:
 def test_each_stall_is_relieved_by_naming_its_blocker(stall: str, tmp_path: Path) -> None:
     """Acceptance 2 and 3: ``flow.relieved`` names each blocker; issue #3606 waits for a missing rule."""
     replay = Replay(stall, tmp_path / "trace.jsonl").run()
-    named = {_named(relief) for relief in replay.within(MEASURED, "flow.relieved")}
+    named = {_named(relief) for relief in replay.within(LIMIT, "flow.relieved")}
     assert named >= STALLS[stall].blockers
