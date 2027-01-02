@@ -145,8 +145,36 @@ def failed_tests_record(verification: dict[str, object]) -> dict[str, object]:
     errors = [{"test": item["name"], "error": item.get("error", "")} for item in tests]
     return record | {
         "failing_test_errors": errors[:MOST_TESTS],
-        "local_checks": checks_line(check["name"], len(tests)),
+        "local_checks": checks_line(
+            check["name"] if tests else failed_gate(verification, check["name"]), len(tests)
+        ),
     }
+
+
+#: How ``dev-org check`` names a gate that failed in its output.
+GATE_FAILED = "gate failed: "
+
+
+def failed_gate(verification: dict[str, object], check: str) -> str:
+    """The last gate ``check``'s output names as failed, as its lint gate; else ``check`` (issue #6329)."""
+    gates = [
+        line.removeprefix(GATE_FAILED)
+        for line in _tail_of(verification, check)
+        if line.startswith(GATE_FAILED)
+    ]
+    return gates[-1] if gates else check
+
+
+def _tail_of(verification: dict[str, object], check: str) -> list[str]:
+    """The output lines the failed ``check`` kept; none when it is not there."""
+    for result in results_of(verification):
+        if (
+            isinstance(result, dict)
+            and result.get("command") == check
+            and isinstance(result.get("tail"), list)
+        ):
+            return [str(line) for line in result["tail"]]
+    return []
 
 
 def unread_line(check: str) -> str:
