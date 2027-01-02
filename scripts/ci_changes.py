@@ -19,8 +19,9 @@ script prints the job's outputs, one `name=value` line each:
   test files the changed Python files reach through their imports are the
   `tests` instead, and the changed files the `folders` (issue #5758).
 - A pull request that adds or removes a Python module under `src/dev_org/`
-  also runs the layer-map and architecture tests, which read the whole tree
-  and which no single module names (issue #6883). The workflow pipes
+  also runs the layer-map, architecture and folder-guide tests, which read
+  the whole tree and which no single module names (issues #6883 and #6891).
+  The workflow pipes
   `git diff --name-status` so the script can tell an added file from an edit;
   a bare path, with no status, counts as an edit.
 
@@ -63,6 +64,7 @@ STRUCTURE_TESTS = (
     "tests/test_architecture*.py",
     "tests/test_manifest.py",
     "tests/test_files_in_layer_folders.py",
+    "tests/test_*_guide.py",
 )
 #: The statuses of `git diff --name-status` that add or remove a file.
 ADDED_OR_REMOVED = frozenset("AD")
