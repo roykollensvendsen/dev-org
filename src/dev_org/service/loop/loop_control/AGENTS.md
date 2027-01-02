@@ -19,7 +19,7 @@ whether it should run, looks once at the board, and restarts after work has fini
 - `pause.py`: `dev-org pause` and `resume`, the operator's pause the night watch honours.
 - `machine_room.py`: the machine's room for deliveries and its disk space.
 - `keeper.py`: `dev-org keep` starts a lost loop within 60 s from the lock and stop marker (DEL-R17).
-- `keeper_unit.py`: the login service `dev-org start` writes, so the keeper runs after the hub restarts.
+- `keeper_unit.py`: the login service `dev-org start` writes, so the keeper runs after the hub restarts, and whether it is on.
 - `install_copy.py`: whether the loop runs an installed copy or a checkout (DEL-R35).
 
 ## The stop marker
