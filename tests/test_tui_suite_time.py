@@ -52,7 +52,12 @@ DEFAULT_SECONDS = 3.0
 # shared through a cache. That render was recorded at 0.004 s under the test that
 # first paid it, so it was never counted. It now also draws the Stats and Upkeep
 # tabs, and the new test that pays it records 26.8 s: 688.1 s in all, rounded up.
-CEILING_SECONDS = 689.0
+# 2 January: that left 0.9 s of room, so every delivery that added a view test
+# went red on the ceiling whatever it changed: the owner's two chart fixes, even
+# bars (#6901) and the real engine and model (#6905), both failed on it alone.
+# The supervisor raised it once to 700 s, room for a few quick tests, and the
+# slowest view tests are to be made quicker so it can come down again (#6918).
+CEILING_SECONDS = 700.0
 # This test runs the other view tests again in a process of its own, so its time
 # is theirs counted twice; the sum leaves it out.
 TWO_SLOWEST_WALKS = (
