@@ -97,15 +97,13 @@ class BoardIssue:
     continues_own_pr: bool = False
     #: The files GitHub reports the issue's open pull requests changed, read for every PR (issue #6101).
     pr_files: frozenset[str] = frozenset()
-    #: The number of an open pull request of the issue that waits with ``needs:human``, or "" (issue #6790).
-    human_wait_pr: str = ""
+    human_wait_pr: str = ""  # Its open PR that waits with ``needs:human``, or "" (issue #6790).
 
     @property
     def actual_files(self) -> frozenset[str]:
         """The files the branch really changed, as ``## Actual files`` names them.
 
-        The board reads them with the issue grammar it already leans on, so the
-        file rules take them as data and never reach the writer (issue #5309).
+        The board reads them with its issue grammar, so the file rules never reach the writer (issue #5309).
         """
         return read_actual_files(self.body)
 
