@@ -49,9 +49,9 @@ its contract `dev_org.adapters.agents:engine@1`, never a concrete adapter (ADR-D
 
 ## Rules
 
-- New code goes in a new small file that `__init__.py` imports; the runner
-  never grows (tests/test_complexity_ratchet.py).
+- New code goes in a new small file that `__init__.py` imports; the runner never grows (tests/test_complexity_ratchet.py).
 - A moved name is imported from its new file, never left behind as a copy.
+- A new ending in `endings.py`'s `EXIT_PATHS`, or a new kind of delivery error, is added together with its row in `KILL_TESTS`, the table of kill tests in `tests/test_every_end_keeps_work.py` that shows each ending keeps its work and releases its claim (RUN-R2).
 
 ## Skills it loads
 
