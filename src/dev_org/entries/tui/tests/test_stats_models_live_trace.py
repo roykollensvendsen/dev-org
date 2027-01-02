@@ -9,10 +9,15 @@ like the live one and pin both readings.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from dev_org.entries.commands import stats as stats_cmd
 from dev_org.entries.commands.stats import stats_models
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 NOW = datetime(2027, 1, 2, 14, 0, tzinfo=UTC)
 START = stats_cmd.window_start(NOW, 24)
@@ -74,3 +79,18 @@ def test_usage_of_another_attempt_never_names_this_attempts_model() -> None:
     rows = _rows()
     rows.insert(1, ev("session.usage", 85, "claude-code", attempt="a-other", model="claude-opus-5-5"))
     assert sorted(_per_hour(rows)) == ["claude-code/unknown"]
+
+
+def test_the_trace_reader_keeps_the_usage_that_names_the_model(tmp_path: Path) -> None:
+    """The stats command's own trace reader hands the usage records on, not only the charts' kinds.
+
+    The live chart still showed ``claude-code/unknown`` after the fix above,
+    because the reader kept only a fixed list of kinds and ``session.usage``
+    was not on it.
+    """
+    trace = tmp_path / "follow.jsonl"
+    trace.write_text(
+        "".join(json.dumps({"schema": "dev-org.event.v1", **r}) + "\n" for r in _rows("claude-opus-5-5"))
+    )
+    rows = stats_cmd.read_events(trace, START)
+    assert "claude-code/claude-opus-5-5" in _per_hour(rows)

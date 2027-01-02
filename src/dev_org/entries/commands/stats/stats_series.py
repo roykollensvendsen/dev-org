@@ -41,6 +41,9 @@ WANTED = (
     "main.green",
     "failure.diagnosed",
     "delivery.ci_red",
+    # The model a delivery ran on is named only here when its start says
+    # "unknown", so PRs by model needs it (issue #6905).
+    "session.usage",
 )
 STATES = ("open", "waiting on CI", "in conflict", "held for you")
 OUTCOMES = ("PR opened", "draft or partial", "failed")
