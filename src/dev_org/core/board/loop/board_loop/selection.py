@@ -28,7 +28,13 @@ from dev_org.core.plan.modules import maintainers
 from dev_org.foundation.support import memory_jump
 from dev_org.model.board import stuck_work
 from dev_org.model.board.board import AttemptText, BoardIssue, held_reason, slice_reasons
-from dev_org.model.board.board_files import declared_files, held_by_open_prs, held_by_sessions, held_files
+from dev_org.model.board.board_files import (
+    declared_files,
+    held_by_open_prs,
+    held_by_pushed_branches,
+    held_by_sessions,
+    held_files,
+)
 from dev_org.model.board.board_states import BoardUnreadableError, BoardWriteError
 from dev_org.model.names.labels import STOPPED_LABEL
 
@@ -231,7 +237,8 @@ class IssueSelection:
         # A held issue's files are in flight too, even before its branch exists (issue #5438).
         self._held_files = tuple(held_by_sessions(issues, held))
         # An open PR the loop did not open holds the files GitHub says it changed (issue #6101).
-        self._pr_held = tuple(held_by_open_prs(issues))
+        # A pushed dev-org branch with no PR holds the files it changed as well (issue #6869).
+        self._pr_held = (*held_by_open_prs(issues), *held_by_pushed_branches(issues))
 
         def report_skip(issue: BoardIssue, reason: str) -> None:
             self._emit(
