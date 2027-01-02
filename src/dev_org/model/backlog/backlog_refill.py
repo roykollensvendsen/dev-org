@@ -104,6 +104,41 @@ def _with_depends(body: str, numbers: Sequence[int]) -> str:
     return f"{body.rstrip()}\n\n{section}"
 
 
+#: Why a draft is not filed when it names no requirement the brief offered (issue #6842).
+NO_SOURCE = "it names no requirement id the brief offered"
+
+_SOURCE_SECTION = re.compile(r"^## Source[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+_AFTER_WHY = re.compile(r"^## Why[ \t]*\n.*?(?=^## )", re.MULTILINE | re.DOTALL)
+
+
+def names_id(text: str, rule: str) -> bool:
+    """Whether the text names the rule id as a whole word: ``R1`` is not in ``R12`` or ``DEL-R1``."""
+    return re.search(rf"(?<![A-Za-z0-9-]){re.escape(rule)}(?![A-Za-z0-9])", text) is not None
+
+
+def with_source(candidate: Candidate, offered: Sequence[str]) -> Candidate | None:
+    """The draft with a ``## Source`` section listing the offered ids it names, or None when it names none.
+
+    BOARD-R44 asks an issue to name by id the rules it moves. Only an id the
+    brief offered is listed, one per line, so a guessed id never reaches the
+    board; a ``## Source`` section the draft wrote itself is replaced.
+    """
+    text = _SOURCE_SECTION.sub("", f"{candidate.title}\n{candidate.body}")
+    named = [rule for rule in offered if names_id(text, rule)]
+    if not named:
+        return None
+    section = "## Source\n\n" + "".join(f"- {rule}\n" for rule in named) + "\n"
+    return replace(candidate, body=_after_why(_SOURCE_SECTION.sub("", candidate.body), section))
+
+
+def _after_why(body: str, section: str) -> str:
+    """The body with the section placed right after ``## Why``, or at its end when it has none."""
+    why = _AFTER_WHY.search(body)
+    if why is None:
+        return f"{body.rstrip()}\n\n{section.rstrip()}\n"
+    return (body[: why.end()] + section + body[why.end() :]).rstrip() + "\n"
+
+
 def _mapped(numbers: Sequence[int], strays: Sequence[int], issue_for: IssueFor) -> list[int]:
     found = {n: issue_for(n) for n in strays}
     mapped = [found.get(n, n) for n in numbers]
