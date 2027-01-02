@@ -97,9 +97,9 @@ class _Engine(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002 - the base class's name
+    def log_message(self, fmt: str, /, *args: object) -> None:
         """Keep the test output quiet."""
-        del format, args
+        del fmt, args
 
 
 @pytest.fixture
