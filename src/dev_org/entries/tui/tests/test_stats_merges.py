@@ -19,6 +19,8 @@ from dev_org.entries.tui.world import World
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 NOW = datetime(2026, 12, 17, 14, 32, tzinfo=UTC)
 
 
@@ -63,8 +65,11 @@ def test_github_merge_times_win_over_the_trace() -> None:
     assert per_hour[-5] == 1
 
 
-def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
+def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus(monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[str] = []
+    # The read still waits for the key that showed the tab; only the wait is
+    # shorter, so the test no longer sleeps through it twice (issue #6918).
+    monkeypatch.setattr(stats_tab, "READ_AFTER_S", 0.01)
 
     async def reader(window: str) -> dict[str, object]:
         asked.append(window)
@@ -84,7 +89,8 @@ def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
             assert tabs.active == "stats"
             stats = view.screen.query_one(StatsTab)
             assert view.focused is stats
-            await pilot.pause(stats_tab.READ_AFTER_S + 0.2)
+            await pilot.pause(stats_tab.READ_AFTER_S)
+            await view.workers.wait_for_complete()
             assert asked == ["24h"]
             await pilot.press("3")
             assert stats.chart == 2
@@ -95,7 +101,8 @@ def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
             await pilot.press("v")
             assert stats.curve
             await pilot.press("w")
-            await pilot.pause(stats_tab.READ_AFTER_S + 0.2)
+            await pilot.pause(stats_tab.READ_AFTER_S)
+            await view.workers.wait_for_complete()
             assert asked == ["24h", "48h"]
             await pilot.press("tab")
             assert tabs.active == "quality"
