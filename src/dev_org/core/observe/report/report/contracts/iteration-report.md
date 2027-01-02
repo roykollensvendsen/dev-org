@@ -22,3 +22,8 @@ and `kind` (`said`, `answered`, `stopped` or `edited`), oldest first. The
 number of rows is the count `operator_step_ins`. In a report written before
 this version, or while the log is unreadable, `step_ins` is unknown (`null`).
 An approval is no longer counted, and an attempt the operator stopped now is.
+Version 1.3 adds `counts` to `report.json`: the four counts of GEN-R42 in
+its order, `examples_target`, `open_decisions`, `open_specification_defects`
+and `answers_settled_by_the_text`, each a count object whose `value` is
+`null` when its source could not be read (BOX-R6). They repeat numbers of
+other blocks; reading a report takes them from those blocks.
