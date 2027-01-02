@@ -8,8 +8,9 @@ iteration closes in four steps:
    GEN-R8);
 2. the report is built and written, ``iterations/<n>/report.json`` with
    ``iterations/<n>/report.txt`` printed from it (GEN-R6);
-3. one pull request of dev-org's own carries both files, its body holding
-   the head and the ``NEEDS YOU`` block;
+3. one pull request of dev-org's own carries both files and the README
+   with its status rewritten (GEN-R55), its body holding the head and the
+   ``NEEDS YOU`` block;
 4. once that pull request is merged, the main branch passes its checks and
    is tagged ``iteration-<n>``: only then is the iteration over (GEN-R8).
 
@@ -41,6 +42,7 @@ from dev_org.core.observe.report.report import (
     write_report,
 )
 from dev_org.core.observe.report.report.engine_errors import EngineErrors
+from dev_org.core.observe.report.report.readme_status import readme_change
 from dev_org.core.observe.report.report.text import pull_request_body
 
 if TYPE_CHECKING:
@@ -356,8 +358,10 @@ class IterationCloser:
             ),
             f"iterations/{report.iteration}/report.txt": text,
         }
+        readme = readme_change(self.root, report)
+        files_with_readme, body = readme.applied(contents, pull_request_body(report))
         number = self.publisher.open_report_pull_request(
-            iteration=report.iteration, files=contents, body=pull_request_body(report)
+            iteration=report.iteration, files=files_with_readme, body=body
         )
         if not self.publisher.merge_report_pull_request(number):
             return CloseResult(
