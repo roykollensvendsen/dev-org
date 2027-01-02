@@ -68,8 +68,13 @@ def remembering_failures(fetch: Fetch, board: Board, on_event: Sink) -> Fetch:
     return same_failure.remembering(fetch, same_failure.MEMORY, holding_on(board), noting(on_event))
 
 
-def review_retry(board: Board, on_event: Sink, refresh: Callable[[RedRun], None], trace: Path) -> ReviewRetry:
-    """The step that hands a sent-back or red pull request back to its engine."""
+def review_retry(
+    board: Board, on_event: Sink, refresh: Callable[[RedRun], None], trace: Path, owner: str | None = None
+) -> ReviewRetry:
+    """The step that hands a sent-back or red pull request back to its engine.
+
+    With ``owner`` named, only that login's change request goes back (GIT-R28, issue #6803).
+    """
     # A red run is rerun once, and a failure main shares stays out of the hand-back (issue #1383).
     red_ci = CiHandback(
         source=red_run_source(board),
@@ -95,7 +100,7 @@ def review_retry(board: Board, on_event: Sink, refresh: Callable[[RedRun], None]
     )
     # A PR unreadable on three looks in a row puts its issue in Needs you (issue #1593).
     return ReviewRetry(
-        source=review_or_ci(sent_back_source(board), red_ci),
+        source=review_or_ci(sent_back_source(board, owner), red_ci),
         hold=asking_on(board),
         # The label it set comes off once the PR reads again or closes (issue #1822).
         release=unasking_on(board),

@@ -153,8 +153,14 @@ class PullRequestReader(Protocol):
         ...
 
 
-def sent_back_source(gateway: Callable[[], PullRequestReader]) -> Callable[[BoardIssue], SentBack | None]:
-    """The source the loop asks; the gateway is opened at the first question."""
+def sent_back_source(
+    gateway: Callable[[], PullRequestReader], owner: str | None = None
+) -> Callable[[BoardIssue], SentBack | None]:
+    """The source the loop asks; the gateway is opened at the first question.
+
+    With ``owner`` named, only that login's change request sends a pull
+    request back; a review by anyone else starts nothing (GIT-R28, issue #6803).
+    """
     opened: list[PullRequestReader] = []
 
     def source(issue: BoardIssue) -> SentBack | None:
@@ -167,7 +173,7 @@ def sent_back_source(gateway: Callable[[], PullRequestReader]) -> Callable[[Boar
         for pr in reader.list_open_prs():
             branch = str(pr.get("branch") or "")
             if is_delivery_branch(branch) and branch.startswith(f"devorg/{number}-"):
-                return _sent_back(reader, pr)
+                return _sent_back(reader, pr, owner)
         return None
 
     return source
@@ -213,11 +219,12 @@ def unasking_on(gateway: Callable[[], _Releaser]) -> Callable[[str], None]:
     return unask
 
 
-def _sent_back(reader: PullRequestReader, pr: dict[str, object]) -> SentBack | None:
+def _sent_back(reader: PullRequestReader, pr: dict[str, object], owner: str | None) -> SentBack | None:
     number = str(pr.get("number") or "")
     head = str(pr.get("head_sha") or "")
     on_head = _reviews_on_head(reader, number, head)
-    review = changes_requested(draft=bool(pr.get("draft")), reviews=on_head, last_push_at="", on_head=True)
+    draft = bool(pr.get("draft"))
+    review = changes_requested(draft=draft, reviews=on_head, last_push_at="", on_head=True, owner=owner)
     if review is not None:
         return SentBack(pr=number, review=review)
     return _conflict_sent_back(reader, number, head)

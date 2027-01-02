@@ -62,7 +62,12 @@ class SentBack:
 
 
 def changes_requested(
-    *, draft: bool, reviews: Iterable[Review], last_push_at: str, on_head: bool = False
+    *,
+    draft: bool,
+    reviews: Iterable[Review],
+    last_push_at: str,
+    on_head: bool = False,
+    owner: str | None = None,
 ) -> Review | None:
     """The newest "changes requested" review newer than the last push.
 
@@ -70,9 +75,18 @@ def changes_requested(
     None. A ready pull request counts only when ``on_head`` says the caller kept
     the reviews made on its current head: on 18 December PR #1503 (issue #1456)
     was ready, held by its likeness label, with a change request no push had
-    answered, and the loop never sent it back (issue #1511).
+    answered, and the loop never sent it back (issue #1511). With ``owner``
+    named, only that login's review counts; anyone else's never reaches the
+    engine (GIT-R28, issue #6803).
     """
     if not draft and not on_head:
         return None
-    asked = [r for r in reviews if r.state.upper() == "CHANGES_REQUESTED" and r.submitted_at > last_push_at]
+    asked = [review for review in reviews if _asks(review, last_push_at, owner)]
     return max(asked, key=lambda review: review.submitted_at, default=None)
+
+
+def _asks(review: Review, last_push_at: str, owner: str | None) -> bool:
+    """Whether one review asks for changes the last push has not answered, by the owner when named."""
+    if owner is not None and review.author != owner:
+        return False
+    return review.state.upper() == "CHANGES_REQUESTED" and review.submitted_at > last_push_at
