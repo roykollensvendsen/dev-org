@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Protocol, Self
 
-from dev_org.model.board.board_holds import branch_of
 from dev_org.model.slices.slice_parser import parse_issue
 
 if TYPE_CHECKING:
@@ -250,7 +249,7 @@ class BranchFileHolder(FileHolder, Protocol):
 def _branch_words(other: BranchFileHolder) -> str:
     """The holding branch as a skip reason names it: its issue, and its name when known."""
     words = f"#{other.external_id}'s pushed branch"
-    branch = branch_of(other.branch_files)
+    branch = getattr(other.branch_files, "branch", "")  # Set by board_holds.BranchFiles (issue #6869).
     return f"{words} {branch}" if branch else words
 
 
