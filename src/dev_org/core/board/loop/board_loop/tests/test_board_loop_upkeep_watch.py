@@ -149,3 +149,19 @@ def test_an_upkeep_step_that_allocates_is_named_with_its_memory(monkeypatch):
     jumps = [p for kind, p in events if kind == "loop.memory_jump"]
     assert [p["step"] for p in jumps] == ["merge_pass"]
     assert jumps[0]["rise_mb"] > 50.0
+
+
+def test_a_board_look_that_allocates_is_named(monkeypatch):
+    """Issue #6812: a board read that makes memory jump writes loop.memory_jump for the look."""
+    monkeypatch.setattr(memory_jump, "JUMP_MB", 50.0)  # a light stand-in for the 500 MB bar
+    events: list = []
+    kept: list[bytes] = []
+    loop = _loop(None, events, [])
+
+    def fetch() -> list:
+        kept.append(b"x" * (120 * 1024 * 1024))
+        return _board()
+
+    loop.fetch = fetch
+    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    assert "board_look" in [p["step"] for kind, p in events if kind == "loop.memory_jump"]

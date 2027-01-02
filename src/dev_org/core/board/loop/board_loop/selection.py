@@ -25,6 +25,7 @@ from dev_org.core.board.loop.limits import DEFAULT_OPEN_PR_LIMIT
 from dev_org.core.board.loop.unpicked_reason import retry_hold_reason, started_reason
 from dev_org.core.merge.gate.review_retry import ReviewRetry, skipped_payload
 from dev_org.core.plan.modules import maintainers
+from dev_org.foundation.support import memory_jump
 from dev_org.model.board import stuck_work
 from dev_org.model.board.board import AttemptText, BoardIssue, held_reason, slice_reasons
 from dev_org.model.board.board_files import declared_files, held_by_open_prs, held_by_sessions, held_files
@@ -196,7 +197,8 @@ class IssueSelection:
         not re-started in a tight loop (t-GH-752); see :meth:`_pickable`.
         """
         self._begin_look_lanes()
-        issues = accept_ready(self.fetch())  # the owner's ready takes an issue out of the inbox
+        # The owner's ready takes an issue out of the inbox; a jump in memory is named (issue #6812).
+        issues = accept_ready(memory_jump.watched("board_look", self.fetch, self._emit)())
         if not self._keep_board(issues):
             return None, None
         self.label_writes.retry(self._emit)  # BOARD-R39: a failed label write is tried at every look
