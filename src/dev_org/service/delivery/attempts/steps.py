@@ -26,6 +26,7 @@ from dev_org.model.contracts.adapter_contracts.board import BoardAdapter
 from dev_org.model.contracts.delivery_error import DeliveryError
 from dev_org.service import settings
 from dev_org.service.delivery.attempt_records import duration_s, load_attempts, save_attempts, state_dir
+from dev_org.service.delivery.attempts.node_end import end_on_node, end_unconfirmed
 from dev_org.service.delivery.attempts.records import (
     _delivery_branch_for,
     _git_bin,
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
+    from dev_org.adapters.machines.providers.node_engine_end import NodeEngines
     from dev_org.model.board.board import BoardIssue
 
 #: ``load_attempts`` is offered with the steps: the look's wiring hands it to
@@ -139,6 +141,8 @@ class Seams:
     identity: tuple[str, str]
     finish: Callable[[str, dict[str, Any], SeamedLook], None]
     check: Callable[[str, dict[str, Any], SeamedLook], None]
+    #: What ends an engine on a rented node; None asks the node over ssh (DEL-R57).
+    node_engines: NodeEngines | None = None
 
 
 @dataclass(frozen=True)
@@ -198,6 +202,8 @@ def start_once_seamed(args: argparse.Namespace, seams: Seams, *, make_loop: Make
     stops: tuple[type[Exception], ...] = (*seams.stops, DeliveryError)
 
     def advance_all() -> None:
+        # DEL-R57: an ended attempt whose node has not confirmed its engine's end is asked again.
+        end_unconfirmed(attempts, look)
         for number in sorted(attempts, key=lambda n: int(n) if str(n).isdigit() else 0):
             state = attempts[number]
             if state.get("phase") == "done":
@@ -365,6 +371,7 @@ def _start_attempt(issue: BoardIssue, look: SeamedLook, attempts: dict[str, dict
         "pr": None,
         "started_at": _utc_ts(now),
         "attempt_id": attempt_id,
+        "node": look.node,
         "commits": 0,
         "used": None,
     }
@@ -509,6 +516,7 @@ def _write_die(played: _Played) -> None:
         text="the engine process ended",
     )
     played.state["phase"] = "done"
+    end_on_node(played.number, played.state, played.look, reason="failed")
 
 
 def _write_end(played: _Played) -> None:

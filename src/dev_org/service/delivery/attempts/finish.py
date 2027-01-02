@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from dev_org.foundation.state.created_things import LOCAL_BRANCH, REMOTE_BRANCH
 from dev_org.model.contracts.delivery_error import DeliveryError
 from dev_org.service.delivery.attempt_records import duration_s
+from dev_org.service.delivery.attempts.node_end import end_on_node
 from dev_org.service.delivery.attempts.steps import _git_in, move_card
 
 if TYPE_CHECKING:
@@ -79,6 +80,8 @@ def finish_attempt(number: str, state: dict[str, Any], look: SeamedLook, *, gith
     if look.workspace is None:
         msg = f"#{number} needs a working copy; give --workspace"
         raise DeliveryError(msg)
+    # DEL-R57: the engine's turn is over, so the rented node ends it before anything is pushed.
+    end_on_node(number, state, look, reason="ended in time")
     issue = int(number)
     branch = str(state.get("branch") or "")
     attempt = int(state.get("attempt") or 1)
