@@ -40,6 +40,8 @@ uses = [
     "dev_org.core.merge.ci.ci_unreachable",
     "dev_org.model.backlog.decision_hold",
     "dev_org.core.delivery.steps.delivery:delivery-claim@1",
+    "dev_org.core.delivery.steps.delivery:pr-body-rewrite@1",
+    "dev_org.core.delivery.steps.review_body",
     "dev_org.core.plan.spec.epic",
     "dev_org.core.delivery.attempts.escalation",
     "dev_org.core.observe.flow.flow",
