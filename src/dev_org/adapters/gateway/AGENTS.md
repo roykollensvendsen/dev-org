@@ -12,7 +12,7 @@ contracts in `protocol.py` and never learns which service answers.
 
 - `github/`: the GitHub adapter; read [its own guide](github/AGENTS.md) first.
 - `board_read/reads.py`, `board_read/kept_copy.py`, `board_read/closed_keep.py`, `board_read/read_backoff.py`: the loop's reads of open issues, the last good read it falls back to, the records it keeps of tasks that closed, and one live read a cycle with a wait after a rate limit.
-- `board_read/expert_reads.py`, `board_read/inbox_keep.py`, `board_read/trust_reads.py`: the line counts of the guides an issue names, the store of each outside issue a read marked, and who set `ready` or edited the text since.
+- `board_read/expert_reads.py`, `board_read/inbox_keep.py`, `board_read/trust_reads.py`, `board_read/branch_reads.py`: the line counts of the guides an issue names, the store of each outside issue a read marked, who set `ready` or edited the text since, and the files each pushed `devorg/` branch without a pull request changed.
 - `dependency_reads.py`, `dependency_batch.py`: the state of issues another issue depends on, all asked of GitHub in one query when it answers.
 - `github_sent_back.py`: whether a reviewer or a conflict sent a pull request back.
 - `github_ci_handback.py`: a pull request's failed checks, for the loop to act on.

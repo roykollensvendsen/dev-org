@@ -95,11 +95,9 @@ class BoardIssue:
     expert_lines: collections.abc.Mapping[str, int] = field(default_factory=dict)
     #: Whether the pick continues the issue's own sent-back PR, whose files it already holds (issue #3569).
     continues_own_pr: bool = False
-    #: The files GitHub reports the issue's open pull requests changed, read for every PR (issue #6101).
-    pr_files: frozenset[str] = frozenset()
+    pr_files: frozenset[str] = frozenset()  # Files its open pull requests changed (issue #6101).
     human_wait_pr: str = ""  # Its open PR that waits with ``needs:human``, or "" (issue #6790).
-    #: The files its pushed ``devorg/`` branch changed while no pull request came from it (issue #6854).
-    branch_files: frozenset[str] = frozenset()
+    branch_files: frozenset[str] = frozenset()  # Files its PR-less devorg/ branch changed (issue #6854).
 
     @property
     def actual_files(self) -> frozenset[str]:
