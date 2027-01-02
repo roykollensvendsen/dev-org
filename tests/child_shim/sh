@@ -16,9 +16,11 @@ start=$(date +%s%N 2>/dev/null)
 "${DEVORG_REAL_SH:-/bin/sh}" "$@"
 code=$?
 # A script given with -c often spans lines; keep the run on one line.
-args=$(printf '%s ' "$@" | tr '\t\n' '  ')
+# A PATH without `tr` or `date` (issue #6943) leaves a field empty, never a
+# complaint in the output of the command that started this shell.
+args=$(printf '%s ' "$@" | tr '\t\n' '  ' 2>/dev/null)
 line=$(printf '%s\t%s\t%s\t%s\t%s\t%s' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "${args% }" \
-    "$start" "$(date +%s%N)")
+    "$start" "$(date +%s%N 2>/dev/null)")
 for log in "$DEVORG_SHELL_SHIM_LOG" "$DEVORG_SHELL_SHIM_JOURNAL"; do
     [ -n "$log" ] && { printf '%s\n' "$line" >>"$log"; } 2>/dev/null
 done
