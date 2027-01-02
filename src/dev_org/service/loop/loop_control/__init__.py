@@ -22,7 +22,7 @@ from dev_org.foundation.state import forms, generations
 from dev_org.model.machines import hub_checks
 from dev_org.service.hosts import hub_facts
 from dev_org.service.loop import cli_errors
-from dev_org.service.loop.loop_control import checks_pause, refusal_pause
+from dev_org.service.loop.loop_control import pause_retest
 
 if TYPE_CHECKING:
     import argparse
@@ -258,24 +258,26 @@ def start_loop(args: argparse.Namespace) -> int:
     issue #3547); ``--force`` starts the loop even on a hub that lacks one.
     A second project in the settings is refused even with ``--force``
     (DEL-R9, issue #6452): ``--force`` waives what the hub lacks, not a rule.
+
+    While the loop is paused, start tests each pause's cause again (DEL-R9,
+    issue #6797): a cause that is gone lifts its pause and the loop runs; one
+    still there changes nothing, is said with ``why:`` and ``next:``, and exits 1.
     """
     _refuse_a_second_project()
     state, since = _loop_run_state()
     if not getattr(args, "force", False) and _refused_start(state):
         return 1
-    if _checks_still_broken():
-        return 1
-    lifted = _lift_refusal_pause()
-    if lifted is False:
-        return 1
-    if state == "running" and since is not None:
-        if lifted:
-            return 0
-
-        print("dev-org start: the loop is already running")  # noqa: T201
+    found = pause_retest.retest()
+    still = pause_retest.held(found)
+    if still is not None:
+        return pause_retest.say_held(still)
+    if state == "running" and since is not None and not found:
+        sys.stdout.write(f"dev-org start: the loop is already running since {since}; nothing was started\n")
         return 0
-    _set_loop_run_state("running")
-    print("dev-org start: the loop is running")  # noqa: T201
+    pause_retest.say_resumed(found)
+    if state != "running" or since is None:
+        _set_loop_run_state("running")
+    sys.stdout.write("dev-org start: the loop is running\n")
     return 0
 
 
@@ -294,31 +296,6 @@ def missing_on_the_hub() -> hub_checks.Check | None:
 def missing_named(name: str) -> hub_checks.Check | None:
     """The hub check an attempt was refused on, while the hub still lacks it (DEL-R49, issue #5847)."""
     return hub_checks.missing_named(hub_facts.read(), name)
-
-
-def _checks_still_broken() -> bool:
-    """Run a broken-checks pause's check on main; say on one line when it still fails (issue #5601).
-
-    The loop resumes only once the check passes there (DEL-R64, DEL-R9).
-    """
-    failure = checks_pause.lift_after_main_checks(checks_pause.ChecksPauseFile())
-    if failure is None:
-        return False
-    sys.stdout.write(f"dev-org start: the loop stays paused on broken checks; {failure}\n")
-    return True
-
-
-def _lift_refusal_pause() -> bool | None:
-    """Lift a running loop's pause for a provider refusal, saying so on one line (issue #5693).
-
-    True when it was lifted, False when a reset time still to come holds it,
-    and None when no running loop is paused that way.
-    """
-    answer = refusal_pause.answer_start(refusal_pause.RefusalPauseFile())
-    if answer is None:
-        return None
-    sys.stdout.write(f"dev-org start: {answer.says}\n")
-    return answer.lifted
 
 
 def _refuse_a_second_project() -> None:
