@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.entries.tui import stats_checks_chart, stats_models_chart
+from dev_org.entries.tui.charts import checks, models
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -258,13 +258,13 @@ DRAWERS: dict[int, Callable[..., None]] = {
     3: draw_outcomes,
     4: draw_stages,
     5: draw_skips,
-    6: stats_checks_chart.draw_checks,
+    6: checks.draw_checks,
     7: draw_yield,
     8: draw_red,
     9: draw_diagnosed,
-    10: stats_models_chart.draw_models,
+    10: models.draw_models,
 }
 #: The box under a chart that shows its own instead of the figures every other chart shares.
 NOTES: dict[int, Callable[[dict[str, object]], RenderableType]] = {
-    10: stats_models_chart.table,
+    10: models.table,
 }

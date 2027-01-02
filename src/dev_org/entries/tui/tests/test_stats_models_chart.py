@@ -15,7 +15,8 @@ from textual.widgets import TabbedContent
 
 from dev_org.entries.commands import stats as stats_cmd
 from dev_org.entries.commands.stats import stats_series
-from dev_org.entries.tui import screens, stats, stats_charts, stats_models_chart
+from dev_org.entries.tui import screens, stats, stats_charts
+from dev_org.entries.tui.charts import models
 from dev_org.entries.tui.top import DevOrgTop
 from dev_org.entries.tui.world import World
 
@@ -97,38 +98,38 @@ def test_the_stats_tab_draws_prs_by_model_in_every_window() -> None:
 
 def test_the_chart_counts_merged_prs_per_model_in_each_window() -> None:
     for window in stats.WINDOWS:
-        merged = stats_models_chart.grouped(document(window))
+        merged = models.grouped(document(window))
         assert {name: sum(ys) for name, ys in merged.items()} == {CLAUDE: 2, CODEX: 1}
-    assert [stats_models_chart.block_hours(h) for h in (24, 48, 168)] == [1, 2, 6]
+    assert [models.block_hours(h) for h in (24, 48, 168)] == [1, 2, 6]
 
 
 def test_a_model_keeps_its_colour_in_every_window() -> None:
-    names = [stats_models_chart.ranked(document(window)) for window in stats.WINDOWS]
-    tints = [dict(zip(n, stats_models_chart.colours(n), strict=True)) for n in names]
+    names = [models.ranked(document(window)) for window in stats.WINDOWS]
+    tints = [dict(zip(n, models.colours(n), strict=True)) for n in names]
     assert tints[0] == tints[1] == tints[2]
     assert tints[0][CLAUDE] != tints[0][CODEX]
-    assert stats_models_chart.colours([CODEX, CLAUDE]) == stats_models_chart.colours([CODEX, CLAUDE])
+    assert models.colours([CODEX, CLAUDE]) == models.colours([CODEX, CLAUDE])
 
 
 def test_more_than_six_models_are_drawn_with_the_rest_as_other() -> None:
     many = [row for i in range(8) for row in delivery(f"t{i}", 10 + i, f"engine/model-{i}", 60 + i)]
-    merged = stats_models_chart.grouped(document("24h", many))
-    assert len(merged) == stats_models_chart.TOP + 1
-    assert list(merged)[-1] == stats_models_chart.OTHER
-    assert sum(merged[stats_models_chart.OTHER]) == 2
-    assert stats_models_chart.colours(list(merged))[-1] == stats_models_chart.GREY
+    merged = models.grouped(document("24h", many))
+    assert len(merged) == models.TOP + 1
+    assert list(merged)[-1] == models.OTHER
+    assert sum(merged[models.OTHER]) == 2
+    assert models.colours(list(merged))[-1] == models.GREY
 
 
 def test_the_table_gives_each_models_four_figures_and_a_dash_when_missing() -> None:
-    rows = {row.name: row for row in stats_models_chart.rows(document("24h"))}
+    rows = {row.name: row for row in models.rows(document("24h"))}
     # No CI run was recorded, so first-time passes are missing, never 0 of 0.
-    assert rows[CLAUDE] == stats_models_chart.Row(CLAUDE, "2", "2", "-", "1")
-    assert rows[CODEX] == stats_models_chart.Row(CODEX, "2", "1", "-", "1")
-    nothing = stats_models_chart.rows({"models": {"per_hour": {"x/y": {"opened": [1], "merged": [0]}}}})
-    assert nothing == [stats_models_chart.Row("x/y", "1", "0", "-", "-")]
+    assert rows[CLAUDE] == models.Row(CLAUDE, "2", "2", "-", "1")
+    assert rows[CODEX] == models.Row(CODEX, "2", "1", "-", "1")
+    nothing = models.rows({"models": {"per_hour": {"x/y": {"opened": [1], "merged": [0]}}}})
+    assert nothing == [models.Row("x/y", "1", "0", "-", "-")]
 
 
 def test_the_table_stands_under_the_prs_by_model_chart_only() -> None:
     chart = stats.CHARTS.index("PRs by model")
-    assert stats_charts.DRAWERS[chart] is stats_models_chart.draw_models
-    assert {chart: stats_models_chart.table} == stats_charts.NOTES
+    assert stats_charts.DRAWERS[chart] is models.draw_models
+    assert {chart: models.table} == stats_charts.NOTES

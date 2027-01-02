@@ -11,7 +11,8 @@ import inspect
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
-from dev_org.entries.tui import stats_charts, stats_checks_chart
+from dev_org.entries.tui import stats_charts
+from dev_org.entries.tui.charts import checks
 from dev_org.entries.tui.tests.complexity_door import complexity
 
 if TYPE_CHECKING:
@@ -156,7 +157,7 @@ def _drawn(draw: Callable[..., None]) -> dict[str, dict[bool, list[Call]]]:
 
 def test_stage_and_check_charts_make_the_same_plot_calls() -> None:
     assert _drawn(stats_charts.draw_stages) == EXPECTED_STAGES
-    assert _drawn(stats_checks_chart.draw_checks) == EXPECTED_CHECKS
+    assert _drawn(checks.draw_checks) == EXPECTED_CHECKS
 
 
 def _complexities(module: ModuleType) -> dict[str, int]:
@@ -170,7 +171,7 @@ def _complexities(module: ModuleType) -> dict[str, int]:
 
 
 def test_the_stage_and_check_charts_have_no_function_over_ten() -> None:
-    measured = _complexities(stats_charts) | _complexities(stats_checks_chart)
+    measured = _complexities(stats_charts) | _complexities(checks)
     assert any(name.endswith(" draw_stages") for name in measured)
     assert any(name.endswith(" draw_checks") for name in measured)
     assert {name: n for name, n in measured.items() if n > LIMIT} == {}
