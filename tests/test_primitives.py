@@ -19,7 +19,7 @@ from dev_org.adapters.gateway.service import OperationJournal
 from dev_org.model.board.board import BoardIssue, eligible, select
 from dev_org.service import settings
 from dev_org.service.delivery import delivery_wiring, engine_facts
-from dev_org.service.delivery.attempts import dispatch
+from dev_org.service.delivery.attempts import dispatch, node_work
 from dev_org.service.hosts import board_wiring
 
 # -- the pick primitive -------------------------------------------------------
@@ -210,9 +210,12 @@ def test_the_composed_recipe_pick_node_model_run_records_both(monkeypatch, tmp_p
     )
     code = cli._run_delivery(args, external_id=picked.external_id)  # noqa: SLF001 - entry test
     assert code == 0
-    # The session really ran on the chosen node: the remote engine was selected.
-    assert isinstance(captured["runner_engine"], _RemoteMarker)
-    assert captured["runner_engine"].node_id == "targon"
+    # The session really ran on the chosen node: the remote engine was selected,
+    # its work checked on the hub before any push (DEL-R57, issue #6839).
+    checked = captured["runner_engine"]
+    assert isinstance(checked, node_work.CheckedNodeEngine)
+    assert isinstance(checked.engine, _RemoteMarker)
+    assert checked.engine.node_id == "targon"
     # The chosen node and model are recorded with the delivery, not defaults.
     assert captured["start"]["model"] == "chosen-model"
     assert captured["start"]["node"] == "targon"
