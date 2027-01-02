@@ -18,8 +18,7 @@ in place of the real ones (GEN-R44).
 - `dispatch.py`: which engine a lane's issue runs on, which node (this machine
   or a rented one), and the lease that keeps an issue to one delivery.
 - `lease_takeover.py`: takes over a lease a dead delivery left behind.
-- `trajrl_place.py`: the rented TrajRL machine of `--place trajrl`, held
-  against the owner's daily spending cap and the account's balance.
+- `trajrl_place.py`: the rented machine of `--place trajrl`, held to the cap and balance.
 - `trajrl_checks.py`: a dry run's checks, each listed; rents and reserves nothing.
 - `trajrl_machines.py`: gives back the machines of a process that died, and
   builds the sweep that ends those with no record.
@@ -27,6 +26,7 @@ in place of the real ones (GEN-R44).
 - `steps.py`: the seamed look: starts an attempt, plays the engine's due
   steps and writes each to the log. `Seams` is what the caller hands in.
 - `finish.py`: the seamed ending: push, pull request, checks, merge, clean-up.
+- `node_work.py`: the hub's check of a rented node's commits before any push.
 - `node_end.py`: ends an ended attempt's engine on its node, each look till confirmed.
 - `records.py`: an issue's log records, the branch name, a look's board issues.
 - `settle.py`: whether an attempt still runs, and the ending of one that died.
