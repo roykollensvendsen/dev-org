@@ -15,10 +15,11 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board.issues import status_door
 from dev_org.core.board.store import backlog_agreement
+from dev_org.core.observe.views.views.idle_spell import spell_count_words, spell_need_line
 from dev_org.core.observe.views.views.needs import (
     loop_need,
     merged_stalls,
-    open_stalls,
+    open_needs,
     refusal_lines,
     short_disk_lines,
     stall_count_words,
@@ -284,11 +285,13 @@ def _agreement(overview: Overview) -> backlog_agreement.Agreement:
 def overview_lines(overview: Overview) -> list[str]:
     """The overview as a person reads it, drawn from the view model."""
     now, blocks, view = overview.now, overview.blocks, overview.view
-    stalls = _open_stalls(overview)
+    # An idle spell counts only when its blocker waits on the owner's decision (BOX-R4).
+    stalls, spells = _open_needs(overview)
     paused = loop_need(overview.trace_records)  # the provider refused, and only the owner can act (DEL-R20)
     provider = [] if paused else refusal_lines(overview.trace_records)  # a refusal that ends by itself
     short = short_disk_lines(overview.trace_records)  # a full disk pauses the loop (DEL-R50)
-    needs = len(blocks["needs_you"]) + len(stalls) + (1 if paused or provider else 0) + len(short)
+    owed = len(stalls) + len(spells) + (1 if paused or provider else 0) + len(short)
+    needs = len(blocks["needs_you"]) + owed
     complete = overview.board_ok and overview.log_ok
     lines = [cli_view.alarm(needs, loop=overview.loop, sources=overview.sources, complete=complete, now=now)]
     lines.append(cli_view.read_line(overview.repo, now))
@@ -319,6 +322,7 @@ def overview_lines(overview: Overview) -> list[str]:
     lines.extend(_block("NEEDS YOU", str(needs), blocks["needs_you"], view, needs_you=True))
     lines.extend(f"  {line}" for line in [*provider, *short])
     lines.extend(_stall_lines(stalls))
+    lines.extend(_spell_lines(spells))
 
     # The most recent refused delivery, read from the same trace the health
     # view reads (t-GH-615): after a quiet night the operator sees the cause
@@ -376,17 +380,18 @@ def stall_needs_lines(overview: Overview) -> list[str]:
     A stall dev-org relieved itself, or one whose rule cleared, has left the trace's
     open stalls already, so only those whose relief waits on the owner remain.
     """
-    return _stall_lines(_open_stalls(overview))
+    return _stall_lines(_open_needs(overview)[0])
 
 
-def _open_stalls(overview: Overview) -> list[dict[str, object]]:
-    """The trace's open stalls, then those only the stall watch's memory holds.
+def _open_needs(overview: Overview) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """The open stalls and the idle spells on the owner, from one pass over the trace.
 
+    The stalls are the trace's, then those only the stall watch's memory holds.
     ``dev-org needs`` and the terminal view join the same two sources, so every
-    surface lists the same stalls (BOX-R5, issue #5549).
+    surface lists the same stalls and spells (BOX-R5, issue #5549, issue #6796).
     """
-    from_trace = open_stalls(overview.trace_records, overview.now)
-    return merged_stalls(from_trace, overview.remembered_stalls())
+    from_trace, spells = open_needs(overview.trace_records, overview.now)
+    return merged_stalls(from_trace, overview.remembered_stalls()), spells
 
 
 #: The widest line the overview prints (issue #5267).
@@ -404,6 +409,14 @@ def _stall_lines(stalls: list[dict[str, object]]) -> list[str]:
         return []
     rows = [f"  {stall_need_line(s)}" for s in stalls]
     return [f"  {stall_count_words(len(stalls))}", *(_within(row) for row in rows)]
+
+
+def _spell_lines(spells: list[dict[str, object]]) -> list[str]:
+    """The count of idle spells on the owner, then each one's blocker, waiting issues and age."""
+    if not spells:
+        return []
+    rows = [f"  {spell_need_line(s)}" for s in spells]
+    return [f"  {spell_count_words(len(spells))}", *(_within(row) for row in rows)]
 
 
 # --------------------------------------------------------------------------

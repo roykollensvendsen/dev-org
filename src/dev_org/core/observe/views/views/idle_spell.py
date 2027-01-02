@@ -102,6 +102,17 @@ def note_spell(spell: dict[str, object] | None, record: Mapping[str, object]) ->
     return {**spell, "acted": True} if _acted_on(record, str(spell["blocker"])) else spell
 
 
+def spell_need_line(spell: Mapping[str, object]) -> str:
+    """One open idle spell on the owner as a Needs you line: its blocker, who waits, and its age."""
+    waiting = f"{spell['count']} issues wait on your decision"
+    return f"{spell['blocker']}  lanes idle: {waiting}, {spell['age_minutes']} min"
+
+
+def spell_count_words(count: int) -> str:
+    """How many idle spells wait on the owner, said before their list (BOX-R4)."""
+    return "1 idle spell waits on you" if count == 1 else f"{count} idle spells wait on you"
+
+
 __all__ = [
     "IDLE_ENDS",
     "IDLE_LESSONS",
@@ -110,4 +121,6 @@ __all__ = [
     "OWNER_BLOCKER",
     "OWNER_WORDS",
     "note_spell",
+    "spell_count_words",
+    "spell_need_line",
 ]
