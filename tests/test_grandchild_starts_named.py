@@ -69,7 +69,8 @@ def test_a_snapshot_change_names_the_grandchild(tmp_path: Path, request: pytest.
     text, report = _judge_report(test, stand_in, f"echo leak > '{stand_in}/written-by-grandchild'")
     named = f"{test} (sh, started by a child)"
     assert named in text
-    change = next(line for line in report.splitlines() if "written-by-grandchild" in line)
+    changes = [line for line in report.splitlines() if line.startswith("  - ")]
+    change = next(line for line in changes if "written-by-grandchild" in line)
     assert named in change
 
 

@@ -235,6 +235,7 @@ def judge(
     """
     lives = child_process_starts.lifetimes()
     gits = git_runs.take()
+    journal = [*gits, *git_runs.take_journal()]
     taken = tuple(sorted({*child_process_starts.take(), *child_process_starts.take_child_starts()}))
     commands = child_process_starts.take_commands()
     if before == after:
@@ -243,13 +244,27 @@ def judge(
     found = report_changes(test, before, after, candidates, live)
     paths = [line.split(" ", 1)[1] for line in found]
     live_state_writes.name_starters(paths, taken)
-    live_state_writes.name_commands(paths, commands)
+    name_commands(paths, after, commands, journal)
     text = message(test, found, candidates)
     if taken:
         text += "; tests that started a non-Python child since the last clean snapshot: " + ", ".join(taken)
     named = _name_writers(after, paths, lives, live)
     named = [git_writer(path, gits) or pair for path, pair in zip(paths, named, strict=True)]
     return found, text + _writer_text(named, {test, *candidates, *live, *(life.test for life in lives)})
+
+
+def name_commands(
+    paths: list[str], after: dict[str, Stamp], commands: tuple[str, ...], runs: list[git_runs.GitRun]
+) -> None:
+    """List under each change the commands started since the last check and before the change.
+
+    These are the commands a Python child started (issue #5005), then each
+    journalled ``git`` and shell run that started before the change, with
+    its test, arguments and times (issue #5020).
+    """
+    for path in paths:
+        changed_at = after[path][1] if path in after else None
+        live_state_writes.name_commands([path], (*commands, *git_runs.started_by(runs, changed_at)))
 
 
 def _name_writers(
