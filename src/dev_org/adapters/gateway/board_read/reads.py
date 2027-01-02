@@ -23,7 +23,7 @@ from dev_org.adapters.gateway.board_read.kept_copy import (
 from dev_org.adapters.gateway.board_read.kept_copy import (
     keep as keep_copy,
 )
-from dev_org.adapters.gateway.board_read.read_backoff import paced
+from dev_org.adapters.gateway.board_read.read_backoff import new_cycle, paced
 from dev_org.adapters.gateway.board_read.trust_reads import newest_ready_actor
 from dev_org.adapters.gateway.board_read.trust_reads import with_trust as trust_facts
 from dev_org.adapters.gateway.dependency_reads import (
@@ -48,6 +48,9 @@ if TYPE_CHECKING:
 
 #: The most open issues one read returns; a read this long may lack some.
 READ_LIMIT = 500
+
+#: The loop calls this as each cycle begins, so the cycle's reads share one live read (issue #6873).
+new_board_cycle = new_cycle
 
 
 class CompleteRead(list[BoardIssue]):
