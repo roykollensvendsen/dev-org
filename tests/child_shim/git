@@ -6,10 +6,22 @@
 # dev-org folders (DEL-R38, issue #5319): the working folder, a -C folder or a
 # --git-dir or --work-tree path. It logs the refusal to the child guard's log,
 # as the Python child guard does, and exits non-zero naming the test and path.
+#
+# With a log, the run's start and end time in nanoseconds follow the four
+# fields, so a folder change can name the commands that ran before it
+# (issue #5020). Git then runs as a child of this script, not in its place.
 test_name="${DEVORG_CHILD_GUARD_TEST:-${PYTEST_CURRENT_TEST%% (*}}"
-if [ -n "$DEVORG_GIT_SHIM_LOG" ]; then
-    printf '%s\t%s\t%s\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "$*" >>"$DEVORG_GIT_SHIM_LOG" 2>/dev/null
-fi
+[ -n "$DEVORG_GIT_SHIM_LOG" ] && start=$(date +%s%N 2>/dev/null)
+
+# Log this run, once it has ended or was refused.
+note() {
+    [ -n "$DEVORG_GIT_SHIM_LOG" ] || return 0
+    words=$(printf '%s ' "$@" | tr '\t\n' '  ')
+    {
+        printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${PYTEST_CURRENT_TEST%% (*}" "$PWD" "$HOME" "${words% }" \
+            "$start" "$(date +%s%N)" >>"$DEVORG_GIT_SHIM_LOG"
+    } 2>/dev/null
+}
 
 # The real path of $2 taken from folder $1, even when it does not exist yet.
 resolve() {
@@ -46,6 +58,7 @@ refuse() {
         printf 'git\t%s\t%s\tgit %s\n' "$1" "${test_name:-outside any test}" "$all_args" >>"$DEVORG_CHILD_GUARD_LOG" 2>/dev/null
     fi
     echo "test ${test_name:-outside any test} may not run git in the operator's dev-org folders: $1" >&2
+    note "$all_args"
     exit 1
 }
 
@@ -79,4 +92,8 @@ if [ -n "$DEVORG_CHILD_GUARD_FOLDERS" ]; then
         esac
     done
 fi
-exec "${DEVORG_REAL_GIT:-/usr/bin/git}" "$@"
+[ -n "$DEVORG_GIT_SHIM_LOG" ] || exec "${DEVORG_REAL_GIT:-/usr/bin/git}" "$@"
+"${DEVORG_REAL_GIT:-/usr/bin/git}" "$@"
+code=$?
+note "$@"
+exit "$code"
