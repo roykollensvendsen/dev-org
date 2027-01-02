@@ -1,17 +1,20 @@
-"""A loop paused by a provider refusal still merges and still takes approve and answer (DEL-R20, issue #6544).
+"""A loop paused by a refused provider key still merges and takes approve and answer (DEL-R20, issue #6828).
 
-The pause of issue #5443 holds only the pick. These tests pause a loop with a
-stand-in refusal, kept on disk as ``dev-org start`` finds it, and show that
-one look still arms a green pull request through the real merge service on a
-fake GitHub, and that ``dev-org approve`` and ``dev-org answer`` both succeed
-while the loop stays paused.
+The pause of issue #5443 holds only the pick. Here the provider refuses the
+key on the loop's first delivery, so the loop pauses the way it does in a
+real run, and the pause is kept on disk where ``dev-org start`` finds it.
+The tests then show three things: a look still arms a green pull request
+through the real merge service on a fake GitHub and starts no attempt;
+``dev-org approve`` and ``dev-org answer`` do on a paused loop exactly what
+they do on a running one; and neither command resumes the loop. Each test
+counts the arming, so it fails when a paused look skips the merge pass.
 """
 
 from __future__ import annotations
 
 import argparse
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 from test_cli_merge_paths import FakeAdapter, _pr
@@ -19,6 +22,7 @@ from test_cli_merge_paths import FakeAdapter, _pr
 from dev_org import cli
 from dev_org.adapters.agents.protocol import ATTEMPT_ENV
 from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.core.delivery.failures.provider_refusal import ProviderRefusedError, provider_refusal
 from dev_org.core.merge.gate import merge_pass
 from dev_org.core.plan.slices.split.tests.split_board import timeout_board
 from dev_org.entries.cli import durable_store
@@ -37,7 +41,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-NO_CREDIT = "Error code: 402 - Insufficient credits. Add more using https://example.test/credits"
+NO_KEY = "Error code: 401 - invalid x-api-key"
 NOW = datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
 
 type Events = list[tuple[str, dict[str, object]]]
@@ -66,65 +70,92 @@ def operator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-class _StandInRefusal:
-    """A provider's refusal for lack of credit, with no reset time, as a delivery would carry it."""
+@pytest.fixture
+def github(operator: Path, monkeypatch: pytest.MonkeyPatch) -> FakeAdapter:
+    """A fake GitHub with no pull request yet, past the merge service's shadow period."""
+    adapter = FakeAdapter([])
+    monkeypatch.setattr(merge_gateway, "merge_adapter", lambda _repo: adapter)
+    monkeypatch.setattr(merge_gateway, "merge_gateway", lambda given, **_kw: given)
+    assert merge_command.merge(argparse.Namespace(**vars(_merge_args(operator)), shadow=0)) == 0
+    return adapter
 
-    def __init__(self) -> None:
-        self.reason = "no_credit"
-        self.words = NO_CREDIT
-        self.resets_at: datetime | None = None
+
+def _merge_args(state: Path) -> argparse.Namespace:
+    """What ``dev-org merge`` is called with on every look."""
+    return argparse.Namespace(repo="owner/repo", state=state / "merge-state.json")
 
 
-def _paused_loop(
-    state: Path, events: Events, delivered: list[str], merge: Callable[[], object] | None = None
-) -> BoardLoop:
-    """A loop with one ready issue, paused by a stand-in refusal kept where ``dev-org start`` looks."""
+class _Run(NamedTuple):
+    """A loop and what it wrote and tried to deliver."""
+
+    loop: BoardLoop
+    events: Events
+    delivered: list[str]
+
+
+def _ready(number: int) -> BoardIssue:
+    return BoardIssue(external_id=str(number), title=f"Issue {number}", body="", labels=frozenset({"ready"}))
+
+
+def _loop(state: Path) -> _Run:
+    """A loop over two ready issues that merges every look; the provider refuses its key."""
+    events: Events = []
+    delivered: list[str] = []
+    refusal = provider_refusal(NO_KEY)
+    assert refusal is not None
 
     def deliver(issue: BoardIssue) -> object:
         delivered.append(issue.external_id)
-        return "delivered"
+        raise ProviderRefusedError(refusal)
 
     loop = BoardLoop(
-        fetch=lambda: [BoardIssue(external_id="1", title="Issue 1", body="", labels=frozenset({"ready"}))],
+        fetch=lambda: [_ready(1), _ready(2)],
         deliver=deliver,
         select_fn=lambda candidates, *_args, **_kwargs: candidates[0] if candidates else None,
         max_concurrent=1,
         on_event=lambda kind, payload: events.append((kind, payload)),
-        merge_pass=merge,
+        merge_pass=lambda: merge_command.merge(_merge_args(state)),
     )
     kept = RefusalPauseFile(state)
     loop.provider_pause.store, loop.provider_pause.lifted = kept.store, kept.lifted
-    loop.provider_pause.refused(_StandInRefusal(), lambda kind, payload: events.append((kind, payload)))
-    return loop
+    return _Run(loop, events, delivered)
 
 
-def _still_paused(loop: BoardLoop, state: Path, events: Events) -> None:
-    """The pause stands in memory and on disk, and no resume was written."""
-    assert loop.provider_pause.is_open
+def _one_look(run: _Run) -> None:
+    run.loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+
+
+def _paused_loop(state: Path) -> _Run:
+    """A loop whose first delivery the provider refused for its key, so it is paused."""
+    run = _loop(state)
+    _one_look(run)
+    assert run.delivered == ["1"]
+    _still_paused(run, state)
+    return run
+
+
+def _still_paused(run: _Run, state: Path) -> None:
+    """The pause stands in memory and on disk, it was written once, and no resume was written."""
+    kinds = [kind for kind, _ in run.events]
+    assert run.loop.provider_pause.is_open
     assert RefusalPauseFile(state).read() is not None
-    assert [kind for kind, _ in events].count("loop.paused") == 1
-    assert "loop.resumed" not in [kind for kind, _ in events]
+    assert [p["reason"] for kind, p in run.events if kind == "loop.paused"] == ["no_access"]
+    assert "loop.resumed" not in kinds
 
 
 def test_a_paused_look_merges_a_green_pull_request_and_starts_no_attempt(
-    operator: Path, monkeypatch: pytest.MonkeyPatch
+    operator: Path, github: FakeAdapter
 ) -> None:
-    """One look on a paused loop arms the green PR through the merge service, and delivers nothing."""
-    adapter = FakeAdapter([_pr("5")])
-    monkeypatch.setattr(merge_gateway, "merge_adapter", lambda _repo: adapter)
-    monkeypatch.setattr(merge_gateway, "merge_gateway", lambda given, **_kw: given)
-    args = argparse.Namespace(repo="owner/repo", state=operator / "merge-state.json")
-    assert merge_command.merge(argparse.Namespace(**vars(args), shadow=0)) == 0  # past the shadow period
-    events: Events = []
-    delivered: list[str] = []
-    loop = _paused_loop(operator, events, delivered, merge=lambda: merge_command.merge(args))
+    """After a refused key, one look arms the green PR through the merge service and delivers nothing."""
+    run = _paused_loop(operator)
+    github.prs.append(_pr("5"))
 
-    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    _one_look(run)
 
-    assert adapter.armed == ["5"]
-    assert delivered == []
-    assert "loop.picked" not in [kind for kind, _ in events]
-    _still_paused(loop, operator, events)
+    assert github.armed == ["5"]
+    assert run.delivered == ["1"]  # the ready issue 2 was not started
+    assert [p["external_id"] for kind, p in run.events if kind == "loop.picked"] == ["1"]
+    _still_paused(run, operator)
 
 
 def _question_store() -> tuple[InMemoryStore, Task]:
@@ -154,13 +185,17 @@ def _question_store() -> tuple[InMemoryStore, Task]:
     return store, task
 
 
-def test_approve_and_answer_succeed_on_a_paused_loop_and_leave_it_paused(
-    operator: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Both commands do their work while the loop is paused, and its next look still starts nothing."""
-    events: Events = []
-    delivered: list[str] = []
-    loop = _paused_loop(operator, events, delivered)
+class _Done(NamedTuple):
+    """What the two owner commands returned and changed."""
+
+    codes: tuple[int, int]
+    split_labels: frozenset[str]
+    answer_events: tuple[str, ...]
+    answer_delivered: tuple[str, ...]
+
+
+def _owner_commands(monkeypatch: pytest.MonkeyPatch, after: Callable[[], None]) -> _Done:
+    """Run ``dev-org approve 16`` and ``dev-org answer 15`` on fresh fakes, calling ``after`` after each."""
     board = timeout_board()
     monkeypatch.setattr(approve_command, "_board_for", lambda _repo: board)
     store, task = _question_store()
@@ -168,14 +203,43 @@ def test_approve_and_answer_succeed_on_a_paused_loop_and_leave_it_paused(
     monkeypatch.setattr(durable_store, "open_store", lambda: store)
     monkeypatch.setattr(message_wiring, "delivery_sink", lambda: sink)
     monkeypatch.setattr(status_module, "issue_now", lambda _n: status_module.IssueNow(lines=[], needs_you=0))
-
     approved = cli.main(["approve", "16", "--repo", "owner/repo"])
+    after()
     answered = cli.main(["answer", "15", "Use the card provider."])
-    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    after()
+    events = tuple(event.event_type for event in store.events_for_task(task.id))
+    return _Done((approved, answered), frozenset(board.labels_of(16)), events, tuple(sink.delivered))
 
-    assert (approved, answered) == (0, 0)
-    assert "needs:split" not in board.labels_of(16)  # the split was carried out
-    assert store.events_for_task(task.id)[-1].event_type == "task.answer"
-    assert sink.delivered == ["Use the card provider."]
-    assert delivered == []
-    _still_paused(loop, operator, events)
+
+def _look_merges_a_new_pr(run: _Run, state: Path, github: FakeAdapter) -> Callable[[], None]:
+    """A step that opens a new green PR, takes one look, and checks it was armed and the loop stays paused."""
+    numbers = iter(("5", "6"))
+
+    def look() -> None:
+        number = next(numbers)
+        github.prs.append(_pr(number))
+        before = len(github.armed)
+        _one_look(run)
+        assert number in github.armed[before:]
+        _still_paused(run, state)
+
+    return look
+
+
+def test_approve_and_answer_on_a_paused_loop_do_what_they_do_on_a_running_one_and_never_resume(
+    operator: Path, github: FakeAdapter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both commands change the same on a paused loop as on a running one, and each look still merges."""
+    running = _owner_commands(monkeypatch, lambda: None)  # no pause on disk or in memory yet
+    run = _paused_loop(operator)
+
+    paused = _owner_commands(monkeypatch, _look_merges_a_new_pr(run, operator, github))
+
+    assert paused == running
+    assert paused.codes == (0, 0)
+    assert "needs:split" not in paused.split_labels  # the split was carried out
+    assert paused.answer_events[-1] == "task.answer"
+    assert paused.answer_delivered == ("Use the card provider.",)
+    assert {"5", "6"} <= set(github.armed)  # the look after approve armed 5, the look after answer 6
+    assert run.delivered == ["1"]
+    _still_paused(run, operator)
