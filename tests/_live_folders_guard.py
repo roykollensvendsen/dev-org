@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 import _running_tests
 import child_process_starts
 import git_runs
+import leak_rerun
 import live_state_writes
 import pytest
 from _pytest.junitxml import xml_key
@@ -315,7 +316,12 @@ def pytest_testnodedown(node: object) -> None:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionfinish(session: pytest.Session) -> None:
-    """Hand the unexplained writes on: a worker to its controller, the controller to the JUnit file."""
+    """Rerun the suspects of a change no writer was named for, then hand the unexplained writes on.
+
+    The rerun comes first, so a writer it finds is left out of the count: a
+    worker hands the count to its controller, the controller to the JUnit file.
+    """
+    leak_rerun.rerun_unpinned()
     count = live_state_writes.unexplained_count()
     output = getattr(session.config, "workeroutput", None)
     if output is not None:
