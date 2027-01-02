@@ -237,6 +237,36 @@ def test_commands_without_json_prints_one_line_per_command(capsys: pytest.Captur
     assert any(line.startswith("commands ") for line in lines)
 
 
+def test_help_json_prints_only_the_commands_document(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R49: ``dev-org --help --json`` is one JSON object and exit 0, no help text."""
+    for argv in (["--help", "--json"], ["--json", "-h"]):
+        assert main(argv) == Exit.OK
+        document = json.loads(capsys.readouterr().out)
+        assert document["format"] == "dev-org.commands.v1"
+
+
+def test_help_json_is_exactly_what_commands_json_prints(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R49: the two calls print the same bytes, so they can never disagree."""
+    assert main(["--help", "--json"]) == Exit.OK
+    from_help = capsys.readouterr().out
+    assert main(["commands", "--json"]) == Exit.OK
+    assert from_help == capsys.readouterr().out
+
+
+def _help_text(argv: list[str], capsys: pytest.CaptureFixture[str]) -> str:
+    with contextlib.suppress(SystemExit):
+        main(argv)
+    return capsys.readouterr().out
+
+
+def test_plain_help_and_a_commands_own_json_keep_their_meaning(capsys: pytest.CaptureFixture[str]) -> None:
+    """CLI-R49: plain ``--help`` stays text, and ``--json`` after a command stays that command's."""
+    assert _help_text(["--help"], capsys) == build_parser().format_help()
+    status_help = _help_text(["status", "--help", "--json"], capsys)
+    assert status_help == _subparser(build_parser(), "status").format_help()
+    assert '"dev-org.commands.v1"' not in status_help
+
+
 def test_sessions_takes_its_verb_as_a_word(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

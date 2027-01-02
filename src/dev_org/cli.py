@@ -596,9 +596,13 @@ def _print_version() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and dispatch. Returns one of the six exit codes."""
+    words = sys.argv[1:] if argv is None else argv
     try:
         parser = build_parser()
-        args = parser.parse_args(argv)
+        if _commands.asks_for_help_json(words):
+            # `dev-org --help --json` is the command table as data (CLI-R49).
+            return _commands.print_document(parser)
+        args = parser.parse_args(words)
         if getattr(args, "version", False):
             _print_version()
             return int(cli_shell.Exit.OK)
@@ -612,7 +616,7 @@ def main(argv: list[str] | None = None) -> int:
         # An engine never decides for the operator (issue #1252); `merge --status` only reads.
         _refuse_inside_engine(
             args.command,
-            again=shlex.join(["dev-org", *(sys.argv[1:] if argv is None else argv)]),
+            again=shlex.join(["dev-org", *words]),
             reads_only=args.command == "merge" and args.status is True,
         )
         return int(cli_shell.run(handler, args))
