@@ -20,7 +20,7 @@ import tempfile
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 from dev_org.core.delivery.checks.checks_handback import NARROWED
@@ -724,4 +724,70 @@ def _bound_line(budget: object, elapsed_s: int | None) -> str:
     return f"Verification bound: {budget}s (derived from the suite's measured duration).{measured}"
 
 
-__all__ = ["PrBodyMixin", "PrFacts"]
+#: How the third opening line starts: it says when the body was written, so it is never the record.
+_WRITTEN_PREFIX = "Written by dev-org on "
+
+
+@runtime_checkable
+class PrBodyWriter(Protocol):
+    """What rewriting a pull request's body needs from the gateway (GIT-R17)."""
+
+    def pr_head(self, *, pr: str) -> Mapping[str, object]:
+        """The pull request's state, with its ``body``."""
+        ...
+
+    def edit_pr_body(self, *, pr: str, body: str) -> None:
+        """Replace the body of pull request ``pr`` with ``body``."""
+        ...
+
+
+def same_record(old: str, new: str) -> bool:
+    """Whether two bodies say the same thing once the written-when line is left out (GIT-R17)."""
+
+    def record(body: str) -> list[str]:
+        return [line for line in body.strip().splitlines() if not line.startswith(_WRITTEN_PREFIX)]
+
+    return record(old) == record(new)
+
+
+def with_need_line(body: str, need: str) -> str:
+    """``body`` with its second line, what it needs from the operator (GIT-R12), read as ``need``."""
+    first, rest = body.split("\n", 1) if "\n" in body else (body, "")
+    if not rest:
+        return body
+    _old, sep, after = rest.partition("\n")
+    return f"{first}\n{need}{sep}{after}"
+
+
+def rewrite_body(gateway: object, *, pr: str, body: str) -> bool:
+    """Write ``body`` over pull request ``pr`` unless its record is unchanged; True when written.
+
+    GIT-R17 asks for the body again at every push and whenever line 2
+    changes. A record that says the same leaves the body, and any edit a
+    person made, alone. A gateway that cannot read or write, or a refused
+    edit, writes nothing and never stops the caller.
+    """
+    if not pr or not isinstance(gateway, PrBodyWriter):
+        return False
+    try:
+        now = str(gateway.pr_head(pr=pr).get("body") or "")
+        if same_record(now, body):
+            return False
+        gateway.edit_pr_body(pr=pr, body=body)
+    except OSError, RuntimeError, ValueError:
+        return False
+    return True
+
+
+def rewrite_need(gateway: object, *, pr: str, need: str) -> bool:
+    """Rewrite line 2 of pull request ``pr`` to ``need`` with no push (GIT-R17); True when written."""
+    if not pr or not isinstance(gateway, PrBodyWriter):
+        return False
+    try:
+        now = str(gateway.pr_head(pr=pr).get("body") or "")
+    except OSError, RuntimeError, ValueError:
+        return False
+    return bool(now) and rewrite_body(gateway, pr=pr, body=with_need_line(now, need))
+
+
+__all__ = ["PrBodyMixin", "PrBodyWriter", "PrFacts", "rewrite_body", "rewrite_need", "same_record"]
