@@ -425,6 +425,17 @@ dev-org resume: the loop is not paused; nothing changed
   dev-org start
 ```
 
+A loop can also end without anyone asking, when its process dies.
+`dev-org keep` looks twice a minute until it is stopped, and starts such a lost
+loop again as `dev-org work --loop` within 60 seconds (DEL-R17). It starts
+nothing while a loop runs, after a stop request, or after a loop ended cleanly.
+`dev-org keep --once` looks once and exits 0:
+
+```console
+$ dev-org keep --once
+keep: nothing to start
+```
+
 ## Explore and complete
 
 `dev-org --help` lists every command and each command's own `--help` shows
