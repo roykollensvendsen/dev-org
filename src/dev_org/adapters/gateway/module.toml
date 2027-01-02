@@ -20,6 +20,7 @@ uses = [
     "dev_org.model.names.labels",
     "dev_org.model.results.main_runs",
     "dev_org.model.results.red_runs",
+    "dev_org.model.results.released_failures",
     "dev_org.model.results.rework_comments",
     "dev_org.model.results.sent_back",
     "dev_org.model.slices.slice_parser",
