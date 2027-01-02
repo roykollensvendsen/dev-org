@@ -63,7 +63,7 @@ def test_a_loop_from_a_checkout_fails_with_its_folder_and_the_install_command(
     assert "FAIL the loop runs from a development checkout at /home/op/dev-org" in _words(block)
     assert f"  {loop_copy.INSTALL_COMMAND}" in block
     assert sum(line.startswith("  copy ") for line in lines) == 1
-    assert lines[0] == "all 14 in place, 1 note, 1 failing"
+    assert lines[0] == "all 15 in place, 1 note, 1 failing"
     assert code == 0
 
 
@@ -77,7 +77,7 @@ def test_a_loop_from_an_installed_copy_is_ok_and_keeps_the_exit_code(
     assert _words(_copy_lines(lines)[:2]).startswith(
         "copy ok the loop runs an installed version at /opt/dev-org/lib/dev_org"
     )
-    assert lines[0] == "all 14 in place, 1 note"
+    assert lines[0] == "all 15 in place, 1 note"
     assert code == 0
 
 
@@ -86,7 +86,7 @@ def test_no_loop_started_says_so_and_keeps_the_exit_code(
 ) -> None:
     code, lines = _doctor(monkeypatch, capsys, tmp_path)
     assert "  copy        ok    no loop has started yet" in lines
-    assert lines[0] == "all 14 in place, 1 note"
+    assert lines[0] == "all 15 in place, 1 note"
     assert code == 0
 
 

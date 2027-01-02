@@ -774,7 +774,7 @@ def test_doctor_makes_the_checks_del_e2_names_in_their_order(
 ) -> None:
     """One row per check, in DEL-E2 order, then the note, then the generations."""
     lines = _run(["doctor"], capsys)
-    assert lines[0] == "all 14 in place, 1 note"
+    assert lines[0] == "all 15 in place, 1 note"
     assert lines[1] == f"{REPO}, checked {cli_view.clock(NOW)} {cli_view.zone_name(NOW)}"
     assert lines[2] == ""
     names = [
@@ -814,7 +814,7 @@ def test_doctor_counts_and_exits_one_when_a_required_check_is_missing(
     monkeypatch.setattr(doctor_module, "_rows", lambda: _rows(model=missing))
     assert cli.main(["doctor"]) == 1
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "1 of 14 missing: model, 1 note"
+    assert lines[0] == "1 of 15 missing: model, 1 note"
     # The state column is now as wide as MISSING plus two.
     assert "  model       MISSING  deepseek-v4-flash refuses: no credit left" in lines
     assert "                       add credit at the provider, then:" in lines
@@ -833,7 +833,7 @@ def test_doctor_exits_zero_when_only_a_non_required_check_is_missing(
     monkeypatch.setattr(doctor_module, "_rows", lambda: _rows(log=down))
     assert cli.main(["doctor"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "1 of 14 missing: log, 1 note"
+    assert lines[0] == "1 of 15 missing: log, 1 note"
 
 
 def test_doctor_never_exits_three_when_a_source_is_down(
@@ -843,7 +843,7 @@ def test_doctor_never_exits_three_when_a_source_is_down(
     down = doctor_module.Row(name="github", state="MISSING", found="GitHub cannot be reached")
     monkeypatch.setattr(doctor_module, "_rows", lambda: _rows(github=down))
     assert cli.main(["doctor"]) == 1
-    assert "1 of 14 missing: github, 1 note" in capsys.readouterr().out.splitlines()[0]
+    assert "1 of 15 missing: github, 1 note" in capsys.readouterr().out.splitlines()[0]
 
 
 def test_doctor_prints_the_generation_lines_after_a_blank_line(
