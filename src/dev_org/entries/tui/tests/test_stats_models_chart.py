@@ -2,23 +2,25 @@
 
 The chart is drawn from the ``models`` part the stats command writes (issue
 #4469), so these tests build that document from a few trace records, the way
-``dev-org stats --json`` does, and open the tab on it in all three windows.
+``dev-org stats --json`` does, and let the tab draw it in all three windows.
 """
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 
-from textual.widgets import TabbedContent
+import pytest
+from rich.table import Table
 
 from dev_org.entries.commands import stats as stats_cmd
 from dev_org.entries.commands.stats import stats_series
-from dev_org.entries.tui import screens, stats, stats_charts
+from dev_org.entries.tui import stats, stats_charts
 from dev_org.entries.tui.charts import models
-from dev_org.entries.tui.top import DevOrgTop
-from dev_org.entries.tui.world import World
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 NOW = datetime(2026, 12, 25, 14, 0, tzinfo=UTC)
 CLAUDE = "claude-code/claude-opus-5-5"
@@ -65,35 +67,34 @@ def document(window: str, events: list[dict[str, object]] = EVENTS) -> dict[str,
     return stats_cmd.stats_document([], [], now=NOW, window=window, recorded=recorded)
 
 
+class Recorder:
+    """Stands in for plotext and keeps each call by name, in order."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+
+    def __getattr__(self, name: str) -> Callable[..., None]:
+        return lambda *args, **kwargs: self.calls.append((name, args, kwargs))
+
+
+def _bars_in(window: str) -> tuple[dict[str, Any], object]:
+    """The stacked bars and the box the tab's own drawing step gives the chart in one window."""
+    plot = SimpleNamespace(plt=Recorder())
+    tab = SimpleNamespace(chart=stats.CHARTS.index("PRs by model"), curve=False)
+    box = stats.StatsTab.draw_chart(cast("Any", tab), cast("Any", plot), document(window))
+    bars = [kwargs for name, _args, kwargs in plot.plt.calls if name == "stacked_bar"]
+    return bars[0], box
+
+
 def test_the_stats_tab_draws_prs_by_model_in_every_window() -> None:
-    async def reader(window: str) -> dict[str, object]:
-        return document(window)
-
-    async def go() -> dict[str, str]:
-        view: Any = DevOrgTop(World())
-        view.stats_reader = reader
-        shots: dict[str, str] = {}
-        async with view.run_test(size=(120, 38)) as pilot:
-            view.speed = 0
-            view.animation_level = "none"
-            await view.push_screen(screens.ProjectScreen("shop"))
-            await pilot.pause()
-            view.screen.query_one("#tabs", TabbedContent).active = "stats"
-            await pilot.pause(stats.READ_AFTER_S + 0.3)
-            tab = view.screen.query_one(stats.StatsTab)
-            tab.action_chart(stats.CHARTS.index("PRs by model"))
-            for window in stats.WINDOWS:
-                await pilot.pause(stats.READ_AFTER_S + 0.3)
-                shots[window] = view.export_screenshot()
-                tab.action_window()
-        return shots
-
-    shots = asyncio.run(go())
-    assert set(shots) == set(stats.WINDOWS)
-    for svg in shots.values():
-        assert "PRs&#160;by&#160;model" in svg or "PRs by model" in svg
-        assert "claude-opus-5-5" in svg
-        assert "gpt-5.5" in svg
+    # The tab's own drawing step, with a stand-in for the plot: a real screen costs seconds.
+    drawn = {window: _bars_in(window) for window in stats.WINDOWS}
+    for bars, box in drawn.values():
+        assert bars["labels"] == [CLAUDE, CODEX]
+        assert isinstance(box, Table)
+    tints = [bars["color"] for bars, _box in drawn.values()]
+    assert tints[0] == tints[1] == tints[2]
+    assert [bars["width"] for bars, _box in drawn.values()] == pytest.approx([0.8, 1.6, 4.8])
 
 
 def test_the_chart_counts_merged_prs_per_model_in_each_window() -> None:
