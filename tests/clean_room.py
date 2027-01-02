@@ -33,8 +33,9 @@ UNREACHABLE_LOG = "postgresql://devorg@127.0.0.1:1/devorg?connect_timeout=2"
 OFFLINE_GH = '#!/bin/sh\necho "error connecting to api.github.com" >&2\nexit 1\n'
 
 #: What a command is given so it acts on temporary state.
-#: Bare, ``upgrade`` would fetch and move the checkout the tests run from.
-AIMED_AT_THE_ROOM = {"upgrade": ["--checkout", "."]}
+#: Bare, ``upgrade`` would fetch and move the checkout the tests run from,
+#: and ``keep`` would watch the loop until it is stopped.
+AIMED_AT_THE_ROOM = {"upgrade": ["--checkout", "."], "keep": ["--once"]}
 
 #: The suite's own guards, kept in the clean room so they still watch the run.
 SUITE_GUARDS = ("DEVORG_CHILD_GUARD_", "PYTHONPATH", "PYTEST_", "TMPDIR")
