@@ -60,6 +60,19 @@ def test_adding_a_test_file_selects_the_guards_over_every_test() -> None:
     assert "tests/test_child_home_guard.py" in tests
 
 
+def test_editing_a_child_stand_in_selects_the_run_without_tools() -> None:
+    """An edit to the stand-ins every child starts through runs the tests that use them."""
+    tests = _planned_tests("M\ttests/child_shim/sh\n")
+    assert "tests/test_suite_without_tools.py" in tests
+    assert "tests/test_gateway_guide.py" in tests
+    assert "tests/test_child_home_guard.py" in tests
+
+
+def test_editing_a_test_or_a_note_selects_no_helper_test() -> None:
+    """A test file or a note in the shared folder is no helper other tests lean on."""
+    assert _ci_changes.helper_tests(["tests/test_shell_shim.py", "tests/README.md", NEW_MODULE]) == []
+
+
 def test_editing_a_test_file_selects_no_test_guard() -> None:
     """An edit to a test keeps the narrow choice."""
     assert _ci_changes.guards_over_tests([]) == []

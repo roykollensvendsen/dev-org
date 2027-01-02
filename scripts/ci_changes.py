@@ -22,7 +22,10 @@ script prints the job's outputs, one `name=value` line each:
   also runs the layer-map, architecture and folder-guide tests, which read
   the whole tree and which no single module names (issues #6883 and #6891).
   One that adds or removes a test file runs the guards that read every test
-  file, such as the one for the real home folder (issue #6891). The workflow pipes
+  file, such as the one for the real home folder (issue #6891). Any change to
+  a shared test helper under `tests/`, such as the stand-ins in
+  `tests/child_shim/`, runs all of those and the tests that start children
+  through the helpers (issue #6891). The workflow pipes
   `git diff --name-status` so the script can tell an added file from an edit;
   a bare path, with no status, counts as an edit.
 
@@ -73,6 +76,13 @@ TEST_FILE_GUARDS = (
     "tests/test_live_folders_guard.py",
     "tests/test_speed_marked.py",
 )
+#: The tests that start children through the shared stand-ins and helpers (issue #6891).
+CHILD_RUN_TESTS = (
+    "tests/test_suite_without_tools.py",
+    "tests/test_nested_run_isolated.py",
+    "tests/test_shell_shim.py",
+    "tests/test_child_command_journal.py",
+)
 #: The statuses of `git diff --name-status` that add or remove a file.
 ADDED_OR_REMOVED = frozenset("AD")
 
@@ -108,10 +118,20 @@ def structure_tests(added_or_removed: Iterable[str], root: Path = ROOT) -> list[
     """
     if not any(_is_source_module(path) for path in added_or_removed):
         return []
+    return _whole_tree_tests(root)
+
+
+def _whole_tree_tests(root: Path) -> list[str]:
+    """The layer-map test and every structure test found in the checkout."""
     found = {LAYER_MAP_TEST}
     for pattern in STRUCTURE_TESTS:
         found.update(path.relative_to(root).as_posix() for path in root.glob(pattern))
     return sorted(found)
+
+
+def _present(tests: Iterable[str], root: Path) -> list[str]:
+    """The tests among these that exist in the checkout."""
+    return [test for test in tests if (root / test).exists()]
 
 
 def _is_test_file(path: str) -> bool:
@@ -128,15 +148,32 @@ def guards_over_tests(added_or_removed: Iterable[str], root: Path = ROOT) -> lis
     """
     if not any(_is_test_file(path) for path in added_or_removed):
         return []
-    return [guard for guard in TEST_FILE_GUARDS if (root / guard).exists()]
+    return _present(TEST_FILE_GUARDS, root)
+
+
+def _is_shared_helper(path: str) -> bool:
+    """Whether a path is a file under the shared test folder that other tests lean on."""
+    return path.startswith("tests/") and not _is_test_file(path) and not path.endswith(".md")
+
+
+def helper_tests(paths: Iterable[str], root: Path = ROOT) -> list[str]:
+    """The whole-tree tests, when a shared test helper changed at all, else none.
+
+    A change to the stand-ins every child starts through turned main red,
+    because the test that runs a child without tools never ran (issue #6891).
+    """
+    if not any(_is_shared_helper(path) for path in paths):
+        return []
+    found = {*_whole_tree_tests(root), *_present(TEST_FILE_GUARDS + CHILD_RUN_TESTS, root)}
+    return sorted(found)
 
 
 def with_structure_tests(
-    plan: dict[str, str], added_or_removed: Iterable[str], root: Path = ROOT
+    plan: dict[str, str], added_or_removed: Iterable[str], root: Path = ROOT, paths: Iterable[str] = ()
 ) -> dict[str, str]:
     """The plan with the structure tests added to a narrow choice; the full groups run them already."""
     changed = list(added_or_removed)
-    extra = structure_tests(changed, root) + guards_over_tests(changed, root)
+    extra = structure_tests(changed, root) + guards_over_tests(changed, root) + helper_tests(paths, root)
     if not extra or plan["code"] == "true":
         return plan
     tests = sorted({*plan["tests"].split(), *extra})
@@ -179,7 +216,7 @@ def main(argv: list[str]) -> int:
     paths, added_or_removed = read_changes(sys.stdin)
     result = _rule.plan(paths, event, ROOT)
     if event == "pull_request":
-        result = with_structure_tests(result, added_or_removed)
+        result = with_structure_tests(result, added_or_removed, paths=paths)
     missing = missing_guards(result, modules)
     if missing:
         sys.stderr.write("".join(f"::error::{line}\n" for line in missing))
