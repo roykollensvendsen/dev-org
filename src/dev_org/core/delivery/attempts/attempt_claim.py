@@ -13,6 +13,12 @@ wins; the other is refused with the holder's attempt id and start time. A
 claim whose process is gone (a crash, a kill) holds nothing: the next
 attempt releases it and takes its own.
 
+The claim asks no store (DEL-R8, issue #6837): while PostgreSQL is down the
+lease in the operations journal lives only in one process, and this file on
+the hub is what still keeps a second delivery out. Taking and releasing run
+under a lock file beside the claim, so two processes never both decide that
+a dead claim is theirs to replace.
+
 The module knows only files and processes, never an engine or an adapter
 (ADR-DEV-012); the caller chooses the folder.
 """
@@ -20,6 +26,7 @@ The module knows only files and processes, never an engine or an adapter
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import json
 import os
 from dataclasses import dataclass
@@ -28,7 +35,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
 
 @dataclass(frozen=True)
@@ -118,51 +125,68 @@ def take(
     already held by this same attempt is returned as it is.
     """
     root.mkdir(parents=True, exist_ok=True)
-    path = _path(root, external_id)
-    started = datetime.now(UTC).isoformat()
     mine = Claim(
-        path=path,
+        path=_path(root, external_id),
         external_id=external_id,
         attempt_id=attempt_id,
         pid=os.getpid() if pid is None else pid,
-        started_at=started,
+        started_at=datetime.now(UTC).isoformat(),
     )
-    record = {"external_id": external_id, "attempt_id": attempt_id, "pid": mine.pid, "started_at": started}
-    for _ in range(3):
+    with _issue_lock(mine.path):
+        holder = read(root, external_id)
+        if holder is not None and holder.attempt_id == attempt_id:
+            return holder
+        if holder is not None and alive(holder.pid):
+            raise ClaimRefusedError(holder)
+        _write_whole(mine)
+    return mine
+
+
+@contextlib.contextmanager
+def _issue_lock(path: pathlib.Path) -> Iterator[None]:
+    """Hold the issue's lock file, so of two takers one decides at a time (issue #6837).
+
+    The lock is the kernel's, on a file beside the claim: no store is asked,
+    and a process that dies lets it go at once.
+    """
+    with path.with_suffix(".lock").open("a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
         try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-        except FileExistsError:
-            holder = read(root, external_id)
-            if holder is not None and holder.attempt_id == attempt_id:
-                return holder
-            if holder is not None and alive(holder.pid):
-                raise ClaimRefusedError(holder) from None
-            _release_dead(path, holder)
-            continue
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(record, handle)
-        return mine
-    holder = read(root, external_id) or Claim(path, external_id, "unknown", 0, "unknown")
-    raise ClaimRefusedError(holder)
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def _release_dead(path: pathlib.Path, holder: Claim | None) -> None:
-    """Remove a dead holder's (or a torn) claim, unless another attempt replaced it meanwhile."""
-    if holder is not None:
-        current = read(path.parent, holder.external_id)
-        if current is not None and current.attempt_id != holder.attempt_id:
-            return
-    with contextlib.suppress(FileNotFoundError):
-        path.unlink()
+def _write_whole(claim: Claim) -> None:
+    """Put ``claim`` in place in one step, so a reader never sees half a claim.
+
+    A claim left by a process that is gone (or one that never read) is
+    replaced; the caller holds the issue's lock, so no live claim is lost.
+    """
+    record = {
+        "external_id": claim.external_id,
+        "attempt_id": claim.attempt_id,
+        "pid": claim.pid,
+        "started_at": claim.started_at,
+    }
+    draft = claim.path.with_name(f"{claim.path.name}.{os.getpid()}.draft")
+    draft.write_text(json.dumps(record), encoding="utf-8")
+    draft.replace(claim.path)
 
 
 def release(claim: Claim) -> None:
     """Give up ``claim``; a claim another attempt now holds is left alone."""
-    current = read(claim.path.parent, claim.external_id)
-    if current is None or current.attempt_id != claim.attempt_id:
+    if not _names(claim):
         return
-    with contextlib.suppress(FileNotFoundError):
-        claim.path.unlink()
+    with _issue_lock(claim.path):
+        if _names(claim):
+            claim.path.unlink(missing_ok=True)
+
+
+def _names(claim: Claim) -> bool:
+    """Whether the claim file on disk still names ``claim``'s attempt."""
+    current = read(claim.path.parent, claim.external_id)
+    return current is not None and current.attempt_id == claim.attempt_id
 
 
 def release_stopped(root: pathlib.Path, external_id: str) -> str | None:
