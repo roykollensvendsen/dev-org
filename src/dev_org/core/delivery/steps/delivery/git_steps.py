@@ -21,6 +21,7 @@ from dev_org.core.delivery.steps.delivery.errors import DeliveryError
 from dev_org.core.delivery.steps.delivery.publish_check import authorize_push
 from dev_org.core.delivery.steps.delivery.workspace import DEV_ORG_ACTOR
 from dev_org.core.delivery.workspace import processes as proc
+from dev_org.core.delivery.workspace.workspace import worktrees
 from dev_org.foundation.support.git_run import GIT_TIMEOUT_SECONDS
 from dev_org.model.names.branches import push_refusal
 from dev_org.model.results.delivery_identity import identity_env
@@ -76,7 +77,10 @@ class GitStepsMixin:
         _refuse_push(branch, default_branch=_remote_default_branch(self._git))
         authorize_push(self.gateway, actor=DEV_ORG_ACTOR, branch=branch)
         listed = self._git("ls-remote", "origin", f"refs/heads/{branch}").split()
+        # GIT-R2: a same-named branch a session pushed first is never pushed to.
+        worktrees.refuse_unowned_remote_branch(branch, on_remote=bool(listed))
         if not listed:
+            worktrees.record_remote_branch(branch)
             self._git("push", "-u", "origin", branch)
             return
         old = listed[0]

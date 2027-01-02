@@ -45,7 +45,7 @@ from dev_org.core.delivery.steps.delivery import (
 )
 from dev_org.core.delivery.steps.delivery import pr_body as pr_body_module
 from dev_org.core.delivery.steps.delivery.issue_text import issue_why as _why
-from dev_org.core.delivery.workspace.workspace import rebase
+from dev_org.core.delivery.workspace.workspace import rebase, worktrees
 from dev_org.core.run.sessions.live_sessions import live_engine_session_from_trace
 from dev_org.entries.commands import health as health_mod
 from dev_org.entries.commands import status as status_mod
@@ -3693,7 +3693,7 @@ def test_finish_merged_emits_once_and_closes_ticks_moves_comments_and_cleans(
     )
     outcome = _complete_outcome()
     events: list[tuple[str, dict[str, object]]] = []
-
+    worktrees.record_remote_branch("devorg-t-GH-77-fix")  # dev-org pushed it (GIT-R2)
     result = runner.finish_merged(
         external_id="GH-77",
         pr="PR-1",
@@ -3936,8 +3936,7 @@ def test_a_push_replaces_an_old_attempts_branch_and_keeps_it_under_a_tag(tmp_pat
     """
     remote = tmp_path / "remote.git"
     _git(tmp_path, "init", "-q", "--bare", str(remote))
-    work = tmp_path / "work"
-    work.mkdir()
+    (work := tmp_path / "work").mkdir()
     _git(work, "init", "-q", "-b", "main")
     _git(work, "config", "user.email", "test@dev-org.local")
     _git(work, "config", "user.name", "dev-org test")
@@ -3947,6 +3946,7 @@ def test_a_push_replaces_an_old_attempts_branch_and_keeps_it_under_a_tag(tmp_pat
     _git(work, "checkout", "-q", "-b", branch)
     _git(work, "commit", "-q", "--allow-empty", "-m", "the old attempt")
     _git(work, "push", "-q", "origin", branch)
+    worktrees.record_remote_branch(branch)  # the old attempt was dev-org's own (GIT-R2)
     old = _git_out(work, "rev-parse", "HEAD").strip()
     _git(work, "checkout", "-q", "main")
     _git(work, "branch", "-q", "-D", branch)
