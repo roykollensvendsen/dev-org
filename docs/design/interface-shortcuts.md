@@ -137,9 +137,10 @@ The columns:
   their owner, computed on the import graph of `ee9fbef35`: the adapter is
   dropped from a command when none of its other shortcuts still needs it,
   and the owner is added.
-- *Now* is the measured sum on `a730ce858`, 26 December 2026. It is lower
-  mostly because `entries.commands.work` and others were split or slimmed since,
-  not because of the doors. It is a dated reading, not pinned: every import
+- *Now* is the measured sum on `13ff54423`, 2 January 2027. It was lower
+  than *Before* on 26 December mostly because `entries.commands.work` and
+  others were split or slimmed, not because of the doors; every area but
+  three has grown again since (issue #6936). It is a dated reading, not pinned: every import
   a command gains on main moves it, and a test that pinned it went red
   three times without anything in the note being wrong. The test keeps
   each area's commands real and its reading within 10 of the checkout.
@@ -154,14 +155,14 @@ passes the import through is **not worth doing**, the lesson of issue #4060.
 
 | Area | Shortcuts | Commands | Owner and its layer | Before | After the move | Now | Owner imports the adapter | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Engine contract | 1 | `entries.cli.cli_shell` | `model.contracts.adapter_contracts`, core-common | 3 | 3 | 3 | no | worth doing |
-| Board and issues | 15 | `entries.commands.approve`, `entries.commands.audit`, `entries.commands.work.evidence_split`, `entries.cli.iteration`, `entries.commands.ready_check`, `entries.commands.status`, `entries.commands.stop.stop_issue`, `entries.commands.work` | `service.hosts.board_wiring`, service | 112 | 113 | 95 | yes, the gateway | not worth doing |
-| Machines | 7 | `entries.commands.flow`, `entries.commands.work.node_work`, `entries.commands.work` | `service.loop.loop_control` and `service.hosts.machines_choice`, service | 59 | 58 | 51 | yes, the machines, the agents and the gateway | not worth doing |
-| Pull requests and CI | 15 | `entries.commands.merge.merge_step_wiring`, `entries.commands.work` | `service.loop.loop_wiring`, service | 63 | 62 | 44 | yes, the gateway | not worth doing |
+| Engine contract | 1 | `entries.cli.cli_shell` | `model.contracts.adapter_contracts`, core-common | 3 | 3 | 6 | no | worth doing |
+| Board and issues | 15 | `entries.commands.approve`, `entries.commands.audit`, `entries.commands.work.evidence_split`, `entries.cli.iteration`, `entries.commands.ready_check`, `entries.commands.status`, `entries.commands.stop.stop_issue`, `entries.commands.work` | `service.hosts.board_wiring`, service | 112 | 113 | 104 | yes, the gateway | not worth doing |
+| Machines | 7 | `entries.commands.flow`, `entries.commands.work.node_work`, `entries.commands.work` | `service.loop.loop_control` and `service.hosts.machines_choice`, service | 59 | 58 | 55 | yes, the machines, the agents and the gateway | not worth doing |
+| Pull requests and CI | 15 | `entries.commands.merge.merge_step_wiring`, `entries.commands.work` | `service.loop.loop_wiring`, service | 63 | 62 | 55 | yes, the gateway | not worth doing |
 | Quality measure | 5 | `entries.commands.quality` | `service.journal.quality_reading`, service | 6 | 6 | 6 | yes, the agents | not worth doing |
-| Engines | 5 | `entries.commands.work.refill_wiring`, `entries.commands.work` | `service.delivery.engine_facts`, service | 51 | 52 | 44 | yes, the agents | not worth doing |
+| Engines | 5 | `entries.commands.work.refill_wiring`, `entries.commands.work` | `service.delivery.engine_facts`, service | 51 | 52 | 49 | yes, the agents | not worth doing |
 | Idle refill | 3 | `entries.commands.work.refill_wiring` | `model.backlog.refill_hotspots`, core-common | 5 | 6 | 5 | no | worth doing |
-| Rented rooms | 8 | `entries.commands.sandbox` | `service.delivery.attempts`, service, and `model.machines.machines_door`, core-common | 2 | 3 | 3 | yes, `service.delivery.attempts` imports the machines | not worth doing |
+| Rented rooms | 8 | `entries.commands.sandbox` | `service.delivery.attempts`, service, and `model.machines.machines_door`, core-common | 2 | 3 | 4 | yes, `service.delivery.attempts` imports the machines | not worth doing |
 | Scenario boards | 2 | `entries.commands.scenario`, `entries.commands.scenario.scenario_run` | `service.board.scenario_wiring`, service | 13 | 13 | 9 | yes, the gateway | not worth doing |
 
 ## What the numbers say
