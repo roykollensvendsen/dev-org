@@ -4,9 +4,8 @@ Read this file and the repository's [AGENTS.md](../../../../../AGENTS.md) above 
 
 ## What it is for
 
-The loop, `dev-org work --loop`, picks issues and delivers them. This folder
-asks it to stop, records whether it should run, looks once at the board, and
-restarts after work has finished; a lost loop is started again by the keeper.
+The loop, `dev-org work --loop`, picks issues and delivers them. This folder asks it to stop, records
+whether it should run, looks once at the board, and restarts after work has finished; a lost loop is started again by the keeper.
 
 ## What is here
 
@@ -15,6 +14,7 @@ restarts after work has finished; a lost loop is started again by the keeper.
 - `start.py`: one look at the board, and what counts as live work for `restart.py`.
 - `restart.py`: `dev-org restart` (stop, `drain_until_clean`, start) and `dev-org update` of OpenCode.
 - `restart_need.py`: whether merged changes need a restart (DEL-R58).
+- `restart_range.py`: the same answer over a commit range, which the loop and the night watch both ask.
 - `checks_pause.py`: the broken-checks pause, which `start` lifts once main passes.
 - `refusal_pause.py`: a provider refusal's pause, which `start` lifts before a reset.
 - `pause.py`: `dev-org pause` and `resume`, the operator's pause the night watch honours.
