@@ -15,13 +15,14 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board.issues import status_door
 from dev_org.core.board.store import backlog_agreement
-from dev_org.core.observe.views.views.idle_spell import spell_count_words, spell_need_line
 from dev_org.core.observe.views.views.needs import (
     loop_need,
     merged_stalls,
     open_needs,
     refusal_lines,
     short_disk_lines,
+    spell_count_words,
+    spell_need_line,
     stall_count_words,
     stall_need_line,
 )

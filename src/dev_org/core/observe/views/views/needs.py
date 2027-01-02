@@ -518,6 +518,17 @@ def stall_count_words(count: int) -> str:
     return "1 stall waits on you" if count == 1 else f"{count} stalls wait on you"
 
 
+def spell_need_line(spell: Mapping[str, object]) -> str:
+    """One open idle spell on the owner as a Needs you line: its blocker, who waits, and its age."""
+    waiting = f"{spell['count']} issues wait on your decision"
+    return f"{spell['blocker']}  lanes idle: {waiting}, {spell['age_minutes']} min"
+
+
+def spell_count_words(count: int) -> str:
+    """How many idle spells wait on the owner, said before their list (BOX-R4)."""
+    return "1 idle spell waits on you" if count == 1 else f"{count} idle spells wait on you"
+
+
 def _note_stall(opened: dict[tuple[str, str], object], record: Mapping[str, object]) -> None:
     """Open or clear the stall one record is about; any other record changes nothing.
 
@@ -707,6 +718,8 @@ __all__ = [
     "merged_stalls",
     "open_needs",
     "open_stalls",
+    "spell_count_words",
+    "spell_need_line",
     "stall_need_line",
     "stall_why",
     "waits_on_owner",
