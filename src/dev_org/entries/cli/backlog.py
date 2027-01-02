@@ -22,8 +22,10 @@ differs and 1 otherwise, so step 3 of the own-backlog plan can wait on it;
 labels on the board and in the store in one step, keeping who did it
 (issue #4667).
 
-``dev-org backlog import --file <path>`` reads an export file into an empty
-store (issue #4744).
+``dev-org backlog import FILE`` (or ``--file FILE``) reads an export file
+into an empty store (issue #4744); ``dev-org backlog export FILE`` writes
+every stored task and its history to that file, the same bytes each time
+while the backlog does not change (issue #4688).
 """
 
 from __future__ import annotations
@@ -92,8 +94,34 @@ def backlog(args: argparse.Namespace) -> int:
     if action == "edit":
         return _edit(args)
     if action == "import":
-        return _import(getattr(args, "file", None))
+        return _import(file_named(args))
+    if action == "export":
+        return _export(file_named(args))
     return print_entry(args, command="backlog show", find=_find)
+
+
+def file_named(args: argparse.Namespace) -> str | None:
+    """The file ``import`` or ``export`` was given, by ``--file`` or after the action."""
+    return getattr(args, "file", None) or getattr(args, "number", None)
+
+
+def _export(file: str | None) -> int:
+    """Write every stored task and its history to the named file (issue #4688)."""
+    if not file:
+        raise cli_errors.usage("no export file was named", next_step="dev-org backlog export <path>")
+    store: BacklogStore | None = durable_store.open_store(read_only=True)
+    if store is None:
+        raise cli_errors.log_unreadable()
+    try:
+        document = backlog_export.export(store)
+        path = backlog_export.write_document(document, Path(file))
+    except UNREADABLE_STORE as error:
+        raise cli_shell.unreachable(
+            "the stored tasks cannot be read or written out", why=str(error)[:200], next_step="dev-org doctor"
+        ) from None
+    tasks, changes = len(document["tasks"]), len(document["changes"])
+    cli_shell.result(f"exported {tasks} tasks and {changes} changes to {path}")
+    return int(cli_shell.Exit.OK)
 
 
 def _diff(*, as_json: bool) -> int:
@@ -199,7 +227,7 @@ def _import(file: str | None) -> int:
     store is opened; a store that already holds tasks is refused by the import.
     """
     if not file:
-        raise cli_errors.usage("no export file was named", next_step="dev-org backlog import --file <path>")
+        raise cli_errors.usage("no export file was named", next_step="dev-org backlog import <path>")
     path = Path(file)
     try:
         document = backlog_export.read_export(path)
