@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.entries.tui.charts import checks, models
+from dev_org.entries.tui.charts import bars, checks, models
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -74,24 +74,41 @@ def _part(doc: dict[str, object], key: str) -> dict[str, Any]:
     return got if isinstance(got, dict) else {}
 
 
-def _stacked(plot: PlotextPlot) -> Callable[..., None]:
-    """Plotext's stacked bars, which take a list of labels and colours its type hints do not name."""
-    draw: Callable[..., None] = plot.plt.stacked_bar
-    return draw
-
-
 def _hour_xs(n: int) -> list[float]:
-    return [i + 0.5 for i in range(n)]
+    return bars.slot_xs(n)
+
+
+def _lines(plot: PlotextPlot, xs: list[float], series: dict[str, list[float]]) -> float:
+    """One line per series, each in its own colour; returns the highest point."""
+    for (name, ys), colour in zip(series.items(), colours(list(series)), strict=True):
+        plot.plt.plot(xs, ys, marker="braille", label=name, color=colour)
+    return max((max(ys, default=0) for ys in series.values()), default=0)
+
+
+def _counted(plot: PlotextPlot, series: dict[str, list[float]], *, curve: bool) -> int:
+    """Hourly counts as stacked bars per block, or one line per hour under ``v``; returns the block."""
+    if curve:
+        xs = _hour_xs(len(next(iter(series.values()))))
+        bars.count_axis(plot, _lines(plot, xs, series))
+        return 1
+    block, xs, parts = bars.hourly(list(series.values()))
+    bars.count_axis(plot, bars.stacked(plot, xs, parts, list(series), colours(list(series))))
+    return block
+
+
+def draw_merged_bars(plot: PlotextPlot, per_hour: list[int]) -> None:
+    """The Merges chart's bars: pull requests merged in each hour, or block of hours."""
+    block = _counted(plot, {"merged in the hour": [float(n) for n in per_hour]}, curve=False)
+    plot.plt.ylabel("merged" if block == 1 else f"merged per {block} h")
 
 
 def draw_states(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
     """PRs open, waiting on CI, in conflict and held for the owner, one line each per hour."""
     del curve  # always lines, as in the demo
-    plt = plot.plt
     states = _part(doc, "states")
-    for (name, ys), colour in zip(states.items(), colours(list(states)), strict=True):
-        plt.plot(_hour_xs(len(ys)), ys, marker="braille", label=name, color=colour)
-    plt.ylabel("PRs")
+    xs = _hour_xs(len(next(iter(states.values()), [])))
+    bars.count_axis(plot, _lines(plot, xs, states))
+    plot.plt.ylabel("PRs")
 
 
 def draw_lanes(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
@@ -105,24 +122,17 @@ def draw_lanes(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> Non
     xs = [s / steps for s in range(len(in_use))]
     plt.plot(xs, in_use, marker="braille", label="lanes working", color=BLUE)
     plt.hline(capacity, "red")
-    plt.ylim(0, capacity + 1)
+    bars.count_axis(plot, capacity + 1)
     plt.ylabel(f"of {capacity}")
 
 
 def draw_outcomes(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
     """How deliveries end per hour: stacked bars, or one line per outcome under ``v``."""
-    plt = plot.plt
     data = _part(doc, "outcomes")
     if not data:
         return
-    xs = _hour_xs(len(next(iter(data.values()))))
-    tints = colours(list(data))
-    if curve:
-        for (name, ys), colour in zip(data.items(), tints, strict=True):
-            plt.plot(xs, ys, marker="braille", label=name, color=colour)
-    else:
-        _stacked(plot)(xs, list(data.values()), labels=list(data), width=0.8, color=tints)
-    plt.ylabel("deliveries")
+    block = _counted(plot, data, curve=curve)
+    plot.plt.ylabel(f"deliveries per {block} h")
 
 
 def _stage_minutes(stages: dict[str, Any]) -> list[list[float]]:
@@ -137,10 +147,10 @@ def _stage_lines(plot: PlotextPlot, xs: list[float], parts: list[list[float]]) -
         plot.plt.plot(xs, ys, marker="braille", label=label, color=colour)
 
 
-def _stage_bars(plot: PlotextPlot, xs: list[float], parts: list[list[float]], block: int) -> None:
+def _stage_bars(plot: PlotextPlot, xs: list[float], parts: list[list[float]]) -> None:
     labels = [label for _, label, _ in STAGE_PARTS]
     tints = [colour for _, _, colour in STAGE_PARTS]
-    _stacked(plot)(xs, parts, labels=labels, width=block * 0.55, color=tints)
+    bars.stacked(plot, xs, parts, labels, tints)
 
 
 def _merged_counts(plot: PlotextPlot, xs: list[float], counts: list[int], top: float) -> None:
@@ -160,7 +170,7 @@ def draw_stages(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
     if curve:
         _stage_lines(plot, xs, parts)
     else:
-        _stage_bars(plot, xs, parts, block)
+        _stage_bars(plot, xs, parts)
     top = max([sum(col) for col in zip(*parts, strict=True)] + [1])
     _merged_counts(plot, xs, [int(n) for n in stages.get("merged", [])], top)
     # Head room for the four-line legend in the top left, so the counts sit below it.
@@ -170,21 +180,13 @@ def draw_stages(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
 
 def draw_skips(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
     """Distinct issues passed over per hour, stacked by the five commonest kinds of reason."""
-    plt = plot.plt
     data = _part(doc, "skips")
     if not data:
-        plt.text("nothing was skipped", 1, 0)
+        plot.plt.text("nothing was skipped", 1, 0)
         return
-    ordered = sorted(data.items(), key=lambda kv: -sum(kv[1]))[:5]
-    xs = _hour_xs(len(ordered[0][1]))
-    names = [k for k, _ in ordered]
-    tints = colours(names)
-    if curve:
-        for (name, ys), colour in zip(ordered, tints, strict=True):
-            plt.plot(xs, ys, marker="braille", label=name, color=colour)
-    else:
-        _stacked(plot)(xs, [v for _, v in ordered], labels=names, width=0.8, color=tints)
-    plt.ylabel("issues not picked")
+    ordered = dict(sorted(data.items(), key=lambda kv: -sum(kv[1]))[:5])
+    block = _counted(plot, ordered, curve=curve)
+    plot.plt.ylabel(f"issues not picked per {block} h")
 
 
 def _block_xs(part: dict[str, Any], key: str) -> tuple[int, list[float]]:
@@ -209,25 +211,19 @@ def draw_yield(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> Non
         plt.ylim(0, max([*ratio, 1.2]))
         plt.ylabel(f"merged per start, per {block} h (line: 1)")
         return
-    bars: Callable[..., None] = plt.multiple_bar
-    bars(
-        xs,
-        [started, merged, again],
-        labels=["started", "merged", "issue started again"],
-        width=block * 0.7,
-        color=[CYAN, GREEN, ORANGE],
-    )
+    labels = ["started", "merged", "issue started again"]
+    top = bars.stacked(plot, xs, [started, merged, again], labels, [CYAN, GREEN, ORANGE])
+    bars.count_axis(plot, top)
     plt.ylabel(f"per {block} h")
 
 
 def draw_red(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
-    """Minutes main stood red in each hour."""
+    """Minutes main stood red in each hour, or in each block of hours in a longer window."""
     del curve  # always bars, as in the demo
-    plt = plot.plt
-    ys = [float(m) for m in _part(doc, "red").get("minutes", [])]
-    plt.bar(_hour_xs(len(ys)), ys, label="minutes main was red", width=0.8, color=RED)
-    plt.ylim(0, 60)
-    plt.ylabel("minutes in the hour")
+    block, xs, parts = bars.hourly([[float(m) for m in _part(doc, "red").get("minutes", [])]])
+    bars.stacked(plot, xs, parts, ["minutes main was red"], [RED])
+    plot.plt.ylim(0, 60 * block)
+    plot.plt.ylabel("minutes in the hour" if block == 1 else f"minutes in {block} h")
 
 
 def draw_diagnosed(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
@@ -239,15 +235,11 @@ def draw_diagnosed(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) ->
     if not xs:
         return
     parts = [[int(n) for n in part.get(key, [0] * len(xs))] for key in ("pr", "issue", "none")]
-    _stacked(plot)(
-        xs,
-        parts,
-        labels=["fixed in a PR", "cause in an issue", "no cause found"],
-        width=block * 0.55,
-        color=[GREEN, YELLOW, RED],
-    )
+    labels = ["fixed in a PR", "cause in an issue", "no cause found"]
+    top = bars.stacked(plot, xs, parts, labels, [GREEN, YELLOW, RED])
     failed = [int(n) for n in part.get("failures", [])]
     plt.plot(xs, failed, marker="braille", label="failures", color=GREY)
+    bars.count_axis(plot, max([top, *failed]))
     plt.ylabel(f"per {block} h")
 
 

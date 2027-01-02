@@ -16,7 +16,7 @@ from textual.app import App
 from textual.widgets import Static
 from textual_plotext import PlotextPlot
 
-from dev_org.entries.tui import stats, stats_box
+from dev_org.entries.tui import stats, stats_box, stats_charts
 from dev_org.entries.tui.stats import StatsTab
 from dev_org.entries.tui.stats_charts import DRAWERS
 from dev_org.entries.tui.tests.complexity_door import complexity
@@ -112,10 +112,15 @@ def _check_without_a_chart(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _check_merges(monkeypatch: pytest.MonkeyPatch) -> None:
-    bars = ([0.5, 1.5, 2.5, 3.5, 4.5, 5.5], [1, 0, 2, 0, 0, 3])
+    # Merged per hour 1, 0, 2, 0, 0, 3: one bar in the middle of each hour that had any.
+    tint = {"marker": "sd", "color": stats_charts.CYAN}
     drawn = [
         *_start("Merges - last 48 h"),
-        ("bar", bars, {"label": "merged in the hour", "width": 0.8}),
+        ("plot", ([0.5, 0.5], [0, 1]), {**tint, "label": "merged in the hour"}),
+        ("plot", ([2.5, 2.5], [0, 2]), {**tint, "label": None}),
+        ("plot", ([5.5, 5.5], [0, 3]), {**tint, "label": None}),
+        ("ylim", (0, 3), {}),
+        ("yticks", ([0, 1, 2, 3], ["0", "1", "2", "3"]), {}),
         ("ylabel", ("merged",), {}),
         *TIME_AXIS,
     ]
@@ -128,11 +133,11 @@ def _check_merges(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _check_another_chart(monkeypatch: pytest.MonkeyPatch) -> None:
     """The picked chart's own drawer runs, as bars or curves, and the time axis follows it."""
-    for curve, first in ((False, "multiple_bar"), (True, "plot")):
+    for curve, marker in ((False, "sd"), (True, "braille")):
         note, on_screen, calls = _shown(monkeypatch, DOC, chart=CHECKS, window=2, curve=curve)
         assert (note, on_screen) == (BOX, True)
         assert calls[:2] == _start("Time in checks - last 7 days")
-        assert calls[2][0] == first
+        assert (calls[2][0], calls[2][2]["marker"]) == ("plot", marker)
         assert calls[-2:] == TIME_AXIS
 
 
