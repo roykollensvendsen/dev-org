@@ -35,6 +35,7 @@ from dev_org.core.plan.slices import split as _split
 from dev_org.core.plan.spec import spec_label
 from dev_org.foundation.archive.backlog.closed_pulls import ClosedPulls
 from dev_org.foundation.state.trace_file import append_record
+from dev_org.foundation.support.memory_jump import watched
 from dev_org.model.names.labels import label_names
 from dev_org.service import settings
 from dev_org.service.hosts import workspace_wiring
@@ -110,10 +111,11 @@ def loop_merge_pass(
         if adapter is None:
             return "merge skipped: the GitHub App id or key is missing"
         sink, store = merge_event_sink(), MergeStateStore()  # a partial nobody works is freed (#1739)
+        # A part of the pass that raises memory past the bar is named by itself (issue #6812).
         if backup is not None:
-            backup(adapter, sink)  # the running loop's daily backlog backup (issue #4566)
+            watched("daily_upkeep", backup, sink)(adapter, sink)  # the daily backlog backup (issue #4566)
         # Each open epic's progress list is kept true, and the open issues it read are kept (issue #5671).
-        open_issues = epics(adapter, sink) if epics is not None else None
+        open_issues = watched("epic_progress", epics, sink)(adapter, sink) if epics is not None else None
         service = door.service(adapter, store, on_event=sink, delivery_running=delivery_running)
         # Each part of arming counts its own seconds in merge.pass_timed (issue #6716).
         try:
@@ -126,30 +128,31 @@ def loop_merge_pass(
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
         # An unchanged, settled pull request keeps the facts the last pass read (issue #6716).
-        snapshots = stall_read(lambda: stall_kept.facts(snapshots, adapter))
+        snapshots = stall_read(lambda: stall_kept.facts(snapshots, adapter), sink)
         snapshots = mark_awaited(snapshots, reviews_asked(service))
         now = datetime.now(UTC)
         snapshots = timed(REVIEW_ASKS, ask_after_fix)(snapshots, adapter, asked_after_fix, record, now)
         snapshots = verdicts.fresh_first(snapshots)  # one just turned green is armed first (issue #6683)
-        lanes = stall_read(lambda: stall_lanes(attempts, adapter, sink))
+        lanes = stall_read(lambda: stall_lanes(attempts, adapter, sink), sink)
         # Read after the pass, which reloads the state another pass may have saved meanwhile (issue #3707).
         live = stall_watch.LiveFacts(
             lanes=lanes,
             released_since=lambda: released_drafts(service),
             delivery_running=delivery_running,
-            merged=stall_read(lambda: merged.rows(open_issues)),
+            merged=stall_read(lambda: merged.rows(open_issues), sink),
         )
         return timed(MERGE_RUN, stall_watch.watched_pass)(snapshots, adapter, run_once, record, live)
 
     return _pass
 
 
-def stall_read[T](step: Callable[[], T]) -> T:
+def stall_read[T](step: Callable[[], T], sink: Callable[[str, dict[str, object]], None]) -> T:
     """One of the stall watch's reads, its seconds counted as such (issue #6716).
 
-    A fault there names the stall watch in the look's record, not the merge (issue #5551).
+    A fault there names the stall watch in the look's record, not the merge (issue #5551),
+    and so does a jump in memory, written to ``sink`` (issue #6812).
     """
-    return in_stage(STALL_WATCH, timed(STALL_READS, step))
+    return in_stage(STALL_WATCH, timed(STALL_READS, watched(STALL_WATCH, step, sink)))
 
 
 def loop_merge_front(gateway_type: Callable[..., MergeGateway]) -> MergeFront[GitHubAdapter]:
