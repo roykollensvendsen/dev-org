@@ -167,7 +167,9 @@ Each step leaves dev-org able to deliver.
 6. A second tracker on a real server. This proves the decoupling.
 7. The export and import commands, and the guided change of tracker.
 
-Step 3 waits until step 2 has reported no difference for some days. Step 4 is
+Step 3 waits until step 2 has reported no difference for some days;
+`dev-org backlog differences` is that report, and exits 1 while any task
+differs. Step 4 is
 the hard one to undo, so a full database backup is saved first. Step 7 can
 wait, but steps 2 and 4 must already keep what it needs: the own ID, and one
 number per tracker instead of a single external ID.
