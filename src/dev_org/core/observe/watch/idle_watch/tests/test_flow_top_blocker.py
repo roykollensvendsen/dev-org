@@ -117,3 +117,40 @@ def test_the_board_loop_records_top_blocker_on_flow_idle() -> None:
     assert [record["top_blocker"] for record in idle] == [
         {"item": "#3325", "kind": "issue", "count": 3, "issues": list(numbers)}
     ]
+
+
+def test_a_chain_of_waits_is_followed_to_the_issue_at_its_end() -> None:
+    """Issue #4587: the most waited-on issue waits itself, so the end of its chain is named with all behind it."""
+    groups = grouped(
+        {
+            "3489": "waits for #3472 to merge",
+            "3490": "waits for #3472 to merge",
+            "3491": "waits for #3472 to merge",
+            "3492": "waits for #3472 to merge",
+            "3471": "waits for #3454 to merge",
+            "3472": "waits for #3454 to merge",
+            "3454": "waits for #3325 to merge",
+            "3325": "it is not labelled ready",
+        }
+    )
+    top = top_blocker(groups)
+    assert top is not None
+    assert (top["item"], top["kind"], top["count"], top["via"]) == ("#3325", "issue", 7, ["#3472", "#3454"])
+    issues = top["issues"]
+    assert isinstance(issues, list)
+    assert sorted(issues) == sorted(WAITING_ON_3325)
+
+
+def test_a_chain_that_forms_a_circle_names_nothing() -> None:
+    """Issue #4587: waits that come back on themselves end the walk quietly, with no item to relieve."""
+    groups = grouped(
+        {"1": "waits for #2 to merge", "5": "waits for #2 to merge", "2": "waits for #3 to merge"}
+        | {"3": "waits for #2 to merge"}
+    )
+    assert top_blocker(groups) is None
+
+
+def test_a_pull_request_on_top_is_never_followed() -> None:
+    """Only a waiting issue waits on something; a pull request with the same number as a waiter stays named."""
+    groups = grouped({"1": "held by PR #9", "2": "held by PR #9", "9": "waits for #4 to merge"})
+    assert top_blocker(groups) == {"item": "PR #9", "kind": "pull request", "count": 2, "issues": ["1", "2"]}
