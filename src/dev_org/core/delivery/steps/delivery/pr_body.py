@@ -764,30 +764,34 @@ def rewrite_body(gateway: object, *, pr: str, body: str) -> bool:
 
     GIT-R17 asks for the body again at every push and whenever line 2
     changes. A record that says the same leaves the body, and any edit a
-    person made, alone. A gateway that cannot read or write, or a refused
-    edit, writes nothing and never stops the caller.
+    person made, alone. A body that cannot be read is written anyway; a
+    refused edit writes nothing and never stops the caller.
     """
     if not pr or not isinstance(gateway, PrBodyWriter):
         return False
+    if same_record(_read_body(gateway, pr) or "", body):
+        return False
     try:
-        now = str(gateway.pr_head(pr=pr).get("body") or "")
-        if same_record(now, body):
-            return False
         gateway.edit_pr_body(pr=pr, body=body)
     except OSError, RuntimeError, ValueError:
         return False
     return True
 
 
+def _read_body(gateway: PrBodyWriter, pr: str) -> str | None:
+    """The body of pull request ``pr``, or None when the gateway cannot read it."""
+    try:
+        return str(gateway.pr_head(pr=pr).get("body") or "")
+    except OSError, RuntimeError, ValueError:
+        return None
+
+
 def rewrite_need(gateway: object, *, pr: str, need: str) -> bool:
     """Rewrite line 2 of pull request ``pr`` to ``need`` with no push (GIT-R17); True when written."""
     if not pr or not isinstance(gateway, PrBodyWriter):
         return False
-    try:
-        now = str(gateway.pr_head(pr=pr).get("body") or "")
-    except OSError, RuntimeError, ValueError:
-        return False
-    return bool(now) and rewrite_body(gateway, pr=pr, body=with_need_line(now, need))
+    now = _read_body(gateway, pr)
+    return bool(now) and rewrite_body(gateway, pr=pr, body=with_need_line(str(now), need))
 
 
 __all__ = ["PrBodyMixin", "PrBodyWriter", "PrFacts", "rewrite_body", "rewrite_need", "same_record"]

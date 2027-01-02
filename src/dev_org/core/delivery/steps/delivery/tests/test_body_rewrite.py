@@ -12,7 +12,8 @@ import pathlib
 import subprocess
 from typing import Any, cast
 
-from dev_org.core.delivery.steps.delivery import DeliveryRunner
+from dev_org.adapters.gateway.service import GatewayService
+from dev_org.core.delivery.steps.delivery import DeliveryRunner, make_policy
 from dev_org.core.delivery.steps.delivery.pr_body import rewrite_body, rewrite_need
 
 BODY = (
@@ -65,6 +66,15 @@ class _Gateway:
         """The issue's fields."""
         return {"external_id": external_id, "title": "Improve the docs", "body": "Improve the docs."}
 
+    def update_issue(self, external_id: str, fields: dict[str, object]) -> None:
+        """The board's fields are not under test here."""
+        del external_id, fields
+
+    def publish_branch(self, *, base: str, branch: str, commit_message: str) -> str:
+        """The branch was pushed by the delivery's own git; name it."""
+        del base, commit_message
+        return branch
+
     def open_pr(self, *, branch: str, body: str, **fields: object) -> str:
         """Open one PR per branch; a second call returns the same PR and keeps its body."""
         del fields
@@ -114,15 +124,16 @@ def _failing_check(tmp_path: pathlib.Path, test_name: str) -> str:
 
 
 def test_a_second_push_rewrites_the_body(tmp_path: pathlib.Path) -> None:
-    """AC1: the second push's body replaces the first one's, from the newest record."""
+    """AC1: the second push's body replaces the first one's, through the gateway the loop uses."""
     work = _repo(tmp_path)
     gateway = _Gateway()
+    service = GatewayService(board=cast("Any", gateway), git=cast("Any", gateway), policy=make_policy())
     engine = _StepEngine()
 
     def runner(check: str) -> DeliveryRunner:
         return DeliveryRunner(
             workspace=work,
-            gateway=cast("Any", gateway),
+            gateway=service,
             engine=cast("Any", engine),
             engine_budget_s=60,
             verify_commands=(check,),
