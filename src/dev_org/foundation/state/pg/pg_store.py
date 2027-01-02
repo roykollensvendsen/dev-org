@@ -61,8 +61,7 @@ SCHEMA_SETUP_LOCK = "devorg_schema_setup"
 #: raises on any DELETE, so even a direct ``DELETE FROM devorg_events`` from a
 #: shell fails loudly instead of wiping the archive. The sanctioned way to
 #: empty the table for a staged restore is ``TRUNCATE``, which does not fire
-#: the trigger. The trigger is recreated idempotently on every store
-#: construction.
+#: the trigger. The trigger is recreated idempotently on every store construction.
 _EVENTS_APPEND_ONLY = (
     """
     CREATE OR REPLACE FUNCTION devorg_events_deny_delete()
