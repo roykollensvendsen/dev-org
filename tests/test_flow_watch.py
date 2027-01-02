@@ -59,6 +59,14 @@ def _ready_after(ready: set[str], kind: str, payload: dict[str, object]) -> None
         ready.add(str(payload.get("external_id")))
 
 
+def _renamed(payload: object, suffix: str) -> dict[str, object]:
+    """A record's payload with its issue number given ``suffix``, so it names another issue."""
+    assert isinstance(payload, dict)
+    if not suffix or "external_id" not in payload:
+        return payload
+    return {**payload, "external_id": f"{payload['external_id']}{suffix}"}
+
+
 class _Replay:
     """The recorded trace fed through the idle watch into the wired sink, on the trace's own clock."""
 
@@ -69,12 +77,14 @@ class _Replay:
             lambda kind, payload: self.seen.append((kind, payload)), lambda: board, clock=lambda: self.now
         )
 
-    def spell(self, shift: timedelta) -> None:
-        """Replay the trace ``shift`` after it was recorded, then let the loop run past the grace."""
+    def spell(self, shift: timedelta, suffix: str = "") -> None:
+        """Replay the trace ``shift`` after it was recorded, then let the loop run past the grace.
+
+        A ``suffix`` renames every issue, so the spell waits with the same skip reason on other issues.
+        """
         watch, ready = IdleWatch(), set[str]()
         for record in _records():
-            kind, payload = str(record["event_type"]), record["payload"]
-            assert isinstance(payload, dict)
+            kind, payload = str(record["event_type"]), _renamed(record["payload"], suffix)
             self.now = datetime.fromisoformat(str(record["occurred_at"])) + shift
             _ready_after(ready, kind, payload)
             events = watch.note(kind, payload)
@@ -131,6 +141,33 @@ def test_the_same_recorded_spell_coming_back_comments_on_the_open_lesson() -> No
     assert [number for number, _ in board.comments] == ["901"]
     assert f"on {WAITS_ON} again" in board.comments[0][1]
     assert [p["issue"] for p in replay.kinds("flow.lesson_commented")] == ["issue #901"]
+
+
+def test_another_spell_with_the_same_skip_reason_comments_on_the_open_lesson() -> None:
+    """Issue #5791, criterion 2: other issues waiting for the same reason comment, and file no second."""
+    board = _Board()
+    replay = _Replay(board)
+    replay.spell(timedelta(0))
+    replay.spell(timedelta(days=1), suffix="9")
+    assert len(board.created) == 1
+    assert [number for number, _ in board.comments] == ["901"]
+    assert "34379" in board.comments[0][1]
+    assert "34379" not in str(board.created[0]["body"])
+
+
+def test_a_replayed_unexplained_spell_files_one_lesson_and_records_no_relief() -> None:
+    """Issue #5791, criterion 3: the kept trace files exactly one lesson, and no relief is recorded."""
+    board = _Board()
+    replay = _Replay(board)
+    replay.spell(timedelta(0))
+    assert len(board.created) == 1
+    assert len(replay.kinds("flow.lesson_filed")) == 1
+    assert replay.kinds("flow.relieved") == []
+    unexplained = replay.kinds("flow.unexplained")
+    assert len(unexplained) == 1
+    reasons = unexplained[0]["skip_reasons"]
+    assert isinstance(reasons, list)
+    assert reasons[0] == WAITS_ON
 
 
 def test_the_replay_proves_both_from_a_recorded_trace_without_engine_or_github() -> None:
