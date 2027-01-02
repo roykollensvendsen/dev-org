@@ -19,6 +19,8 @@ from dev_org.entries.tui.world import World
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 NOW = datetime(2026, 12, 17, 14, 32, tzinfo=UTC)
 
 
@@ -63,16 +65,32 @@ def test_github_merge_times_win_over_the_trace() -> None:
     assert per_hour[-5] == 1
 
 
-def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
+async def _until_read(pilot: Any, asked: list[str], count: int) -> None:
+    """Wait for the tab's ``count``-th read, a few seconds at most, rather than a fixed delay."""
+    for _ in range(250):
+        if len(asked) >= count:
+            return
+        await pilot.pause(0.02)
+
+
+def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The tab waits before it reads so the key that showed it is drawn first;
+    # this test is about the keys, so it waits less (issue #6918).
+    monkeypatch.setattr(stats_tab, "READ_AFTER_S", 0.01)
     asked: list[str] = []
 
     async def reader(window: str) -> dict[str, object]:
         asked.append(window)
         return stats_cmd.stats_document([NOW - timedelta(minutes=5)], [], now=NOW, window=window)
 
+    async def no_quality() -> dict[str, object]:
+        return {}
+
     async def go() -> None:
         view: Any = DevOrgTop(World())
         view.stats_reader = reader
+        # The last Tab shows Quality; its real read is not what this test is about (issue #6918).
+        view.quality_reader = no_quality
         async with view.run_test(size=(120, 38)) as pilot:
             view.speed = 0
             await view.push_screen(screens.ProjectScreen("shop"))
@@ -84,7 +102,7 @@ def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
             assert tabs.active == "stats"
             stats = view.screen.query_one(StatsTab)
             assert view.focused is stats
-            await pilot.pause(stats_tab.READ_AFTER_S + 0.2)
+            await _until_read(pilot, asked, 1)
             assert asked == ["24h"]
             await pilot.press("3")
             assert stats.chart == 2
@@ -95,7 +113,7 @@ def test_stats_tab_keys_pick_charts_and_change_tabs_not_focus() -> None:
             await pilot.press("v")
             assert stats.curve
             await pilot.press("w")
-            await pilot.pause(stats_tab.READ_AFTER_S + 0.2)
+            await _until_read(pilot, asked, 2)
             assert asked == ["24h", "48h"]
             await pilot.press("tab")
             assert tabs.active == "quality"
