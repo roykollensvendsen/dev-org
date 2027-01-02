@@ -19,12 +19,12 @@ the delivery runner (`core/delivery/steps/delivery/`) and the loop's clean-up ca
   starts again from main, and holds an issue for an hour after such a restart.
 - `partial_start.py`: starts a fresh branch from the issue's newest `partial/`
   tag, rebased onto main, or from main when that rebase conflicts.
-- `preserve.py`: stashes a stopped attempt's uncommitted work and applies it
-  again in the next attempt of the same issue.
+- `preserve.py`: keeps a stopped attempt's uncommitted work for its next attempt.
 - `git_limit.py`: the one time limit every git call here passes, and the
   delivery error that names a git call which ran past it (DEL-R51).
 - `housekeeping.py`: lists and removes leftover worktrees, branches and engine
   processes when the loop starts, only those dev-org marked or recorded as its own.
+- `left_alone.py`: names each thing the clean-up kept once, until its reason changes.
 - `module.toml`: the module's name, what it may import, and this guide.
 
 ## What it may use
