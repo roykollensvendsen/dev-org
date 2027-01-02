@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import pwd
 import re
 import sys
 import tempfile
@@ -96,6 +97,31 @@ def _record(test: str, event: str, args: tuple[object, ...]) -> None:
     program = program_of(args[0], args[1])
     if program and not is_python(program):
         _STARTS.append(Start(test, Path(program).name, time.time()))
+        if ran_with_real_home(args[3] if len(args) > 3 else None):
+            _REAL_HOME.add(test)
+
+
+#: The operator's own home folder, from the account rather than ``HOME``, so a
+#: suite that moved ``HOME`` still knows the real one (issue #5154).
+OPERATOR_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+
+#: The tests that started a non-Python child whose ``HOME`` was the operator's own.
+_REAL_HOME: set[str] = set()
+
+
+def ran_with_real_home(env: object) -> bool:
+    """Whether a child started with ``env`` (None: this process's own) has the operator's real home."""
+    if not isinstance(env, dict):
+        return os.path.realpath(os.environ.get("HOME", "")) == OPERATOR_HOME
+    home = env.get("HOME", env.get(b"HOME"))
+    return isinstance(home, (str, bytes)) and os.path.realpath(os.fsdecode(home)) == OPERATOR_HOME
+
+
+def take_real_home() -> tuple[str, ...]:
+    """The tests that started a child with the operator's real home since the last take, sorted, then forget them."""
+    found = tuple(sorted(_REAL_HOME))
+    _REAL_HOME.clear()
+    return found
 
 
 @dataclass(frozen=True)
@@ -188,6 +214,7 @@ def take() -> tuple[str, ...]:
     found = tuple(sorted({f"{start.test} ({start.program})" for start in _STARTS}))
     _STARTS.clear()
     _ENDED.clear()
+    _REAL_HOME.clear()
     return found
 
 
