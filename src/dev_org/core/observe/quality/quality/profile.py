@@ -392,6 +392,29 @@ _NAMED_ENTRIES = {
 #: Every folder that only groups (ADR-DEV-047, rule 6), the layer folder
 #: ``core`` included; an empty tuple groups every entry.
 _CLEAN_GROUPS: dict[str, tuple[str, ...]] = {"core": ()} | dict.fromkeys(_EVERY_ENTRY, ()) | _NAMED_ENTRIES
+#: Per area of docs/design/interface-shortcuts.md, the command modules whose
+#: fan-out the quality document reports and a pull request is warned about (issue #6936).
+_CLEAN_WATCHED_COMMANDS = {
+    "Engine contract": ("entries.cli.cli_shell",),
+    "Board and issues": (
+        "entries.commands.approve",
+        "entries.commands.audit",
+        "entries.commands.work.evidence_split",
+        "entries.cli.iteration",
+        "entries.commands.ready_check",
+        "entries.commands.status",
+        "entries.commands.stop.stop_issue",
+        "entries.commands.work",
+    ),
+    "Machines": ("entries.commands.flow", "entries.commands.work.node_work", "entries.commands.work"),
+    "Pull requests and CI": ("entries.commands.merge.merge_step_wiring", "entries.commands.work"),
+    "Quality measure": ("entries.commands.quality",),
+    "Engines": ("entries.commands.work.refill_wiring", "entries.commands.work"),
+    "Idle refill": ("entries.commands.work.refill_wiring",),
+    "Rented rooms": ("entries.commands.sandbox",),
+    "Scenario boards": ("entries.commands.scenario", "entries.commands.scenario.scenario_run"),
+}
+
 _CLEAN_LIMITS = {"big_file": 800, "long_function": 80, "complex": 10}
 _CLEAN_CUTS = {
     "complexity": (2.0, 4.0, 7.0, 12.0),
@@ -434,6 +457,10 @@ class Profile:
     cleanup_limit: int = 4
     #: The files every reachable file is reached from: the command line's and the plug-in's (issue #5703).
     entries: tuple[str, ...] = ("cli.py", "entries/voice/plugin.py")
+    #: Per area, the command modules whose fan-out is reported and watched; empty for none (issue #6936).
+    watched_commands: dict[str, tuple[str, ...]] = field(
+        default_factory=lambda: dict(_CLEAN_WATCHED_COMMANDS)
+    )
 
     def has_layers(self) -> bool:
         """True when the profile names any layer at all."""
@@ -480,7 +507,7 @@ def from_table(table: dict[str, Any], base: Profile = CLEAN) -> Profile:
     and ``cuts`` override single entries; ``overall`` lists the graded
     measures that make up the overall grade.
     """
-    changes = _single_values(table) | _placement(table) | _grouping(table)
+    changes = _single_values(table) | _placement(table) | _grouping(table) | _watching(table)
     limits = {str(k): int(v) for k, v in dict(table.get("limits", {})).items()}
     cuts = {str(k): tuple(float(c) for c in v) for k, v in dict(table.get("cuts", {})).items()}
     return replace(base, **changes, limits=base.limits | limits, cuts=base.cuts | cuts)
@@ -515,6 +542,14 @@ def _grouping(table: dict[str, Any]) -> dict[str, Any]:
         return {"groups": {str(k): tuple(str(e) for e in v) for k, v in dict(table["groups"]).items()}}
     # dev-org's own grouping folders mean nothing in a project that sets its own shape.
     return {"groups": {}} if "layers" in table or "split" in table else {}
+
+
+def _watching(table: dict[str, Any]) -> dict[str, Any]:
+    """The commands whose fan-out is watched, per area; a project with its own layers starts with none."""
+    if "watched_commands" in table:
+        areas = dict(table["watched_commands"])
+        return {"watched_commands": {str(k): tuple(str(m) for m in v) for k, v in areas.items()}}
+    return {"watched_commands": {}} if "layers" in table else {}
 
 
 def load(checkout: Path) -> Profile:

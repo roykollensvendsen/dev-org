@@ -557,6 +557,10 @@
  "system": {
   "cc_max": 4,
   "cc_mean": 4,
+  "command_fan_out": {
+   "areas": {},
+   "modules": {}
+  },
   "coupling_points": 5,
   "coverage": null,
   "extra_jobs": 1,

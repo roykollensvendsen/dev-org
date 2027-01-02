@@ -230,3 +230,16 @@ def _pin_criterion_three() -> None:
     total = re.search(r"Total on this checkout: (\d+) shortcuts", _text())
     assert total is not None, "the note does not state the checkout's total"
     assert int(total.group(1)) == shortcuts
+
+
+def test_the_quality_document_reports_each_area_commands_fan_out() -> None:
+    """``dev-org quality --json`` gives each watched command's fan-out and the note's area sums (issue #6936)."""
+    reported = _document()["system"]["command_fan_out"]
+    fan_out = _fan_out()
+    assert reported["modules"]["entries.commands.work"]["fan_out"] == fan_out["entries.commands.work"]
+    rows = _rows("Fan-out before and after, by area")
+    watched = quality_profile.load(ROOT).watched_commands
+    assert {row[0]: tuple(_area_commands(row)) for row in rows} == watched
+    assert set(reported["areas"]) == {row[0] for row in rows}
+    for row in rows:
+        assert reported["areas"][row[0]] == sum(fan_out[c] for c in _area_commands(row)), row[0]

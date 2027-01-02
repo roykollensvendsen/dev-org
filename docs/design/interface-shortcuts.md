@@ -144,6 +144,11 @@ The columns:
   a command gains on main moves it, and a test that pinned it went red
   three times without anything in the note being wrong. The test keeps
   each area's commands real and its reading within 10 of the checkout.
+  The live sum needs no note: `dev-org quality --json` gives each area's
+  commands and their sum in the system record's `command_fan_out`, from
+  the quality profile's `watched_commands`, and a pull request that raises
+  one command's fan-out gets a warning comment naming the new imports
+  (issue #6936).
 - *Owner imports the adapter* says whether the owner, on this checkout,
   itself imports the adapter layer. When it does, the import was passed on,
   not removed: the system's reach from the command to the adapter is the

@@ -385,6 +385,8 @@ def _document(
         modules.append(_record(tally, _coupling_grade(coupling, profile), extra, profile))
     links = _Links(upward, in_cycle, held, reach)
     system = _system(tallies, links, module_cycles, profile) | {shortcuts.COUNT: shortcuts.count(skips)}
+    seen = set(tallies) - _blind(tallies)
+    system[shortcuts.FAN_OUT] = shortcuts.command_fan_out(adjacency, profile.watched_commands, seen)
     return {
         "schema": SCHEMA,
         "modules": modules,
