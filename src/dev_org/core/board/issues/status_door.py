@@ -42,7 +42,11 @@ if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
+#: The event types the FLOW row reads from the trace (issue #6750).
+FLOW_KINDS = frozenset(_flow_rate.FLOW_KINDS)
+
 __all__ = [
+    "FLOW_KINDS",
     "NOT_A_SIGN_OF_LIFE",
     "STALE_AFTER",
     "BoardIssue",
