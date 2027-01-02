@@ -32,6 +32,8 @@ _LINK_MODE = "120000"
 _NESTED_REPO_MODE = "160000"
 #: A raw diff row names two modes and two objects before its status.
 _RAW_FIELDS = 4
+#: How long one git call of the check may take before the check gives up (DEL-R51).
+_GIT_TIMEOUT_S = 120
 
 
 class NodeWorkRefusedError(EngineError):
@@ -48,7 +50,17 @@ def _git_in(workspace: str, run: Callable[..., Any]) -> Callable[..., str]:
     git = shutil.which("git") or "git"
 
     def call(*args: str) -> str:
-        done = run([git, "-C", workspace, *args], capture_output=True, text=True, check=False)
+        try:
+            done = run(
+                [git, "-C", workspace, *args],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=_GIT_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired:
+            msg = f"the hub could not check the node's work: git {args[0]} took over {_GIT_TIMEOUT_S} s"
+            raise EngineError(msg) from None
         if done.returncode != 0:
             msg = f"the hub could not check the node's work: git {args[0]} failed: {done.stderr.strip()}"
             raise EngineError(msg)
