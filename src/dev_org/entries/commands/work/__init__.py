@@ -470,6 +470,7 @@ def _guarded_fetch(repo: str, fetch: Fetch, on_event: Sink, lanes: int = 1) -> F
     watch.red = journalled_red(service.CONFIG_DIR / "follow.jsonl")
     watch.repeat = adapter
     watch.old_titles = adapter  # a green main closes the older "Mend red main" issues (issue #6759)
+    watch.fixes = adapter  # a green draft that fixes the red main is readied and armed (issue #6806)
     return watch.guard(
         # A held draft that was closed or merged frees its issue (issue #1545).
         loop_handback.red_draft_hold(fetch, lambda: _groom_board(repo), on_event)
