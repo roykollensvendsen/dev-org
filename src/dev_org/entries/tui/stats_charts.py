@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from dev_org.entries.tui import stats_checks_chart
+from dev_org.entries.tui import stats_checks_chart, stats_models_chart
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from rich.console import RenderableType
     from textual_plotext import PlotextPlot
 
 ENGINE = "engine writes (picked → PR, less checks)"
@@ -261,4 +262,9 @@ DRAWERS: dict[int, Callable[..., None]] = {
     7: draw_yield,
     8: draw_red,
     9: draw_diagnosed,
+    10: stats_models_chart.draw_models,
+}
+#: The box under a chart that shows its own instead of the figures every other chart shares.
+NOTES: dict[int, Callable[[dict[str, object]], RenderableType]] = {
+    10: stats_models_chart.table,
 }
