@@ -122,3 +122,16 @@ def test_an_unrecorded_copy_gets_one_line_of_its_own(repo, monkeypatch):
     assert theirs.is_dir()
     assert [line for line in lines if str(theirs) in line] == [f"left alone: {theirs} (no record)"]
     assert all(str(ours) not in line for line in lines)
+
+
+def test_the_next_start_names_a_kept_copy_no_second_time(repo, monkeypatch):
+    """A second start-up keeping the same copy for the same reason writes no line for it (issue #6874)."""
+    theirs = forms.work_dir() / "devorg/2-theirs"
+    _git(repo, "worktree", "add", "-q", "-b", "devorg/2-theirs", str(theirs))
+
+    first = _left_alone_lines(_run_cleanup(repo, monkeypatch))
+    second = _left_alone_lines(_run_cleanup(repo, monkeypatch))
+
+    assert any(str(theirs) in line for line in first)
+    assert second == ["left alone: nothing"]
+    assert theirs.is_dir()

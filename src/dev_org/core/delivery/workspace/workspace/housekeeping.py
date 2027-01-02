@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 from dev_org.core.board.loop import keep
 from dev_org.core.delivery.workspace.workspace.git_limit import GIT_TIMEOUT
+from dev_org.core.delivery.workspace.workspace.left_alone import LeftAloneMemory
 from dev_org.foundation.state import forms
 from dev_org.foundation.state.created_things import LOCAL_BRANCH, REMOTE_BRANCH, WORKING_COPY, CreatedThings
 from dev_org.model.names.branches import is_delivery_branch, issue_number_from_branch
@@ -330,8 +331,19 @@ class OwnedSweep:
     delete_branch: Callable[[str], bool]
     created: CreatedThings = field(default_factory=lambda: CreatedThings(forms.state_dir()))
     account: CleanupAccount = field(default_factory=CleanupAccount)
+    memory: LeftAloneMemory = field(default_factory=lambda: LeftAloneMemory(forms.state_dir()))
     _branches: dict[str, str] = field(default_factory=dict)
     _held: set[str] = field(default_factory=set)
+
+    def news(self) -> CleanupAccount:
+        """The account to write: all it removed, and only the left-alone things not told before.
+
+        A thing kept for the same reason as at the last look is left out, so
+        one leftover gets one line until its reason changes (BOX-R1).
+        """
+        return CleanupAccount(
+            removed=list(self.account.removed), left_alone=self.memory.news(self.account.left_alone)
+        )
 
     def worktrees(self) -> list[tuple[str, str]]:
         """Every worktree in the clone, remembering each one's branch for the ownership check."""
