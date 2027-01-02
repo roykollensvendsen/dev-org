@@ -467,6 +467,25 @@ def durable_events() -> list[Event] | None:
         return events
 
 
+def durable_task_events(task_id: str) -> list[Event] | None:
+    """The durable log's events of one task, in order; None when unreachable.
+
+    A lane's tmux view asks for its delivery's session every five seconds. Reading
+    every event of the log for that held each refresh at about 7 GB (issue #6751);
+    the task's own rows are all it needs, and the log's task column selects them.
+    """
+    opened = _open_event_log()
+    if opened is None:
+        return None
+    conn, store = opened
+    try:
+        return store.events_for_task(task_id)
+    except psycopg.Error, OSError:
+        return None
+    finally:
+        conn.close()
+
+
 #: The largest number of events one ``follow`` refresh fetches (issue #169).
 #: Bounding the batch keeps an observer refresh constant as history grows,
 #: instead of re-reading the whole log on every render.

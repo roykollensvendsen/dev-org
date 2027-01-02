@@ -82,7 +82,7 @@ def test_session_task_gives_each_of_the_three_answers_its_own_exit_code(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Nothing is exit 0, an unreadable log exit 3, and a refused read exit 4."""
-    monkeypatch.setattr(steer, "durable_events", lambda: events)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: events)
     code, _out, _err = _run(capsys, ARGV)
     assert code == expected
 
@@ -91,7 +91,7 @@ def test_session_task_outside_the_project_prints_three_lines_on_stderr_and_exits
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The refusal is at most three stderr lines naming the project scope, and nothing on stdout."""
-    monkeypatch.setattr(steer, "durable_events", lambda: [_started_in("p-other")])
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: [_started_in("p-other")])
     code, out, err = _run(capsys, ARGV)
     assert (code, out) == (Exit.NOT_ALLOWED, "")
     assert len(err.splitlines()) <= 3
@@ -105,7 +105,7 @@ def test_session_task_with_an_unproven_actor_names_the_identity_level(
 ) -> None:
     """An actor with no issued token is refused at the identity level, and told to prove the actor."""
     monkeypatch.delenv(issued_tokens.OPERATOR_ENV)
-    monkeypatch.setattr(steer, "durable_events", lambda: [_started_in("p-1")])
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: [_started_in("p-1")])
     code, out, err = _run(capsys, ARGV)
     assert (code, out) == (Exit.NOT_ALLOWED, "")
     assert len(err.splitlines()) <= 3

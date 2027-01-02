@@ -57,7 +57,7 @@ def test_session_says_the_log_cannot_be_read(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """With the log unreachable, ``session --task`` names the log in ``why:`` and exits 3."""
-    monkeypatch.setattr(steer, "durable_events", lambda: None)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: None)
     assert _run(capsys, ["session", "--task", TASK, *IDENTITY]) == (3, "", UNREADABLE)
 
 
@@ -65,7 +65,7 @@ def test_steer_says_the_log_cannot_be_read_and_sends_nothing(
     engine: _Engine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """With the log unreachable, ``steer`` exits 3 and no text reaches any engine session."""
-    monkeypatch.setattr(steer, "durable_events", lambda: None)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: None)
     assert _run(capsys, ["steer", "--task", TASK, "--text", "hello", *IDENTITY]) == (3, "", UNREADABLE)
     assert engine.sent == []
 
@@ -74,7 +74,7 @@ def test_a_readable_log_without_a_session_is_still_nothing(
     engine: _Engine, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A readable log with no session is "nothing recorded" for ``session`` and exit 1 for ``steer``."""
-    monkeypatch.setattr(steer, "durable_events", list)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: [])
     none = f"no engine session recorded for task {TASK}.\n"
     assert _run(capsys, ["session", "--task", TASK, *IDENTITY]) == (0, none, "")
     code, out, err = _run(capsys, ["steer", "--task", TASK, "--text", "hello", *IDENTITY])

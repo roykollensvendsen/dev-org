@@ -52,6 +52,9 @@ class _Store:
             raise OSError(refused)
         return self.events
 
+    def events_for_task(self, task_id: str) -> list[Event]:
+        return [event for event in self.all_events() if event.task_id == task_id]
+
 
 class _Engine:
     """An engine session double that records every text sent into it."""

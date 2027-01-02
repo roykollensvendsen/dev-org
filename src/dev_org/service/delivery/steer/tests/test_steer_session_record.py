@@ -59,7 +59,7 @@ def _record(session_id: str, engine: str = "acp") -> dict[str, object]:
 
 
 def _log(monkeypatch: pytest.MonkeyPatch, events: list[Event] | None) -> None:
-    monkeypatch.setattr(steer, "durable_events", lambda: events)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: events)
 
 
 def test_the_newest_session_of_the_task_is_chosen(monkeypatch: pytest.MonkeyPatch) -> None:
