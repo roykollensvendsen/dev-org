@@ -15,6 +15,7 @@ Just before it files, the watch asks again for an open issue of the same title,
 so two loops that see one red main file one issue (issue #6706).
 The older "Mend red main: <test>" title counts as the watch's own: it stops a
 second issue for its test, and a green run closes it (issue #6759).
+A green draft on the watch's issue is readied and armed while main is red (issue #6806).
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ import datetime as dt
 import json
 from typing import TYPE_CHECKING, Protocol
 
-from dev_org.core.merge.main_watch import main_watch, old_red_titles, red_main_repeat
+from dev_org.core.merge.main_watch import main_watch, old_red_titles, red_fix_ready, red_main_repeat
 from dev_org.core.merge.main_watch.main_failures import FailureReader
 from dev_org.core.merge.main_watch.red_main_bound import UNKNOWN
 from dev_org.model.board.board import BoardIssue, slice_reasons
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
 
     from dev_org.core.merge.main_watch.main_mend import MainMend
     from dev_org.core.merge.main_watch.old_red_titles import OpenTitled
+    from dev_org.core.merge.main_watch.red_fix_ready import RedFixGateway
     from dev_org.core.merge.main_watch.red_main_bound import LaneRoom
     from dev_org.core.merge.main_watch.red_main_repeat import RepeatIssues
 
@@ -160,6 +162,8 @@ class MainWatchStep:
         self.repeat: RepeatIssues | None = None
         #: Set by the caller, so a green main also closes the older "Mend red main" issues (issue #6759).
         self.old_titles: OpenTitled | None = None
+        #: Set by the caller, so a green draft on the watch's issue turns ready and is armed (issue #6806).
+        self.fixes: RedFixGateway | None = None
         #: The bound holding new work this look; None while the lanes keep working.
         self.bound: str | None = UNKNOWN
         self.on_event = on_event
@@ -214,10 +218,19 @@ class MainWatchStep:
         elif isinstance(action, main_watch.RevertMerge):
             payload["revert"] = self.gateway.open_revert_pr(merge=action.merge, reason=action.reason)
         payload["issue"] = self.watch_issue
+        self._ready_fix(payload)
         self.on_event("main.red", payload)
         if self.mend is not None:
             self.mend.look(red, self.on_event, since)
         return True
+
+    def _ready_fix(self, payload: dict[str, object]) -> None:
+        """Ready and arm a green draft on the watch's issue, so a fix never waits on a person (#6806)."""
+        if self.fixes is None or self.watch_issue is None:
+            return
+        readied = red_fix_ready.ready_red_fixes(self.fixes, self.watch_issue, self.on_event)
+        if readied:
+            payload["readied"] = readied
 
     def _file_or_reopen(
         self,
