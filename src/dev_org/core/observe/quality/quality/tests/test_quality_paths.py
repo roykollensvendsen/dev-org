@@ -69,3 +69,18 @@ def test_a_profile_without_path_rules_gives_no_comment_and_says_so(tmp_path: Pat
     assert paths.comment(base, head) is None
     assert paths.status(base, head) == paths.NOT_SET_UP
     assert "not set up" in paths.NOT_SET_UP
+
+
+def test_a_rule_break_and_a_fan_out_rise_share_one_comment(tmp_path: Path) -> None:
+    """The fan-out warning follows the rule breaks in the same comment (issue #6936)."""
+    profile = from_table(RULES | {"watched_commands": {"Top": ["top"], "None here": ["gone"]}})
+    base = _measure(tmp_path, "base", BASE, profile)
+    head = _measure(tmp_path, "head", HEAD, profile)
+    assert head["system"]["command_fan_out"] == {
+        "modules": {"top": {"fan_out": 2, "imports": ["low", "mid"]}},
+        "areas": {"Top": 2},
+    }
+    text = paths.comment(base, head) or ""
+    assert text.index("may not import the low layer") < text.index(paths.FAN_OUT_LEAD)
+    assert text.endswith("- `top`: fan-out 1 to 2, new imports `low`.\n")
+    assert from_table({"layers": {"a": 0}}).watched_commands == {}

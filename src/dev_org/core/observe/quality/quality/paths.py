@@ -3,7 +3,8 @@
 The profile names, per layer, the other layers it may import. An import from
 one module to a module of a layer its own layer may not import is a rule
 break. A pull request is warned about each rule break and each clear
-stability break its head holds that its base did not; the warning never fails
+stability break its head holds that its base did not, and about each watched
+command whose fan-out its head raises (issue #6936); the warning never fails
 the checks.
 """
 
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dev_org.core.observe.quality.quality import shortcuts
 from dev_org.core.observe.quality.quality.stability import CLEAR_SDP
 
 if TYPE_CHECKING:
@@ -92,19 +94,34 @@ def _lead(rules: Breaks) -> str:
     return "This change adds imports that break the layer rules. It is a warning; no check fails."
 
 
-def comment(base: dict[str, Any], head: dict[str, Any]) -> str | None:
-    """The warning to post on the pull request; ``None`` when it adds no break or no paths are set up."""
-    if head.get(FIELD) is None:
-        return None
-    rules, sdp = new_breaks(base, head)
+#: The heading over the commands whose fan-out the change raises (issue #6936).
+FAN_OUT_LEAD = (
+    "Commands that now import more modules. Each one makes the command harder to change;"
+    " it is a warning, no check fails:"
+)
+
+
+def _break_lines(rules: Breaks, sdp: Breaks) -> list[str]:
+    """The layer rule and stability break part of the warning; empty when there is neither."""
     if not rules and not sdp:
-        return None
-    lines = [MARKER, _lead(rules)]
+        return []
+    lines = [_lead(rules)]
     if rules:
         lines += ["", "Imports the quality profile does not allow between layers:", *map(_rule_line, rules)]
     if sdp:
         lines += ["", "New clear stability breaks:", *map(_sdp_line, sdp)]
-    return "\n".join(lines) + "\n"
+    return lines
+
+
+def comment(base: dict[str, Any], head: dict[str, Any]) -> str | None:
+    """The warning to post on the pull request; ``None`` when nothing needs a warning or no paths are set."""
+    if head.get(FIELD) is None:
+        return None
+    lines = _break_lines(*new_breaks(base, head))
+    rises = shortcuts.fan_out_rises(base, head)
+    if rises:
+        lines += ["", FAN_OUT_LEAD, *rises] if lines else [FAN_OUT_LEAD, *rises]
+    return "\n".join([MARKER, *lines]) + "\n" if lines else None
 
 
 def status(base: dict[str, Any], head: dict[str, Any]) -> str:
@@ -112,4 +129,8 @@ def status(base: dict[str, Any], head: dict[str, Any]) -> str:
     if head.get(FIELD) is None:
         return NOT_SET_UP
     rules, sdp = new_breaks(base, head)
-    return f"This change adds {len(rules)} layer rule breaks and {len(sdp)} clear stability breaks."
+    rises = len(shortcuts.fan_out_rises(base, head))
+    return (
+        f"This change adds {len(rules)} layer rule breaks and {len(sdp)} clear stability breaks,"
+        f" and raises the fan-out of {rises} watched commands."
+    )

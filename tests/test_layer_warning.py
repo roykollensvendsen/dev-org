@@ -49,6 +49,21 @@ def test_a_change_adding_a_rule_break_writes_the_comment(tmp_path: Path, capsys)
     assert "1 layer rule breaks" in capsys.readouterr().out
 
 
+def test_a_watched_command_that_imports_more_gets_a_warning_naming_the_imports(
+    tmp_path: Path, capsys
+) -> None:
+    """A pull request raising a watched command's fan-out is warned, and the script still exits 0 (issue #6936)."""
+    settings = (
+        RULES.replace('top = ["mid"] }', 'top = ["mid", "low"] }') + 'watched_commands = { Top = ["top"] }\n'
+    )
+    code, text = _run(tmp_path, settings)
+    assert code == 0
+    assert text.startswith("<!-- dev-org:layer-warning -->\nCommands that now import more modules.")
+    assert "- `top`: fan-out 1 to 2, new imports `low`." in text
+    assert "may not import" not in text
+    assert "raises the fan-out of 1 watched commands" in capsys.readouterr().out
+
+
 def test_a_profile_without_path_rules_writes_no_comment_and_says_so(tmp_path: Path, capsys) -> None:
     code, text = _run(tmp_path, NO_PATHS)
     assert code == 0
