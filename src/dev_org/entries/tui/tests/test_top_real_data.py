@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from textual.widgets import DataTable, Static
+from textual.widgets import DataTable, Static, TabbedContent
 
 from dev_org.core.observe.flow.flow import hourly as flow_hourly
 from dev_org.core.observe.flow.flow import issue_flow
@@ -272,6 +272,10 @@ def test_enter_on_the_real_org_screen_opens_the_project() -> None:
     assert asyncio.run(press_enter()) == "ProjectScreen"
 
 
+#: The project screen's tabs in the order Tab walks them.
+PROJECT_TABS = ("now", "board", "flow", "history", "stats", "quality", "upkeep", "where", "settings")
+
+
 def test_enter_on_every_project_tab_of_the_real_view_opens_without_a_crash() -> None:
     """Enter on the first row of each project tab works with real data (owner, 17 December).
 
@@ -280,18 +284,35 @@ def test_enter_on_every_project_tab_of_the_real_view_opens_without_a_crash() -> 
     """
     world = model.real_world(_trace(), now=NOW, lanes=2)
 
-    async def enter_on_tab(tabs: int) -> str:
+    async def enter_on_each_tab() -> dict[str, str]:
         # As `dev-org top` runs it: real data is read again, never simulated forward.
+        # One project screen serves every tab: after each Enter the view goes back
+        # to it and Tab moves on, rather than a new view per tab (issue #6918).
         app = DevOrgTop(world, refresh=lambda: world)
+        opened: dict[str, str] = {}
         async with app.run_test(size=(170, 45)) as pilot:
             await pilot.pause(0.2)
-            for key in ["enter", *["tab"] * tabs, "enter"]:
-                await pilot.press(key)
+            await pilot.press("enter")
+            await pilot.pause()
+            project = app.screen
+            tabs = project.query_one("#tabs", TabbedContent)
+            for step in range(len(PROJECT_TABS)):
+                if step:
+                    await pilot.press("tab")
+                    await pilot.pause()
+                active = str(tabs.active)
+                await pilot.press("enter")
                 await pilot.pause()
-            return type(app.screen).__name__
+                opened[active] = type(app.screen).__name__
+                while app.screen is not project:
+                    app.pop_screen()
+                await pilot.pause()
+        return opened
 
-    for tabs in range(6):
-        assert asyncio.run(enter_on_tab(tabs)), f"tab {tabs}"
+    opened = asyncio.run(enter_on_each_tab())
+    assert list(opened) == list(PROJECT_TABS)
+    assert opened["flow"] == "HeldScreen"
+    assert opened["where"] == "MachinesScreen"
 
 
 def test_every_time_is_shown_in_the_local_zone_header_clock_included() -> None:
