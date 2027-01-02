@@ -13,7 +13,8 @@ from dev_org.core.merge.gate.merge_door import (
     PrFileTexts,
     any_protected,
     hold_for_likeness,
-    review_summary,
+    operator_of,
+    review_gate_facts,
     risk_facts,
     waiting_text,
 )
@@ -174,15 +175,14 @@ def _merge_snapshots(adapter: PullRequestReader) -> list[dict[str, object]]:
             paths = []
         labels_raw = raw.get("labels")
         labels = [str(label) for label in labels_raw] if isinstance(labels_raw, list) else []
-        review_present, approvals, blocking = review_summary(reviews)
+        # The operator's change request no push has answered holds the PR (GIT-R28, issue #6819).
+        head, owner = str(raw.get("head_sha") or ""), operator_of(str(getattr(adapter, "repo", "")))
         snapshots.append(
             {
                 **raw,
                 **risk_facts(adapter, number, paths=paths, labels=labels, body=str(raw.get("body") or "")),
                 "protected": bool(any_protected(paths)),
-                "review_present": review_present,
-                "approvals": approvals,
-                "blocking_findings": blocking,
+                **review_gate_facts(reviews, head, owner),
                 "required_checks": bool(protection.get("required_checks")),
                 "strict_up_to_date": bool(protection.get("strict")),
             }
