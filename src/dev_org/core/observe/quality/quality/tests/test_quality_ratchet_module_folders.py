@@ -2,7 +2,8 @@
 
 Epic #5765 moves each module's tests out of the shared ``tests/`` folder and
 into the module's own folder. A change that lands a new test in the shared
-folder, or moves one back, lowers the share; this guard refuses it. A test of the test setup itself is not counted. The bar is
+folder, or moves one back, lowers the share; this guard refuses it and names
+the file to move. A test of the test setup itself is not counted. The bar is
 the merge-base with main, as for the other ratchets, so no record file is
 shared between branches.
 """
@@ -72,9 +73,13 @@ def refusal(base: Tree, head: Tree) -> str | None:
     was, now = module_folders.tests_share(*base), module_folders.tests_share(*head)
     if was["share"] is None or now["share"] is None or now["share"] >= was["share"]:
         return None
+    before = module_folders.counted_tests(*base)[1]
+    new = [path for path in module_folders.counted_tests(*head)[1] if path not in before]
+    named = f"; new outside every module folder: {', '.join(new)}" if new else ""
     return (
         f"the share of test files inside module folders fell from {was['share']}% to {now['share']}%"
         f" ({now['in_module_folders']} of {now['test_files']}); put a new test in its module's tests/ folder"
+        f"{named}"
     )
 
 
@@ -99,11 +104,16 @@ def test_a_new_test_in_the_shared_folder_is_refused_naming_the_share(tmp_path: p
     assert "fell from 50.0% to 33.3% (1 of 3)" in said
 
 
-def test_a_new_test_of_the_test_setup_passes(tmp_path: pathlib.Path) -> None:
+def test_the_refusal_names_the_new_shared_tests_it_counted_and_no_other(tmp_path: pathlib.Path) -> None:
+    """A delivery sees which file to move; a test of the test setup is not one of them (issue #6967)."""
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     main = tree_at(tmp_path, _commit(tmp_path, [*MAIN, "tests/leak_helper.py"]))
     setup = {"tests/test_leak_helper.py": "import leak_helper\n"}
     assert refusal(main, tree_at(tmp_path, _commit(tmp_path, setup))) is None
+    counted = {"tests/test_new.py": "from dev_org import a\n", "tests/test_newer.py": ""}
+    said = refusal(main, tree_at(tmp_path, _commit(tmp_path, counted)))
+    assert said is not None
+    assert said.endswith("; new outside every module folder: tests/test_new.py, tests/test_newer.py")
 
 
 def test_a_test_moved_into_its_module_folder_passes_and_an_unchanged_share_too() -> None:
