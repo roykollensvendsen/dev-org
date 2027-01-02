@@ -11,6 +11,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from dev_org.core.board.issues.inbox import accept_ready
+from dev_org.core.board.loop.board_loop.branch_holds import hold_for_branches
 from dev_org.core.board.loop.board_loop.fix_first import WaitingFix, hold_for_fixes, journal_change
 from dev_org.core.board.loop.board_loop.human_wait import hold_for_human, human_wait_reason
 from dev_org.core.board.loop.board_loop.open_pr_limit import (
@@ -247,6 +248,8 @@ class IssueSelection:
 
         # An issue whose open PR waits for a human is never delivered again (issue #6790).
         candidates = hold_for_human(candidates, report_skip)
+        # Another issue's pushed dev-org branch with no pull request holds the files it changed (issue #6854).
+        candidates = hold_for_branches(candidates, issues, report_skip)
         # At the open pull request limit a lane mends a sent-back PR, never starts new work (issue #4671).
         candidates = limit_to_mending(candidates, open_prs, self.open_pr_limit, report_skip)
         # While three of its own pull requests wait for a fix, a lane starts nothing new (issue #6675).
