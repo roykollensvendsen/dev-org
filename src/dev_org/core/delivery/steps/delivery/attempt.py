@@ -460,10 +460,10 @@ class AttemptMixin(AttemptStepsMixin, ChecksMixin, PrBodyMixin, WorkspaceStepsMi
         require_ready(self.gateway, kept, body, DeliveryError, checks)
         self._ended_facts = self._draft_facts(run, report, verified, ending, pr_number)
         # Every push writes the body from the newest record, unless it says the same (GIT-R17).
-        written = draft_body.waiting_status(body, pr=pr_number) if draft else body
         if not isinstance(self.gateway, PrBodyWriter):
             draft_body.refresh(self.gateway, pr=pr_number, body=body, draft=draft)  # after the reason (#1272)
         else:
+            written = draft_body.waiting_status(body, pr=pr_number) if draft else body
             rewrite_body(self.gateway, pr=str(pr_number), body=written)
         return pr_number
 
