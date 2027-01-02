@@ -94,3 +94,13 @@ def test_no_shared_test_file_is_owned_by_the_stall_watch_alone() -> None:
         if entry["owner"] == "dev_org.core.observe.watch.stall" and not entry["shared"]
     ]
     assert alone == []
+
+
+def test_the_scenario_comparison_tests_are_no_longer_in_the_shared_folder() -> None:
+    """They live beside the generation code, not in ``tests/`` (MOD-R1, issue #6757)."""
+    root = Path(__file__).resolve().parents[1]
+    paths = {entry["path"] for entry in tests_owners.report(root)["files"]}
+    moved = {f"tests/test_scenario_{name}.py" for name in ("compare", "compare_kept", "history")}
+    assert paths.isdisjoint(moved)
+    module_tests = root / "src/dev_org/core/generation/tests"
+    assert all((module_tests / Path(path).name).is_file() for path in moved)
