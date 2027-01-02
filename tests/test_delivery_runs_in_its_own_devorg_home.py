@@ -76,11 +76,19 @@ def _written_by_checks(operator: pathlib.Path) -> list[pathlib.Path]:
 
     The delivering process records the working copy and branch it is about to
     make in its own state folder's ``created.jsonl`` (DEL-R36, issue #5813);
-    on the rig that is the operator's state folder, which is right. Only what
-    a check wrote must never be here, so that one record is left out.
+    on the rig that is the operator's state folder, which is right. It also
+    takes and releases its issue's claim under a lock file beside the claim
+    (issue #6837), and the empty lock file stays, as a kernel lock's file must.
+    Only what a check wrote must never be here, so those are left out.
     """
-    own_record = operator / ".local" / "state" / "dev-org" / CREATED_FILENAME
-    return [path for path in _files_under(operator) if path != own_record]
+    state = operator / ".local" / "state" / "dev-org"
+    own_record = state / CREATED_FILENAME
+    claims = state / "claims"
+    return [
+        path
+        for path in _files_under(operator)
+        if path != own_record and not (path.parent == claims and path.suffix == ".lock")
+    ]
 
 
 def test_the_dev_org_overrides_win_over_xdg(operator: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
