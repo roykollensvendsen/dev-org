@@ -78,9 +78,16 @@ def _written_by_checks(operator: pathlib.Path) -> list[pathlib.Path]:
     make in its own state folder's ``created.jsonl`` (DEL-R36, issue #5813);
     on the rig that is the operator's state folder, which is right. Only what
     a check wrote must never be here, so that one record is left out.
+
+    The delivering process also claims its issue in the hub's claims folder,
+    under a lock file beside the claim that stays after the claim is given
+    back (issue #6837). That lock is the delivery's own, so it is left out too;
+    a claim file itself still counts, since a given-back claim leaves none.
     """
-    own_record = operator / ".local" / "state" / "dev-org" / CREATED_FILENAME
-    return [path for path in _files_under(operator) if path != own_record]
+    state = operator / ".local" / "state" / "dev-org"
+    own_record = state / CREATED_FILENAME
+    own_locks = set(forms.claims_dir(state).glob("*.lock"))
+    return [path for path in _files_under(operator) if path != own_record and path not in own_locks]
 
 
 def test_the_dev_org_overrides_win_over_xdg(operator: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
