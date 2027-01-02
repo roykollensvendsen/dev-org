@@ -28,14 +28,17 @@ from typing import TYPE_CHECKING
 from dev_org.adapters.agents.groom.refill_requirements import named_requirements_section
 from dev_org.foundation.support.git_run import GitTimeoutError, run_git
 from dev_org.model.backlog.backlog_refill import (
+    NO_SOURCE,
     REFILL_EVENT,
     STOCK_PER_LANE,
     Candidate,
     DraftMend,
     free_ready,
+    names_id,
     plan_mended,
     refill,
     source_note,
+    with_source,
 )
 from dev_org.model.backlog.refill_hotspots import (
     EPIC_SOURCE,
@@ -44,7 +47,7 @@ from dev_org.model.backlog.refill_hotspots import (
     hotspot_lines,
     with_cleanups,
 )
-from dev_org.model.backlog.refill_spec import requirements_section
+from dev_org.model.backlog.refill_spec import requirement_paragraphs, requirements_section
 from dev_org.model.names.labels import TYPE_EPIC_LABEL
 from dev_org.model.slices.slice_parser import CRITERIA_MAX, EPIC_LINE, FILES_MAX, TITLE_MAX
 
@@ -142,6 +145,10 @@ def remaining_modules(module_map: str, exists: Callable[[str], bool | None]) -> 
     return lines
 
 
+#: Drafts kept out of the plan, each with the words for why.
+_KeptOut = tuple[tuple[Candidate, str], ...]
+
+
 @dataclass(frozen=True)
 class Drafted:
     """What the source drafted: the slices to consider and those main already holds."""
@@ -152,6 +159,8 @@ class Drafted:
     hotspots: tuple[Hotspot, ...] = ()
     #: The slices kept out because git could not say in time whether main holds them (issue #5499).
     unknown: tuple[tuple[Candidate, str], ...] = ()
+    #: The slices kept out because they name no requirement id the brief offered (issue #6842).
+    unsourced: _KeptOut = ()
 
 
 #: Why a slice is kept out when git did not answer in time about the paths it creates.
@@ -230,6 +239,8 @@ class RefillSource:
     specification: Callable[[], str] = str
     #: The open board the step last saw, so the epics' children count as naming a requirement (issue #5274).
     _board: Sequence[BoardIssue] = field(default=(), init=False)
+    #: The requirement ids the last brief offered; a draft must name one to be filed (issue #6842).
+    _offered: tuple[str, ...] = field(default=(), init=False)
 
     def see_board(self, issues: Sequence[BoardIssue]) -> None:
         """Keep the open issues the step already read; no further read is made."""
@@ -267,7 +278,19 @@ class RefillSource:
             more, more_done = self._sort(self.ask(brief), unknown)
             kept = [c for c in more if c.title not in done_titles]
             done += more_done
-        return Drafted(tuple(kept), tuple(done), top, tuple(unknown))
+        sourced, unsourced = self._sourced(kept)
+        return Drafted(tuple(sourced), tuple(done), top, tuple(unknown), unsourced)
+
+    def _sourced(self, drafts: Sequence[Candidate]) -> tuple[list[Candidate], _KeptOut]:
+        """The drafts with their ``## Source`` section, and those naming no offered id (issue #6842).
+
+        A brief that offered no requirement asks for none, so its drafts pass unchanged.
+        """
+        if not self._offered:
+            return list(drafts), ()
+        pairs = [(draft, with_source(draft, self._offered)) for draft in drafts]
+        kept = [sourced for _, sourced in pairs if sourced is not None]
+        return kept, tuple((draft, NO_SOURCE) for draft, sourced in pairs if sourced is None)
 
     def redraft(self, candidate: Candidate, fault: str) -> Candidate | None:
         """The engine's second draft of a slice the ready-check refused, or None (issue #2291)."""
@@ -278,7 +301,10 @@ class RefillSource:
             drafts = parse_drafts(self.ask(brief))
         except RuntimeError, OSError, ValueError, KeyError, TypeError:
             return None
-        return drafts[0][0] if drafts else None
+        if not drafts:
+            return None
+        second = drafts[0][0]
+        return with_source(second, self._offered) if self._offered else second
 
     def _requirements(self, epics: Sequence[BoardIssue]) -> str:
         """The brief's part about the specification, judged against the open epics (issue #4523).
@@ -290,7 +316,9 @@ class RefillSource:
         spec_text = self.specification()
         texts = [f"{e.title}\n\n{e.body}" for e in epics]
         texts += [f"{c.title}\n\n{c.body}" for c in epic_children(self._board, epics)]
-        return requirements_section(spec_text, texts) + named_requirements_section(spec_text, texts)
+        section = requirements_section(spec_text, texts) + named_requirements_section(spec_text, texts)
+        self._offered = tuple(rule for rule in requirement_paragraphs(spec_text) if names_id(section, rule))
+        return section
 
     def _sort(
         self, answer: str, unknown: list[tuple[Candidate, str]]
@@ -356,8 +384,8 @@ class RefillStep:
         plan = plan_mended(
             issues, drafted.candidates, lanes=lanes, in_flight_files=in_flight_files, mend=mend
         )
-        plan = replace(plan, passed_over=(*plan.passed_over, *drafted.unknown))
-        offered = len(drafted.candidates) + len(drafted.unknown)
+        plan = replace(plan, passed_over=(*plan.passed_over, *drafted.unknown, *drafted.unsourced))
+        offered = len(drafted.candidates) + len(drafted.unknown) + len(drafted.unsourced)
         plan = replace(plan, sources=(source_note(EPIC_SOURCE, plan, offered),))
         plan = with_cleanups(plan, drafted.hotspots, issues, in_flight_files, mend)
         filed = refill(plan, self.file_issue, self._emit_with_pause, already_done=drafted.already_done)

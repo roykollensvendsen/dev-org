@@ -32,8 +32,9 @@ if TYPE_CHECKING:
 
 
 def body(path: str) -> str:
+    """A slice body; it names a rule of dev-org's own specification, as a filed slice must (issue #6842)."""
     return (
-        "## Why\n\nNeeded.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"
+        "## Why\n\nNeeded for BOARD-R44.\n\n## Acceptance criteria\n\n- [ ] 1. One.\n\n"
         f"## Expected files\n\n- {path}\n\n## Depends on\n\n- nothing\n"
     )
 
