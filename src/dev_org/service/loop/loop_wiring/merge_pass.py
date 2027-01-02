@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING
 from dev_org.adapters.gateway.github import GitHubAdapter
 from dev_org.core.board.loop.loop_cycle import in_stage
 from dev_org.core.board.loop.reconcile import ReconcileOperation, Reconciler
+from dev_org.core.delivery.steps.delivery.pr_body import rewrite_need
+from dev_org.core.delivery.steps.review_body import CHANGES_ASKED_NEED, asked_changes
 from dev_org.core.delivery.workspace import processes, workspace
 from dev_org.core.generation.switch.protected_paths import protected_changes_digest, protected_classes_for
 from dev_org.core.merge.gate import ci_hold, merge_pass_clock, stale_review
@@ -130,6 +132,8 @@ def loop_merge_pass(
             return f"merge skipped: the pull requests cannot be read: {error}"
         merge_pass_clock.note_open_prs(len(snapshots))
         keep_gone_pulls(kept_pulls, snapshots, adapter)
+        # The operator's change request writes line 2 of the body again (GIT-R17, issue #6831).
+        timed(REVIEW_ASKS, rewrite_after_review)(adapter, snapshots)
         run_once, record = service.run_once, service.on_event
         # GitHub's list holds neither checks nor conflicts, so the watch's facts are read here (issue #2677).
         # An unchanged, settled pull request keeps the facts the last pass read (issue #6716).
@@ -159,6 +163,14 @@ def stall_read[T](step: Callable[[], T], sink: Callable[[str, dict[str, object]]
     and so does a jump in memory, written to ``sink`` (issue #6812).
     """
     return in_stage(STALL_WATCH, timed(STALL_READS, watched(STALL_WATCH, step, sink)))
+
+
+def rewrite_after_review(adapter: object, snapshots: Sequence[Mapping[str, object]]) -> list[str]:
+    """Write line 2 of each pull request the operator asked changes on; the numbers written (issue #6831).
+
+    An unchanged line 2 is not written again, so a held pull request costs one read a pass.
+    """
+    return [pr for pr in asked_changes(snapshots) if rewrite_need(adapter, pr=pr, need=CHANGES_ASKED_NEED)]
 
 
 def loop_merge_front(gateway_type: Callable[..., MergeGateway]) -> MergeFront[GitHubAdapter]:
