@@ -45,6 +45,14 @@ UPDATE devorg_tasks SET data = data || jsonb_build_object('trackers', '{}'::json
 WHERE NOT data ? 'trackers';
 """
 
+#: Migration 5 (issue #6750): the events of one attempt are found by an index.
+#: Without it each lookup read the whole events table, over 1 GB on the hub,
+#: and ``dev-org status`` made several per running delivery. The writer's
+#: start-up makes it too, as with migration 3.
+EVENTS_BY_ATTEMPT_SQL = (
+    "CREATE INDEX IF NOT EXISTS devorg_events_attempt ON devorg_events ((data->>'attempt_id'), seq)"
+)
+
 #: Every migration after the baseline, in the order they apply.
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(
@@ -61,6 +69,11 @@ MIGRATIONS: tuple[Migration, ...] = (
         version=4,
         description="give each stored task its text and its GitHub number as a tracker",
         sql=TASK_TRACKERS_SQL,
+    ),
+    Migration(
+        version=5,
+        description="index the event log by the attempt each event belongs to",
+        sql=EVENTS_BY_ATTEMPT_SQL,
     ),
 )
 
