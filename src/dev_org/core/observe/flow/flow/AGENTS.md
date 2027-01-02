@@ -42,7 +42,7 @@ This folder measures how fast work merges, finds the cause of a fall, and files 
 - `set_aside_report.py`: the issues set aside by cause, their daily count, and a lesson when it grows three days (issue #4498).
 - `self_questions.py`: has one session a day question the largest cause no open issue covers (issue #4501).
 - `silent_rule.py`: one lesson a day for a rule that met its situations and never acted (issue #4446).
-- `top_blocker.py`: names the one item an idle spell's waiting issues wait on most.
+- `top_blocker.py`: names the one item an idle spell's waiting issues wait on most, followed to the end of its chain of waits.
 - `owner_blocker.py`: says when an idle spell's top blocker waits on the owner alone (issue #3990).
 - `stopped_count.py`: counts the `stopped` issues, and raises a lesson when they grow two hours (issue #4109).
 - `stale_quality.py`: names a quality history two hours and a merge behind main (issue #3748).
