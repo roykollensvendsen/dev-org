@@ -11,8 +11,12 @@ import importlib.util
 import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import live_state_writes
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 #: Set in a rerun's environment, so the rerun's own session never reruns again.
 RERUN_ENV = "DEV_ORG_SUSPECT_RERUN"
@@ -38,11 +42,16 @@ def rerun_unpinned(rerun: Rerun | None = None, timeout: float = TIMEOUT) -> int:
 
 
 def script_rerun() -> Rerun:
-    """The ``rerun`` function of ``scripts/rerun_suspects.py``, loaded from its file."""
+    """The ``rerun`` function of ``scripts/rerun_suspects.py``."""
+    rerun: Rerun = script_module().rerun
+    return rerun
+
+
+def script_module() -> ModuleType:
+    """``scripts/rerun_suspects.py`` loaded from its file, since ``scripts/`` is no package."""
     spec = importlib.util.spec_from_file_location("rerun_suspects", _SCRIPT)
     if spec is None or spec.loader is None:
         raise ImportError(_SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    rerun: Rerun = module.rerun
-    return rerun
+    return module

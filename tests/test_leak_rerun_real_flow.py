@@ -97,6 +97,12 @@ def test_the_guard_s_session_end_starts_no_rerun_for_a_known_writer(monkeypatch:
     assert live_state_writes.render() == before
 
 
+def test_the_script_marks_its_rerun_so_the_rerun_never_reruns_again(tmp_path: Path) -> None:
+    rerun_suspects = leak_rerun.script_module()
+    env = rerun_suspects.throwaway_env(tmp_path)
+    assert env[leak_rerun.RERUN_ENV] == "1"
+
+
 def test_the_real_script_names_the_writer_from_a_throwaway_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
