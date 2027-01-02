@@ -10,6 +10,7 @@ uses = [
     "dev_org.core.generation",
     "dev_org.foundation.policy",
     "dev_org.foundation.state",
+    "dev_org.foundation.support",
     "dev_org.model.board",
     "dev_org.model.contracts",
     "dev_org.model.names",

@@ -9,6 +9,7 @@ import time
 from tests.test_board_loop import issue
 
 from dev_org.core.board.loop.board_loop import BoardLoop
+from dev_org.foundation.support import memory_jump
 
 _POLL_S = 0.02
 
@@ -134,3 +135,17 @@ def test_a_pass_between_upkeep_steps_is_journalled_as_a_merge():
     merges = [kind for kind, _ in events if kind == "loop.merge"]
     assert len(merged_at) == 2  # the round's own pass, and one after the slow escalation
     assert len(merges) == len(merged_at)
+
+
+def test_an_upkeep_step_that_allocates_is_named_with_its_memory(monkeypatch):
+    """Issue #6812: each end event holds memory before and after; a jump names the step."""
+    monkeypatch.setattr(memory_jump, "JUMP_MB", 50.0)  # a light stand-in for the 500 MB bar
+    events: list = []
+    kept: list[bytes] = []
+    loop = _loop(lambda: kept.append(b"x" * (120 * 1024 * 1024)), events, [])
+    loop.run(max_cycles=1, sleep=lambda _s: None, interval_s=0)
+    ended = [p for kind, p in events if kind == "loop.upkeep_step_ended"]
+    assert all(isinstance(p["rss_mb_before"], float) and isinstance(p["rss_mb_after"], float) for p in ended)
+    jumps = [p for kind, p in events if kind == "loop.memory_jump"]
+    assert [p["step"] for p in jumps] == ["merge_pass"]
+    assert jumps[0]["rise_mb"] > 50.0
