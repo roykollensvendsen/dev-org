@@ -5,10 +5,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
-from tests.test_merge_pass_clock import FakeClock
-
 from dev_org.core.merge.gate import merge_pass_clock, stale_review
 from dev_org.core.merge.gate.merge_timer import MergeTimer
+from dev_org.core.merge.steps.merge.tests.test_merge_pass_clock import FakeClock
 from dev_org.core.observe.watch.stall import watch as stall_watch
 from dev_org.foundation.support import memory_jump
 from dev_org.service.loop.loop_wiring import arm_parts, merge_pass, stall_facts

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
-from tests.test_merge_pass_clock import FakeClock
-
+from dev_org.core.merge.steps.merge.tests.test_merge_pass_clock import FakeClock
 from dev_org.service.loop.loop_wiring.stall_memory import MAX_AGE_S, StallFactsMemory
 
 if TYPE_CHECKING:
