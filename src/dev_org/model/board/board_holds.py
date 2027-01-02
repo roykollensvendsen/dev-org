@@ -247,6 +247,41 @@ def files_of_open_prs(
     return files
 
 
+#: The start of every branch dev-org pushes; a branch without it is a person's (issue #6869).
+DEVORG_BRANCH_PREFIX = "devorg/"
+
+
+def branches_without_pr(
+    branches: collections.abc.Iterable[str],
+    prs: collections.abc.Iterable[collections.abc.Mapping[str, object]],
+) -> list[str]:
+    """dev-org's pushed branches that no open pull request comes from (issue #6869).
+
+    A person's branch never holds anything, so a branch whose name does not
+    start with ``devorg/`` is left out.
+    """
+    heads = {str(pr.get("headRefName") or "") for pr in prs}
+    return [name for name in branches if name.startswith(DEVORG_BRANCH_PREFIX) and name not in heads]
+
+
+def files_of_pushed_branches(
+    branch_files: collections.abc.Mapping[str, frozenset[str]],
+    *,
+    branch_issue: collections.abc.Callable[[str], str],
+) -> dict[str, tuple[str, frozenset[str]]]:
+    """Issue number to the pushed branch that names it and the files that branch changed (issue #6869).
+
+    BOARD-R16 and DEL-R15 let such a branch hold its files as an open pull
+    request does. A branch that names no issue, or changed nothing, holds none.
+    """
+    held: dict[str, tuple[str, frozenset[str]]] = {}
+    for name in sorted(branch_files):
+        number = branch_issue(name) if name.startswith(DEVORG_BRANCH_PREFIX) else ""
+        if number and branch_files[name]:
+            held.setdefault(number, (name, frozenset(branch_files[name])))
+    return held
+
+
 def _kept_for_retry(pr: collections.abc.Mapping[str, object]) -> bool:
     """Whether an open draft waits for its issue's retry rather than holding it.
 

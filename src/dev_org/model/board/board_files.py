@@ -237,6 +237,34 @@ def held_by_open_prs(issues: collections.abc.Iterable[PrFileHolder]) -> list[Hel
     ]
 
 
+class BranchFileHolder(FileHolder, Protocol):
+    """A board issue that also carries its pushed branch with no open pull request, and its files."""
+
+    @property
+    def pushed_branch(self) -> str:
+        """The pushed ``devorg/`` branch that names the issue and has no open pull request, or ""."""
+        ...
+
+    @property
+    def branch_files(self) -> frozenset[str]:
+        """The files that branch changed against main."""
+        ...
+
+
+def held_by_pushed_branches(issues: collections.abc.Iterable[BranchFileHolder]) -> list[HeldFiles]:
+    """The files each pushed ``devorg/`` branch with no open pull request changed (issue #6869).
+
+    BOARD-R16 and DEL-R15 hold a ready issue while such a branch holds one of
+    its files, since work started beside it would conflict. The skip reason
+    names the branch after the file; the branch's own issue is never held by it.
+    """
+    return [
+        HeldFiles(issue.branch_files, issue.external_id, f"pushed branch {issue.pushed_branch}")
+        for issue in issues
+        if issue.branch_files and issue.pushed_branch
+    ]
+
+
 def holder_of(files: frozenset[str]) -> str:
     """The issue holding a file set in flight, or empty when nobody recorded it."""
     return getattr(files, "holder", "")

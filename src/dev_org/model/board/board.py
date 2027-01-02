@@ -24,6 +24,7 @@ from dev_org.model.board.board_files import (
     declared_files,
     full_expert_reasons,
     has_expected_files,
+    holder_of,
     in_flight_reason,
     lane_files,
     overlap_partners,
@@ -98,6 +99,8 @@ class BoardIssue:
     #: The files GitHub reports the issue's open pull requests changed, read for every PR (issue #6101).
     pr_files: frozenset[str] = frozenset()
     human_wait_pr: str = ""  # Its open PR that waits with ``needs:human``, or "" (issue #6790).
+    pushed_branch: str = ""  # Its pushed ``devorg/`` branch with no open PR, or "" (issue #6869).
+    branch_files: frozenset[str] = frozenset()  # The files that pushed branch changed (issue #6869).
 
     @property
     def actual_files(self) -> frozenset[str]:
@@ -582,17 +585,22 @@ def _occupied(running_files: collections.abc.Iterable[frozenset[str]]) -> list[f
     return [files for files in running_files if files]
 
 
+def _others(issue: BoardIssue, occupied: list[frozenset[str]]) -> list[frozenset[str]]:
+    """The file sets some other issue holds: an issue's own pushed branch never holds it (issue #6869)."""
+    return [files for files in occupied if holder_of(files) != issue.external_id]
+
+
 def _lane_in_flight(issue: BoardIssue, occupied: list[frozenset[str]], on_skip: _OnSkip | None) -> bool:
     """Whether the issue's lane files meet a running delivery's, reporting it (issue #335)."""
     mine = lane_files(issue)
-    meeting = ((files, min(mine & files)) for files in occupied if mine & files)
+    meeting = ((files, min(mine & files)) for files in _others(issue, occupied) if mine & files)
     return _held_in_flight(issue, next(meeting, None), on_skip)
 
 
 def _declared_in_flight(issue: BoardIssue, occupied: list[frozenset[str]], on_skip: _OnSkip | None) -> bool:
     """Whether the issue shares a declared file with a running delivery (BOARD-R16)."""
     mine = declared_files(issue)
-    shared = ((files, shared_file(mine, files)) for files in occupied)
+    shared = ((files, shared_file(mine, files)) for files in _others(issue, occupied))
     return _held_in_flight(issue, next(((f, p) for f, p in shared if p is not None), None), on_skip)
 
 
