@@ -9,14 +9,19 @@ from typing import TYPE_CHECKING
 import _live_folders_guard as guard
 import child_process_starts
 import live_state_writes
+import pytest
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
-
 #: Two other tests that ran meanwhile, one sorting before any real test id.
 _OTHERS = ("tests/a_first.py::test_a", "tests/z_last.py::test_z")
+
+
+@pytest.fixture(autouse=True)
+def no_other_live_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    """See no live child of any other test, as the scan of every process could find one meanwhile."""
+    monkeypatch.setattr(guard, "live_child_tests", tuple)
 
 
 def _report_line(tmp_path: Path, test: str, home: str) -> str:
@@ -57,6 +62,7 @@ def test_a_suspect_that_ran_a_child_with_the_real_home_is_named_first() -> None:
     assert f"suspects: {marked}, {_OTHERS[0]}, {_OTHERS[1]})" in report
 
 
+@pytest.mark.real_home
 def test_one_real_home_suspect_is_named_as_the_writer(tmp_path: Path, request: pytest.FixtureRequest) -> None:
     test = request.node.nodeid
     line = _report_line(tmp_path, test, child_process_starts.OPERATOR_HOME)
