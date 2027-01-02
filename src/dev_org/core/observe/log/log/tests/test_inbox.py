@@ -10,6 +10,7 @@ never picked, and each decision is one journal record.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -38,6 +39,15 @@ def _loop(issues: list[BoardIssue], events: Events, delivered: list[str]) -> Boa
     )
 
 
+def _strangers_ready(issues: list[BoardIssue]) -> list[BoardIssue]:
+    """The board as if the stranger added ``ready`` themselves, which accepts nothing (issue #6774).
+
+    The test suite fakes every ``ready`` as the owner's, and the owner's
+    ``ready`` now takes an issue out of the inbox.
+    """
+    return [replace(issue, ready_by_operator=False) for issue in issues]
+
+
 def _skip_reasons(events: Events) -> dict[object, object]:
     return {
         payload.get("external_id"): payload.get("reason")
@@ -50,7 +60,7 @@ def test_an_outside_issue_waits_in_the_inbox(monkeypatch: pytest.MonkeyPatch) ->
     """The loop skips a stranger's issue with the inbox reason (AC1)."""
     events: Events = []
     delivered: list[str] = []
-    loop = _loop(_read(monkeypatch, [_payload(7, "stranger")]), events, delivered)
+    loop = _loop(_strangers_ready(_read(monkeypatch, [_payload(7, "stranger")])), events, delivered)
 
     assert loop.run_once() is None
     assert delivered == []
@@ -73,7 +83,7 @@ def test_a_turned_down_issue_is_never_picked(monkeypatch: pytest.MonkeyPatch) ->
     """An issue the owner turned down never gets the label, so no cycle picks it (AC2)."""
     events: Events = []
     delivered: list[str] = []
-    loop = _loop(_read(monkeypatch, [_payload(9, "stranger")]), events, delivered)
+    loop = _loop(_strangers_ready(_read(monkeypatch, [_payload(9, "stranger")])), events, delivered)
 
     for _cycle in range(3):
         assert loop.run_once() is None
