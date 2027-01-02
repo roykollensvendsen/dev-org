@@ -22,8 +22,19 @@ if TYPE_CHECKING:
 TASKS_TABLE = "devorg_backlog_tasks"
 CHANGES_TABLE = "devorg_backlog_changes"
 
+#: The guard's function lives outside any table, so a dump of the store's
+#: tables leaves it out; a restore creates it first (issue #6926).
+GUARD_FUNCTION = """CREATE OR REPLACE FUNCTION devorg_backlog_changes_keep() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'devorg_backlog_changes is append-only: a kept change cannot be altered';
+END;
+$$;
+"""
+
 #: The tables and the guard, each statement safe to run again.
-SCHEMA_SQL = """
+SCHEMA_SQL = (
+    """
 CREATE TABLE IF NOT EXISTS devorg_backlog_tasks (
     id TEXT PRIMARY KEY,
     data JSONB NOT NULL
@@ -36,17 +47,14 @@ CREATE TABLE IF NOT EXISTS devorg_backlog_changes (
     changed JSONB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS devorg_backlog_changes_task ON devorg_backlog_changes (task_id, seq);
-CREATE OR REPLACE FUNCTION devorg_backlog_changes_keep() RETURNS trigger
-LANGUAGE plpgsql AS $$
-BEGIN
-    RAISE EXCEPTION 'devorg_backlog_changes is append-only: a kept change cannot be altered';
-END;
-$$;
-DROP TRIGGER IF EXISTS devorg_backlog_changes_keep ON devorg_backlog_changes;
+"""
+    + GUARD_FUNCTION
+    + """DROP TRIGGER IF EXISTS devorg_backlog_changes_keep ON devorg_backlog_changes;
 CREATE TRIGGER devorg_backlog_changes_keep
     BEFORE UPDATE OR DELETE ON devorg_backlog_changes
     FOR EACH ROW EXECUTE FUNCTION devorg_backlog_changes_keep();
 """
+)
 
 
 def ensure_backlog_tables(cur: Cursor[Any]) -> None:
