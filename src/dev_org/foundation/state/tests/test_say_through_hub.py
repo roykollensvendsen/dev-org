@@ -30,7 +30,7 @@ from dev_org.foundation.state.store import InMemoryStore
 from dev_org.foundation.support import issued_tokens
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 WORDS = "Keep the currency symbol in front of the amount."
 NOW = datetime(2027, 1, 1, 9, 31, tzinfo=UTC).astimezone()
@@ -77,10 +77,11 @@ class _Hub:
             raise AssertionError(msg)
         return self.store
 
-    def send(self, session_id: str, text: str, number: str) -> None:
-        """The engine session takes the words."""
+    def send(self, session_id: str, text: str, number: str, record: Callable[[str], None]) -> None:
+        """The engine session takes the words, and answers with its receipt."""
         del number
         self.sent.append((session_id, text))
+        record(f"msg-{len(self.sent)}")
 
     def said(self) -> list[str]:
         """The words recorded as said on issue 13's timeline."""

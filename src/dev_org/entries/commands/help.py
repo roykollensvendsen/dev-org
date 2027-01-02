@@ -151,7 +151,7 @@ _COMMAND_HELP: dict[str, dict[str, object]] = {
     "say": {
         "purpose": "send words into a running delivery",
         "examples": ('dev-org say 13 "Keep the currency symbol."',),
-        "exit": ((0, "said"), (1, "nothing runs"), (3, "the engine or the log cannot be reached")),
+        "exit": ((0, "said"), (1, "nothing runs, or the engine refused"), (3, "the log cannot be reached")),
         "see_also": ("dev-org answer", "dev-org log"),
     },
     "answer": {
