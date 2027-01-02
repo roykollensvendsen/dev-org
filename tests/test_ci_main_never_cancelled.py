@@ -67,9 +67,13 @@ def _run(ref: str, run_id: str) -> dict[str, str]:
 
 
 def test_a_run_on_main_is_never_cancelled_by_a_newer_push() -> None:
-    """Two pushes to main land in two groups, and neither cancels a run in progress."""
+    """Two pushes to main share one group, and the newer never cancels the run in progress.
+
+    One group keeps at most one main run going beside the pull requests; GitHub
+    replaces only a waiting run, so main still gets a verdict each run length.
+    """
     first, second = _run("refs/heads/main", "101"), _run("refs/heads/main", "102")
-    assert _value(_setting("group"), first) != _value(_setting("group"), second)
+    assert _value(_setting("group"), first) == _value(_setting("group"), second)
     assert _value(_setting("cancel-in-progress"), first) == "False"
 
 

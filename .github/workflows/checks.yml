@@ -11,10 +11,12 @@ on:
 # On main a run always finishes: merges land every few minutes, faster than a
 # run takes, so cancelling left main with no verdict for hours and the loop
 # kept acting on an old red one. GitHub keeps only the newest waiting run of a
-# group, so each run on main has a group of its own and never waits to be
-# replaced either (issue #6955).
+# group, so main gets a verdict about once a run length. One group for main
+# on purpose: a run takes about 20 minutes on 10 jobs, and a group per run
+# would put two or three main runs beside the pull requests, past the free
+# limit of 20 jobs at once (issue #6955).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Nothing here writes to the repository, its issues or its packages.
