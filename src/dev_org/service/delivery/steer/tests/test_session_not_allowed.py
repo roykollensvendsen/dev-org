@@ -40,7 +40,7 @@ class _Transcripts:
 def _proven_caller(monkeypatch: pytest.MonkeyPatch) -> None:
     """``roy`` holds an issued token, and the log holds one session, in project ``p-1``."""
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, issued_tokens.issue("session", "ses-roy", actor_id="roy"))
-    monkeypatch.setattr(steer, "durable_events", lambda: [_started()])
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: [_started()])
     monkeypatch.setattr(session_history_wiring, "opencode_session_store", _Transcripts)
 
 
@@ -129,7 +129,7 @@ def test_nothing_unreadable_and_refused_keep_their_own_exit_codes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Nothing recorded is exit 0 on stdout; the other two are errors on stderr, exit 3 and 4."""
-    monkeypatch.setattr(steer, "durable_events", lambda: events)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: events)
     code, out, err = _run(capsys, role="operator", project=project)
     assert code == expected
     assert bool(out) is (expected == Exit.OK)

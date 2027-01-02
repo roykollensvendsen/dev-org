@@ -42,11 +42,17 @@ class _UnreadableStore:
         refused = "the database refused the read"
         raise OSError(refused)
 
+    def events_for_task(self, _task_id: str) -> list[Event]:
+        return self.all_events()
+
 
 class _EmptyStore:
     """A durable store that answers, and holds no event for any task."""
 
     def all_events(self) -> list[Event]:
+        return []
+
+    def events_for_task(self, _task_id: str) -> list[Event]:
         return []
 
 

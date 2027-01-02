@@ -70,7 +70,7 @@ def engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, issued_tokens.issue("session", "ses-roy", actor_id="roy"))
     monkeypatch.setattr("dev_org.entries.cli.privilege.gate_privileged", lambda _verb: None)
     monkeypatch.setattr(steer, "SessionSteer", lambda: double)
-    monkeypatch.setattr(steer, "durable_events", lambda: [_started()])
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: [_started()])
     monkeypatch.setattr(steer, "_append_steer_event", lambda _event: None)
     return double
 

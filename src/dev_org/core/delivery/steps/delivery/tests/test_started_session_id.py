@@ -109,7 +109,7 @@ def _started(events: list[Event]) -> dict[str, object]:
 def _session_command(monkeypatch: pytest.MonkeyPatch, events: list[Event]) -> int:
     """Run ``dev-org session --task`` as a proven operator over the delivery's events."""
     monkeypatch.setenv(issued_tokens.OPERATOR_ENV, issued_tokens.issue("session", "ses-roy", actor_id="roy"))
-    monkeypatch.setattr(steer, "durable_events", lambda: events)
+    monkeypatch.setattr(steer, "durable_task_events", lambda _task: events)
     monkeypatch.setattr(session_history_wiring, "opencode_session_store", _Transcripts)
     who = ["--actor", "roy", "--org", "o-1", "--project", "p-1", "--role", "operator"]
     return cli.main(["session", "--task", TASK, *who])
