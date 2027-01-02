@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 from dev_org.core.observe.flow.flow import lanes as lane_measure
+from dev_org.foundation.state.trace_records.trace import records_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -47,6 +48,8 @@ RECOVER_DRAFTS = 0.4
 #: Lane use back above this share of the configured lanes (issue #3629).
 RECOVER_LANES = 0.6
 _WANTED = ("pr.merged", DROPPED, RECOVERED, *lane_measure.EVENTS)
+#: What the status line's figures read: no lanes, so no picks or skips.
+_STATUS_WANTED = ("pr.merged", "delivery.ended", DROPPED, RECOVERED)
 
 
 @dataclass(frozen=True)
@@ -286,8 +289,13 @@ def watched[Result](step: Callable[[], Result], watch: Watch) -> Callable[[], Re
 
 
 def status_document(trace: Path, now: datetime | None = None) -> dict[str, object]:
-    """The figures and whether the rate is low, for ``dev-org status``."""
-    records = read_flow_records(trace)
+    """The figures and whether the rate is low, for ``dev-org status``.
+
+    Without lanes the figures need only merges, delivery ends and the alarms,
+    so the trace's index finds those few lines; the skipped picks, most of the
+    trace, are never parsed (issue #6750).
+    """
+    records = [r for r in records_of(trace, _STATUS_WANTED) if r.get("event_type") in _STATUS_WANTED]
     figures = measure(records, now or datetime.now(UTC))
     return {**figures.as_payload(), "low": last_alarm(records)}
 

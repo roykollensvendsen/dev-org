@@ -20,6 +20,7 @@ uses = [
     "dev_org.model.results.verdicts",
     "dev_org.model.board.waiting_blockers",
     "dev_org.foundation.state.models",
+    "dev_org.foundation.state.trace_records",
 ]
 
 # Who looks after the merge-rate code: read by dev-org who and the delivery brief.
