@@ -20,6 +20,7 @@ import pytest
 from dev_org.cli import GROOM_PARTS
 from dev_org.core.observe.flow.flow.hold_and_move_on import FAILURES_IN_A_ROW, HOLD_TIME, RULE
 from dev_org.core.observe.watch.idle_watch.idle_relief import check_relieved
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.entries.commands import work
 from dev_org.entries.commands.flow import flow_lessons
 from dev_org.entries.commands.work import work_groom
@@ -31,6 +32,8 @@ from dev_org.service.loop.loop_wiring.flow_watch import timed_split_hold_watch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from dev_org.core.plan.groom.groom_hold import FailedProposals
 
 REPLAY = Path(__file__).parent / "fixtures" / "flow_replay" / "stall_3534.jsonl"
 BODY = (
@@ -77,7 +80,7 @@ class Loop:
         self.issues = [_issue("863", "prio:1"), *(_issue(number) for number in WAITING)]
         self.labelled: list[str] = []
         self.check: Callable[[], bool] = lambda: False
-        self.failures: object = None
+        self.failures: FailedProposals | None = None
 
     def write(self, *records: Record) -> None:
         with self.trace.open("a", encoding="utf-8") as out:
@@ -97,8 +100,8 @@ class Loop:
         def propose(_need: GroomNeed) -> bool:
             return True
 
-        propose.failures = self.failures  # type: ignore[attr-defined]
-        need = serve_groom_needs(self.issues, propose, lambda _kind, _payload: None)
+        step = GroomStep(propose, failures=self.failures)
+        need = serve_groom_needs(self.issues, step, lambda _kind, _payload: None)
         return "" if need is None else need.issue.external_id
 
     # -- the board double -------------------------------------------------
@@ -122,7 +125,7 @@ def loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Loop:
     monkeypatch.setattr(work, "timed_split_hold_watch", on_clock)
     parts = replace(GROOM_PARTS, timed_holds=partial(groom_split.TimedHolds, clock=lambda: built.now))
     built.check = vars(work)["_blockage_check"]("owner/repo", built.emit, fetch=lambda: built.issues)
-    built.failures = vars(work_groom.idle_groom_step("owner/repo", lambda _repo: built, parts))["failures"]
+    built.failures = work_groom.idle_groom_step("owner/repo", lambda _repo: built, parts).failures
     return built
 
 

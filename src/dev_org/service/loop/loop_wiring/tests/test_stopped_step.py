@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
 from dev_org.model.board.board import BoardIssue
 from dev_org.service.loop.loop_wiring.stopped_step import BoardStopped, diagnosis, kept_work
@@ -65,16 +66,12 @@ class _FakeMain(BoardStopped):
         self.fake.written.append(("allow", f"{number}:{allowed}"))
 
 
-class _Step:
+def _step(board: _Board, on_main: set[str]) -> GroomStep:
     """The idle groom step as the loop wires it, with a fake board and main."""
-
-    def __init__(self, board: _Board, on_main: set[str]) -> None:
-        stopped = _FakeMain(board, on_main)
-        self.read_stopped, self.write_stopped = stopped.read_stopped, stopped.write_stopped
-
-    def __call__(self, need: object) -> bool:
-        del need
-        return False
+    stopped = _FakeMain(board, on_main)
+    return GroomStep(
+        lambda _need: False, read_stopped=stopped.read_stopped, write_stopped=stopped.write_stopped
+    )
 
 
 def _groom(comments: list[str], on_main: set[str]) -> list[tuple[str, object]]:
@@ -83,7 +80,7 @@ def _groom(comments: list[str], on_main: set[str]) -> list[tuple[str, object]]:
         external_id="GH-2094", title="Cut a coupling", labels=frozenset({"stopped"}), body=BODY
     )
     events: list[tuple[str, dict[str, object]]] = []
-    step = _Step(board, on_main)
+    step = _step(board, on_main)
     groom_after_empty_look([issue], step, lambda kind, data: events.append((kind, data)), lane_free=True)
     assert any(kind == "backlog.stopped_groomed" for kind, _ in events)
     return board.written

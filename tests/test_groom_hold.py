@@ -10,6 +10,7 @@ import json
 from typing import TYPE_CHECKING
 
 from dev_org.core.plan.groom.groom_hold import MOVE_THEN_REPOINT, FailedProposals, retry_brief
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
 from dev_org.entries.commands.work.groom_apply import holder
 from dev_org.model.backlog.backlog_groom import SplitProposalRefusedError
@@ -66,6 +67,10 @@ class Proposer:
         self.written.add(need.issue.external_id)
         return True
 
+    def step(self) -> GroomStep:
+        """The proposer as the loop is handed it, with its failure count."""
+        return GroomStep(self, failures=self.failures)
+
 
 def passes(count: int) -> tuple[Board, Proposer, Events]:
     board = Board()
@@ -74,7 +79,7 @@ def passes(count: int) -> tuple[Board, Proposer, Events]:
     issues = [issue("863", "1"), issue("3361", "1")]
     for _ in range(count):
         groom_after_empty_look(
-            issues, proposer, lambda kind, data: events.append((kind, data)), lane_free=True
+            issues, proposer.step(), lambda kind, data: events.append((kind, data)), lane_free=True
         )
     return board, proposer, events
 
@@ -117,10 +122,10 @@ def test_a_failed_hold_is_journaled_and_tried_again() -> None:
     def propose(_need: GroomNeed) -> bool:
         raise ValueError(ERROR)
 
-    propose.failures = failures  # type: ignore[attr-defined]
+    step = GroomStep(propose, failures=failures)
     for _ in range(2):
         groom_after_empty_look(
-            [need_issue], propose, lambda kind, data: events.append((kind, data)), lane_free=True
+            [need_issue], step, lambda kind, data: events.append((kind, data)), lane_free=True
         )
     assert "backlog.groom_hold_failed" in [kind for kind, _ in events]
     assert failures.held == set()
@@ -144,7 +149,7 @@ def test_two_refused_proposals_hold_the_issue_and_reach_the_next() -> None:
     issues = [issue("863", "1"), issue("3361", "1")]
     for _ in range(3):
         groom_after_empty_look(
-            issues, proposer, lambda kind, data: events.append((kind, data)), lane_free=True
+            issues, proposer.step(), lambda kind, data: events.append((kind, data)), lane_free=True
         )
     assert board.labels == [("863", "stopped")]
     assert "the proposal has 1 parts" in board.comments[0][1]
@@ -167,7 +172,7 @@ def test_a_restart_between_two_refusals_still_holds_the_issue(tmp_path: Path) ->
     events: Events = []
     first = RefusingProposer(Board())
     groom_after_empty_look(
-        [issue("863", "1")], first, lambda kind, data: events.append((kind, data)), lane_free=True
+        [issue("863", "1")], first.step(), lambda kind, data: events.append((kind, data)), lane_free=True
     )
     trace.write_text(
         "".join(json.dumps({"event_type": kind, "payload": data}) + "\n" for kind, data in events)
@@ -176,7 +181,7 @@ def test_a_restart_between_two_refusals_still_holds_the_issue(tmp_path: Path) ->
     restarted = RefusingProposer(board)
     restarted.failures = FailedProposals.from_trace(trace, holder(lambda: board))
     groom_after_empty_look(
-        [issue("863", "1")], restarted, lambda kind, data: events.append((kind, data)), lane_free=True
+        [issue("863", "1")], restarted.step(), lambda kind, data: events.append((kind, data)), lane_free=True
     )
     assert board.labels == [("863", "stopped")]
     assert restarted.failures.counts == {"863": 2}

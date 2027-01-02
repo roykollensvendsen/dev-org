@@ -163,7 +163,7 @@ def _run(board_issues: list[BoardIssue], lessons: Board, events: Events, *, groo
         clock=lambda: now[0],
     )
     if groom:
-        loop.idle_groom = LateLabeller(board_issues, now)
+        loop.idle_groom = LateLabeller(board_issues, now).step()
     loop.run(max_cycles=10, sleep=lambda s: now.__setitem__(0, now[0] + s), interval_s=IDLE_LIMIT_S / 3)
 
 

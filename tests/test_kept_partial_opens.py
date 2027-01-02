@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.model.backlog.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.model.board.board import BoardIssue
 from dev_org.model.slices.released_split import named_tests
@@ -57,8 +58,7 @@ def _serve(kept: FakeKept) -> tuple[list[str], list[tuple[str, dict[str, object]
         proposed.append(need.issue.external_id)
         return True
 
-    propose.kept = kept  # type: ignore[attr-defined]
-    serve_groom_needs(_board(), propose, lambda name, data: events.append((name, data)))
+    serve_groom_needs(_board(), GroomStep(propose, kept=kept), lambda name, data: events.append((name, data)))
     return proposed, events
 
 

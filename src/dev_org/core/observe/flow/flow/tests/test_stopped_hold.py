@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
 from dev_org.core.plan.groom.stopped_groom import HELD_EVENT, HOLD_MARKER
 from dev_org.model.board.board import BoardIssue
@@ -54,16 +55,12 @@ class _Stopped(BoardStopped):
         self.fake.written.append(("allow", f"{number}:{allowed}"))
 
 
-class _Step:
+def _step(board: _Board) -> GroomStep:
     """The idle groom step as the loop wires it, with the stopped adapter's two ends."""
-
-    def __init__(self, board: _Board) -> None:
-        stopped = _Stopped(board)
-        self.read_stopped, self.write_stopped = stopped.read_stopped, stopped.write_stopped
-
-    def __call__(self, need: object) -> bool:
-        del need
-        return False
+    stopped = _Stopped(board)
+    return GroomStep(
+        lambda _need: False, read_stopped=stopped.read_stopped, write_stopped=stopped.write_stopped
+    )
 
 
 def _groom(comments: list[str]) -> tuple[list[tuple[str, object]], list[str]]:
@@ -73,7 +70,7 @@ def _groom(comments: list[str]) -> tuple[list[tuple[str, object]], list[str]]:
         external_id="GH-6050", title="Cut a coupling", labels=frozenset({"stopped"}), body=BODY
     )
     events: list[str] = []
-    groom_after_empty_look([issue], _Step(board), lambda kind, _data: events.append(kind), lane_free=True)
+    groom_after_empty_look([issue], _step(board), lambda kind, _data: events.append(kind), lane_free=True)
     return board.written, events
 
 

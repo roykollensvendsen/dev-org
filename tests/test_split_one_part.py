@@ -14,6 +14,7 @@ import json
 
 from dev_org.adapters.agents.groom_proposer import GroomProposer
 from dev_org.core.plan.groom.groom_hold import FailedProposals
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.entries.commands.work.groom_apply import holder, whole_keeper
 from dev_org.model.backlog.backlog_groom import KEPT_WHOLE_COMMENT, GroomNeed, serve_groom_needs
 from dev_org.model.board.board import BoardIssue
@@ -113,13 +114,14 @@ def replay(
     def propose(need: GroomNeed) -> bool:
         return proposer(need)
 
-    propose.keep_whole = whole_keeper(lambda: board)  # type: ignore[attr-defined]
-    propose.failures = FailedProposals(holder(lambda: board))  # type: ignore[attr-defined]
+    step = GroomStep(
+        propose, keep_whole=whole_keeper(lambda: board), failures=FailedProposals(holder(lambda: board))
+    )
     events: list[tuple[str, dict[str, object]]] = []
     labels = frozenset({"type:delivery", "prio:2", NEEDS_SPLIT_LABEL})
     issue = BoardIssue(number, "An issue the engine called one piece", labels=labels, body=body)
     for _ in range(rounds):
-        serve_groom_needs([issue], propose, lambda name, data: events.append((name, data)))
+        serve_groom_needs([issue], step, lambda name, data: events.append((name, data)))
     return board, events, prompts
 
 

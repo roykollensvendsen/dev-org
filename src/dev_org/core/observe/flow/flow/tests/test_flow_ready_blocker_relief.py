@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dev_org.core.observe.flow.flow.ready_blocker_relief import RULE, UNDONE
 from dev_org.core.observe.watch.idle_watch.idle_relief import check_relieved
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.entries.commands.work.groom_apply import standing_applier
 from dev_org.model.backlog.backlog_groom import GroomNeed, serve_groom_needs
 from dev_org.model.board.board import BoardIssue
@@ -62,8 +63,8 @@ def _round(board: Board) -> tuple[GroomNeed | None, Events, object]:
     def propose(need: GroomNeed) -> bool:
         return _never_propose(need)
 
-    propose.apply = apply  # type: ignore[attr-defined]  # the step carries its applier (issue #3673)
-    done = serve_groom_needs(issues, propose, lambda k, p: events.append((k, p)))
+    step = GroomStep(propose, apply=apply)  # the step carries its applier (issue #3673)
+    done = serve_groom_needs(issues, step, lambda k, p: events.append((k, p)))
     return done, events, apply
 
 

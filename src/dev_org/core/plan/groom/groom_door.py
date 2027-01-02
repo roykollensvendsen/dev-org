@@ -10,13 +10,15 @@ watch, so this door takes it from the flow door (issue #3917).
 
 The work command's idle groom step also takes two names here (issue #3939):
 the hold on proposals that keep failing, and the filing of guide trims.
-It also closes the newer issues that repeat an older one (issue #4083).
+It also closes the newer issues that repeat an older one (issue #4083),
+and builds the typed step the loop is handed (issue #4316).
 """
 
 from __future__ import annotations
 
 from dev_org.core.observe.flow.flow.ready_blocker_relief import LabelBoard, ReadyMarks
 from dev_org.core.plan.groom.groom_hold import FailedProposals
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.groom.guide_trim import file_guide_trims
 from dev_org.core.plan.groom.repeated_issue import close_repeats
 from dev_org.core.plan.slices.split import SplitBoard, SplitError, carry_out_split
@@ -37,6 +39,7 @@ __all__ = [
     "BoardIssue",
     "FailedProposals",
     "GroomNeed",
+    "GroomStep",
     "LabelBoard",
     "ReadyMarks",
     "SplitBoard",

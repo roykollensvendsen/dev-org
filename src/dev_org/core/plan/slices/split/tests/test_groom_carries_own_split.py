@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from dev_org.adapters.agents.groom_proposer import GroomProposer
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.slices.split import carry_out_split, flag_split_needs
 from dev_org.core.plan.slices.split.tests.split_board import FakeBoard
 from dev_org.entries.commands.work.groom_apply import standing_applier
@@ -105,8 +106,8 @@ def groom_round(board: GroomBoard) -> list[str]:
     """One idle pass as the ``work`` loop wires it; returns the events it journaled."""
     events: list[str] = []
     propose = GroomProposer(board, lambda _prompt: ANSWER, split=SPLIT_STEPS)
-    propose.apply = standing_applier(lambda: board)  # type: ignore[attr-defined]
-    groom_idle_lane(on_board(board), propose, lambda kind, _data: events.append(kind), lane_free=True)
+    step = GroomStep(propose, apply=standing_applier(lambda: board))
+    groom_idle_lane(on_board(board), step, lambda kind, _data: events.append(kind), lane_free=True)
     return events
 
 

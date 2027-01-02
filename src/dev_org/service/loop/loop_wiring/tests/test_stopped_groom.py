@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dev_org.core.plan.groom.groom_hold import hold_comment
+from dev_org.core.plan.groom.groom_step import GroomStep
 from dev_org.core.plan.groom.idle_groom_round import groom_after_empty_look
 from dev_org.core.plan.groom.stopped_groom import (
     EARLIER_HEADING,
@@ -104,7 +105,8 @@ def test_the_idle_groom_round_takes_back_a_stopped_issue() -> None:
     issue = _issue("stopped", "ready")
     step = _Step(StoppedIssue(issue=issue, diagnosis="engine-stops-early", kept_work="partial/2094-1"))
     events: list[tuple[str, dict[str, object]]] = []
-    groom_after_empty_look([issue], step, lambda kind, data: events.append((kind, data)), lane_free=True)
+    wired = GroomStep(step, read_stopped=step.read_stopped, write_stopped=step.write_stopped)
+    groom_after_empty_look([issue], wired, lambda kind, data: events.append((kind, data)), lane_free=True)
     assert step.written == [("GH-2094", "rewrite")]
     assert (
         "backlog.stopped_groomed",
