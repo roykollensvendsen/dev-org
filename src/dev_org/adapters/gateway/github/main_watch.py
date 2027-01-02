@@ -120,6 +120,15 @@ class GitHubMainWatchMixin:
         item = self._open_titled("issues", mark)
         return None if item is None else str(item["number"])
 
+    def open_issues_titled(self, mark: str) -> list[tuple[str, str]]:
+        """Each open issue (no pull request) whose title starts with ``mark``, as ``(number, title)``."""
+        path = f"/repos/{self.repo}/issues?state=open&per_page=100"
+        return [
+            (str(item["number"]), str(item.get("title") or ""))
+            for item in self._api_list("GET", path)
+            if "pull_request" not in item and str(item.get("title") or "").startswith(mark)
+        ]
+
     def revert_pr_open(self) -> bool:
         """Whether a revert pull request the watch opened is still open."""
         return self._open_titled("pulls", REVERT_MARK) is not None
