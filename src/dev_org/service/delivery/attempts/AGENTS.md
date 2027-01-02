@@ -15,8 +15,8 @@ in place of the real ones (GEN-R44).
 - `__init__.py`: the package's one-line description; it exports nothing.
 - `run.py`: the live path, from the command to the runner's result
   (`run_delivery`), and the same run followed on screen (`--wait`).
-- `dispatch.py`: which node the engine runs on, this machine or a rented one
-  over ssh, and the lease that keeps an issue to one delivery at a time.
+- `dispatch.py`: which engine a lane's issue runs on, which node (this machine
+  or a rented one), and the lease that keeps an issue to one delivery.
 - `lease_takeover.py`: takes over a lease a dead delivery left behind.
 - `trajrl_place.py`: the rented TrajRL machine of `--place trajrl`, held
   against the owner's daily spending cap and the account's balance.

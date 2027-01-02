@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from dataclasses import dataclass
-from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -59,6 +57,7 @@ from dev_org.foundation.state import forms
 from dev_org.service import settings
 from dev_org.service.board import stored_board_wiring, stuck_pr_wiring
 from dev_org.service.delivery import delivery_wiring, delivery_work_wiring, engine_choice, engine_facts
+from dev_org.service.delivery.attempts.dispatch import _today, choose_lane_engine
 from dev_org.service.hosts import board_wiring, hub_store
 from dev_org.service.journal.sinks import loop_journal
 from dev_org.service.loop import checkout_staleness, loop_control, loop_events, service
@@ -100,6 +99,7 @@ from dev_org.service.loop.loop_wiring.self_questions import self_questions_watch
 from dev_org.service.loop.loop_wiring.stopped_step import attempt_forgiver
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Callable
 
     from dev_org.core.delivery.attempts.delivery_door import Limits, MergeTimer, Places
@@ -152,38 +152,6 @@ def _open_pr_limit() -> int:
         return parse_open_pr_limit(settings.PROJECT_SETTINGS_FILE.read_text(encoding="utf-8"))
     except OSError, ValueError:
         return DEFAULT_OPEN_PR_LIMIT
-
-
-def _today() -> str:
-    """Today's date on this machine, the day a Claude Code attempt counts on."""
-    return datetime.now().astimezone().date().isoformat()
-
-
-def choose_lane_engine(
-    args: argparse.Namespace,
-    issue: service.BoardIssue,
-    *,
-    on_event: Callable[[str, dict[str, object]], None],
-    today: str | None = None,
-) -> argparse.Namespace:
-    """A copy of the arguments with this issue's engine, its choice traced.
-
-    The trace's ``loop.engine_chosen`` names the engine and why it was chosen,
-    including when the Claude Code cap sent the issue back to the configured one.
-    """
-    choice = engine_choice.loop_engine_choice(
-        issue=str(issue.external_id),
-        labels=issue.labels,
-        configured=engine_facts.configured_engine(args, settings.project_settings()),
-        ledger=engine_facts.engine_attempts_ledger(),
-        cap=engine_facts.claude_code_attempts_per_day(settings.claude_code_settings()),
-        today=today or _today(),
-    )
-    on_event(
-        "loop.engine_chosen",
-        {"external_id": issue.external_id, "title": issue.title, "engine": choice.engine, "why": choice.why},
-    )
-    return argparse.Namespace(**{**vars(args), "engine": choice.engine, "claude_model": choice.model})
 
 
 def deliver_on_chosen_engine(

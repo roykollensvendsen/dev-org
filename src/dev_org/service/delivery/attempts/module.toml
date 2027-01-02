@@ -25,6 +25,7 @@ uses = [
     "dev_org.service.loop.cli_errors",
     "dev_org.foundation.support.profile",
     "dev_org.foundation.state.trace_records.rented_rows",
+    "dev_org.service.delivery.engine_choice",
     "dev_org.service.delivery.engine_facts",
     "dev_org.service.hosts.gh_app_run",
     "dev_org.service.hosts.hub_facts",
