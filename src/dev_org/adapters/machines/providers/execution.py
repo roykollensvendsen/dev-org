@@ -33,6 +33,7 @@ from dev_org.adapters.machines.providers.contracts import (
     WorkerPoolSpec,
     _SecretsBoundary,
 )
+from dev_org.adapters.machines.providers.node_engine_end import NodeUnreachableError
 
 
 class _BaseExecutionBackend:
@@ -191,8 +192,38 @@ class IacExecutionBackend(_BaseExecutionBackend):
         return False
 
 
+class FakeNode:
+    """A rented node in memory: its engines run until asked to end (DEL-R57, issue #6838).
+
+    ``reachable`` set to False makes the node not answer, as a node the hub
+    cannot reach. It follows ``NodeEngines`` in ``node_engine_end``.
+    """
+
+    def __init__(self, name: str) -> None:
+        """Start a reachable node with no engine running."""
+        self.name = name
+        self.reachable = True
+        self._engines: set[str] = set()
+
+    def start_engine(self, issue: str) -> None:
+        """Start the engine of an issue's attempt on this node."""
+        self._engines.add(issue)
+
+    def running(self) -> frozenset[str]:
+        """The issues whose engine still runs here."""
+        return frozenset(self._engines)
+
+    def end_engine(self, node: str, issue: str) -> None:
+        """End the issue's engine; a node that is not reachable raises and ends nothing."""
+        if node != self.name or not self.reachable:
+            msg = f"{node} does not answer"
+            raise NodeUnreachableError(msg)
+        self._engines.discard(issue)
+
+
 __all__ = [
     "DirectExecutionBackend",
+    "FakeNode",
     "IacExecutionBackend",
     "KubernetesExecutionBackend",
     "_BaseExecutionBackend",
