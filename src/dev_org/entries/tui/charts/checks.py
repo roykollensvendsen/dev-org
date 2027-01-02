@@ -1,7 +1,7 @@
 """The Stats tab's chart 7, Time in checks (issue #1456, TUI-9).
 
-The median minutes of the local checks and of CI per time block, side by side
-as bars or as two lines under ``v``, with the number of CI runs that failed
+The median minutes of the local checks and of CI per time block, stacked in
+one bar or as two lines under ``v``, with the number of CI runs that failed
 marked in red above each block.
 """
 
@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from dev_org.entries.tui.charts import bars
 
+if TYPE_CHECKING:
     from textual_plotext import PlotextPlot
 
 LOCAL = "local checks in a delivery (median)"
@@ -51,11 +51,9 @@ def draw_checks(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
     xs = [i * block + block / 2 for i in range(len(local))]
     if curve:
         _lines(plot, xs, local, ci)
+        top = max([*local, *ci, 1.0])
     else:
-        # Plotext's side-by-side bars take lists of labels and colours its type hints do not name.
-        bars: Callable[..., None] = plt.multiple_bar
-        bars(xs, [local, ci], labels=[LOCAL, CI], width=block * 0.6, color=["magenta", "blue"])
-    top = max([*local, *ci, 1.0])
+        top = max(bars.stacked(plot, xs, [local, ci], [LOCAL, CI], ["magenta", "blue"]), 1.0)
     _failed_marks(plot, xs, data, top * 1.08)
     plt.ylim(0, top * 1.2)
     plt.ylabel(f"median minutes per {block} h (red: CI runs failed/all)")

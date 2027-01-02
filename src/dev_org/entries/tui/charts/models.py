@@ -11,16 +11,15 @@ chart gives each model's numbers, and a dash where the trace has none.
 
 from __future__ import annotations
 
-import math
 import zlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from rich.table import Table
 
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from dev_org.entries.tui.charts import bars
 
+if TYPE_CHECKING:
     from textual_plotext import PlotextPlot
 
 #: At most this many models get a colour of their own; the rest are drawn as one.
@@ -114,21 +113,6 @@ def colours(names: list[str]) -> list[Rgb]:
     return out
 
 
-#: How many hours one bar covers in each window: the window's hours and the bar's.
-BLOCKS = ((24, 1), (48, 2))
-#: A bar covers this many hours in a longer window, such as a week.
-LONG_BLOCK = 6
-
-
-def block_hours(hours: int) -> int:
-    """How many hours one bar covers: one in 24 hours, two in 48, six in a week."""
-    return next((block for most, block in BLOCKS if hours <= most), LONG_BLOCK)
-
-
-def _blocks(ys: list[int], block: int) -> list[int]:
-    return [sum(ys[i : i + block]) for i in range(0, len(ys), block)]
-
-
 def draw_models(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> None:
     """Merged pull requests per block, stacked by model, or one line per model under ``v``."""
     plt = plot.plt
@@ -136,19 +120,16 @@ def draw_models(plot: PlotextPlot, doc: dict[str, object], *, curve: bool) -> No
     if not series:
         plt.text("no pull request was opened or merged", 1, 0)
         return
-    hours = len(next(iter(series.values())))
-    block = block_hours(hours)
     names = list(series)
-    parts = [_blocks(series[name], block) for name in names]
-    xs = [i * block + block / 2 for i in range(math.ceil(hours / block))]
+    block, xs, parts = bars.hourly([series[name] for name in names])
     tints = colours(names)
     if curve:
         for name, ys, tint in zip(names, parts, tints, strict=True):
             plt.plot(xs, ys, marker="braille", label=name, color=tint)
+        top = max(max(ys, default=0) for ys in parts)
     else:
-        # Plotext's stacked bars take lists of labels and colours its type hints do not name.
-        bars: Callable[..., None] = plt.stacked_bar
-        bars(xs, parts, labels=names, width=block * 0.8, color=tints)
+        top = bars.stacked(plot, xs, parts, names, tints)
+    bars.count_axis(plot, top)
     plt.ylabel(f"PRs merged per {block} h")
 
 

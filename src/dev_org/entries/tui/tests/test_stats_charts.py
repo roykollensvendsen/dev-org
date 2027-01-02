@@ -124,9 +124,11 @@ class _Pen:
     def __init__(self) -> None:
         self.colours: list[object] = []
 
-    def _keep(self, *args: object, color: object = None, **kw: object) -> None:
+    def _keep(self, *args: object, color: object = None, label: object = None, **kw: object) -> None:
+        """Keep the colour of each named series; a bar's later pieces carry no name (issue #6901)."""
         del args, kw
-        self.colours.extend(color if isinstance(color, list) else [color])
+        if label:
+            self.colours.extend(color if isinstance(color, list) else [color])
 
     plot = bar = stacked_bar = multiple_bar = _keep
 
