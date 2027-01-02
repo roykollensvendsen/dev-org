@@ -59,6 +59,8 @@ class _GitHub:
                 for n in (5, 6)
             ]
             return SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        if cmd[1:3] == ["api", "graphql"] and "refs(" in cmd[-1]:  # the branch read (issue #6854)
+            return SimpleNamespace(returncode=0, stdout="{}", stderr="")
         if cmd[1:3] == ["api", "graphql"]:
             self.trust_calls += 1
             if self.facts is None:
