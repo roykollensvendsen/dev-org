@@ -13,7 +13,7 @@ import json
 import re
 import time
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 from textual.widgets import DataTable, Static
@@ -272,26 +272,45 @@ def test_enter_on_the_real_org_screen_opens_the_project() -> None:
     assert asyncio.run(press_enter()) == "ProjectScreen"
 
 
+async def _no_document(*_window: str) -> dict[str, object]:
+    return {}
+
+
+async def _enter_on_each_tab(app: DevOrgTop, tabs: int) -> list[str]:
+    """Open the project, press Enter on each of the first ``tabs`` tabs, and come back after each."""
+    opened = []
+    async with app.run_test(size=(170, 45)) as pilot:
+        await pilot.pause(0.2)
+        await pilot.press("enter")
+        project = app.screen
+        for tab in range(tabs):
+            if tab:
+                await pilot.press("tab")
+            await pilot.press("enter")
+            await pilot.pause()
+            opened.append(type(app.screen).__name__)
+            if app.screen is not project:
+                await app.pop_screen()
+                await pilot.pause()
+    return opened
+
+
 def test_enter_on_every_project_tab_of_the_real_view_opens_without_a_crash() -> None:
     """Enter on the first row of each project tab works with real data (owner, 17 December).
 
     Flow opened a held list that asked real issues how long they were held, and
     Where opened a place the real data does not name; both crashed the view.
+    One view walks all the tabs, coming back after each Enter, instead of
+    starting a view for each tab (issue #6918). The Stats and Quality tabs
+    read no document of their own: the walk never waited for their reads.
     """
     world = model.real_world(_trace(), now=NOW, lanes=2)
-
-    async def enter_on_tab(tabs: int) -> str:
-        # As `dev-org top` runs it: real data is read again, never simulated forward.
-        app = DevOrgTop(world, refresh=lambda: world)
-        async with app.run_test(size=(170, 45)) as pilot:
-            await pilot.pause(0.2)
-            for key in ["enter", *["tab"] * tabs, "enter"]:
-                await pilot.press(key)
-                await pilot.pause()
-            return type(app.screen).__name__
-
-    for tabs in range(6):
-        assert asyncio.run(enter_on_tab(tabs)), f"tab {tabs}"
+    # As `dev-org top` runs it: real data is read again, never simulated forward.
+    app: Any = DevOrgTop(world, refresh=lambda: world)
+    app.stats_reader = app.quality_reader = _no_document
+    opened = asyncio.run(_enter_on_each_tab(app, 6))
+    assert opened[1:3] == ["IssueScreen", "HeldScreen"], opened
+    assert len(opened) == 6
 
 
 def test_every_time_is_shown_in_the_local_zone_header_clock_included() -> None:
