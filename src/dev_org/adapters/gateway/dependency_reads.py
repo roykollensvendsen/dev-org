@@ -1,10 +1,10 @@
 """Read the board state of ``## Depends on`` numbers that are not open issues.
 
 A number under ``## Depends on`` may name a closed issue or a pull request.
-The closed issues are read in one list, which holds only the newest 500. The
-numbers that list does not show are asked together in one query (issue
-#6750); only when that query fails is each asked on its own, first as an
-issue and then as a pull request (issue #2610). A merged pull request counts as
+All of them are asked together in one query (issue #6750). Only when that
+query fails are the closed issues read in one list, which holds only the
+newest 500, and each number that list does not show asked on its own,
+first as an issue and then as a pull request (issue #2610). A merged pull request counts as
 ``completed``, an open one as ``open``, and one closed without merging as
 ``not_planned``. A number GitHub says is no pull request either is
 ``not_found``. A read that fails leaves the number out, so the caller marks
@@ -50,11 +50,19 @@ def closed_dependency_states(
 ) -> dict[str, str]:
     """The board state of each number that is not an open issue.
 
-    A failed read of the closed issues yields nothing, so every number waits
-    as unreadable rather than being guessed done.
+    One query asks for every number, in well under a second where the list
+    of closed issues takes several (issue #6750). Only when it fails are
+    they read the older way. A failed read of the closed issues yields
+    nothing, so every number waits as unreadable rather than being guessed done.
     """
     if not numbers:
         return {}
+    batch = batch_states(gh, repo, numbers, run=run)
+    return _listed_states(gh, repo, numbers, run=run) if batch is None else batch
+
+
+def _listed_states(gh: str, repo: str, numbers: collections.abc.Set[str], *, run: GhRunner) -> dict[str, str]:
+    """The states the list of closed issues shows, then each number it leaves out on its own."""
     command = [gh, "issue", "list", "-R", repo, "--state", "closed", "--limit", "500"]
     probe = run([*command, "--json", "number,stateReason"], repo=repo)
     if probe.returncode != 0:
@@ -65,12 +73,6 @@ def closed_dependency_states(
         if number in numbers:
             states[number] = _closed_state(item)
     missing = sorted(numbers - states.keys())
-    if not missing:
-        return states
-    # One query answers them all; only when it fails is each asked on its own (issue #6750).
-    batch = batch_states(gh, repo, missing, run=run)
-    if batch is not None:
-        return states | batch
     with ThreadPoolExecutor(max_workers=_READERS) as pool:
         found = pool.map(lambda number: _one_state(gh, repo, number, run=run), missing)
         states.update({number: state for number, state in zip(missing, found, strict=True) if state})

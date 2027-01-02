@@ -181,10 +181,11 @@ def test_the_delivery_gateway_acts_through_the_board_the_wiring_picked(
 def test_the_ready_check_reads_dependency_states_through_the_wiring(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The service's dependency reader is the wiring's: it asks gh for the closed issues of the repo."""
+    """The service's dependency reader is the wiring's: it asks gh about the repo, then its closed issues."""
     calls: list[tuple[list[str], str]] = []
 
-    def run_gh(command: list[str], *, repo: str) -> subprocess.CompletedProcess[str]:
+    def run_gh(command: list[str], *, repo: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
+        del timeout
         calls.append((command, repo))
         return subprocess.CompletedProcess(command, 0, stdout='[{"number": 7, "stateReason": "COMPLETED"}]')
 
@@ -192,7 +193,8 @@ def test_the_ready_check_reads_dependency_states_through_the_wiring(
     states = service.closed_states_reader()("owner/repo", {"7"})
     assert set(states) == {"7"}
     assert calls[0][1] == "owner/repo"
-    assert calls[0][0][1:4] == ["issue", "list", "-R"]
+    assert calls[0][0][1:3] == ["api", "graphql"]
+    assert calls[1][0][1:4] == ["issue", "list", "-R"]
 
 
 def test_the_fallback_journal_and_clock_come_from_the_wiring() -> None:
