@@ -69,7 +69,7 @@ uses = [
     "dev_org.core.merge.gate.review_retry",
     "dev_org.core.generation.build.runner",
     "dev_org.core.delivery.failures.same_failure",
-    "dev_org.core.merge.gate.review_facts",
+    "dev_org.core.merge.gate.change_request_hold",
     "dev_org.core.plan.spec.spec_label",
     "dev_org.core.plan.slices.split",
     "dev_org.core.merge.gate.stale_review",
