@@ -243,3 +243,14 @@ def test_the_quality_document_reports_each_area_commands_fan_out() -> None:
     assert set(reported["areas"]) == {row[0] for row in rows}
     for row in rows:
         assert reported["areas"][row[0]] == sum(fan_out[c] for c in _area_commands(row)), row[0]
+
+
+def test_each_import_the_work_command_gained_names_its_owner_and_the_moved_one_is_gone() -> None:
+    """The gained imports are listed with owners, and the one marked moved is no longer imported (issue #6936)."""
+    rows = _rows("What `entries.commands.work` gained since `a730ce858`")
+    imports = _document()["system"]["command_fan_out"]["modules"]["entries.commands.work"]["imports"]
+    assert len(rows) == 5
+    for row in rows:
+        moved = row[3].startswith("yes")
+        assert (row[0].strip("`") in imports) != moved, row[0]
+        assert row[2].startswith(("`", "stays")), row[0]

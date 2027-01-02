@@ -115,7 +115,7 @@ def _delivery_lease(
     return claim_key, claim
 
 
-def _today() -> str:
+def attempt_day() -> str:
     """Today's date on this machine, the day a Claude Code attempt counts on."""
     return datetime.now().astimezone().date().isoformat()
 
@@ -139,7 +139,7 @@ def choose_lane_engine(
         configured=engine_facts.configured_engine(args, settings.project_settings()),
         ledger=engine_facts.engine_attempts_ledger(),
         cap=engine_facts.claude_code_attempts_per_day(settings.claude_code_settings()),
-        today=today or _today(),
+        today=today or attempt_day(),
     )
     on_event(
         "loop.engine_chosen",

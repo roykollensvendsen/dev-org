@@ -57,7 +57,6 @@ from dev_org.foundation.state import forms
 from dev_org.service import settings
 from dev_org.service.board import stored_board_wiring, stuck_pr_wiring
 from dev_org.service.delivery import delivery_wiring, delivery_work_wiring, engine_choice, engine_facts
-from dev_org.service.delivery.attempts.dispatch import _today, choose_lane_engine
 from dev_org.service.hosts import board_wiring, hub_store
 from dev_org.service.journal.sinks import loop_journal
 from dev_org.service.loop import checkout_staleness, loop_control, loop_events, service
@@ -174,13 +173,9 @@ def deliver_on_chosen_engine(
     def _capture(result: dict[str, object]) -> None:
         holder.append(result)
 
-    day = today or _today()
+    day = engine_lanes_wiring.lane_day(today)
     # Lanes run at once, each on its own copy of the arguments (issue #2545).
-    lane_args = (
-        choose_lane_engine(args, issue, on_event=on_event, today=day)
-        if engine is None
-        else engine_lanes_wiring.lane_args(args, issue, engine, on_event)
-    )
+    lane_args = engine_lanes_wiring.chosen_lane_args(args, issue, engine, on_event, day)
     external_id = f"GH-{issue.external_id}"
     code = delivery_wiring._run_delivery(lane_args, external_id=external_id, _delivered=_capture)
     outcome = holder[0] if holder else code

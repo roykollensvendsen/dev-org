@@ -170,6 +170,24 @@ passes the import through is **not worth doing**, the lesson of issue #4060.
 | Rented rooms | 8 | `entries.commands.sandbox` | `service.delivery.attempts`, service, and `model.machines.machines_door`, core-common | 2 | 3 | 4 | yes, `service.delivery.attempts` imports the machines | not worth doing |
 | Scenario boards | 2 | `entries.commands.scenario`, `entries.commands.scenario.scenario_run` | `service.board.scenario_wiring`, service | 13 | 13 | 9 | yes, the gateway | not worth doing |
 
+## What `entries.commands.work` gained since `a730ce858`
+
+Measured with today's profile on both trees, matching a renamed module by
+its last name part: 40 modules on `a730ce858` (26 December), 44 on the
+checkout before issue #6936, 43 after it. Five imports are new; the rest
+are the same modules under a new address.
+
+| Gained import | Used for | Owner that should hand it in | Moved |
+| --- | --- | --- | --- |
+| `service.delivery.attempts` | choosing a lane's engine and its day | `entries.commands.work.engine_lanes_wiring`, which builds every other lane's arguments | yes, fan-out 44 to 43 |
+| `service.board.stuck_pr_wiring` | the reader of stuck pull requests | stays: its owner is itself, and the look wiring uses it too; a pass-through would only add a hop | no |
+| `entries.commands.work.quiet_wiring` | the silence and quiet watches | stays: no module the command imports owns the watches | no |
+| `core.board.loop.board_loop` | the loop the command builds | stays: building the loop is this command's job | no |
+| `entries.commands.wiring` | the parts the command line hands in | stays: it is how the command line hands them in | no |
+
+Only one move is honest. Moving the other four would route an import
+through a module that passes it on, the lesson of issue #4060.
+
 ## What the numbers say
 
 - No area's move lowers the commands' fan-out by more than one. The count

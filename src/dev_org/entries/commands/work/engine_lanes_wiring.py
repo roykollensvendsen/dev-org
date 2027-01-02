@@ -29,6 +29,7 @@ from dev_org.entries.cli.engine_lane_rules import LaneRules, LedgerReader
 from dev_org.entries.commands.work import credit_wiring, rented_lanes
 from dev_org.service import settings
 from dev_org.service.delivery import engine_choice, engine_facts
+from dev_org.service.delivery.attempts.dispatch import attempt_day, choose_lane_engine
 
 if TYPE_CHECKING:
     import pathlib
@@ -157,6 +158,24 @@ def spend_gate(
 def width(lanes: EngineLanes | None, otherwise: int) -> int:
     """The deliveries that run at once: every engine lane together, or ``otherwise``."""
     return otherwise if lanes is None else lanes.total()
+
+
+def lane_day(today: str | None) -> str:
+    """The day the lane's attempt counts on: ``today`` when given, else today on this machine."""
+    return today or attempt_day()
+
+
+def chosen_lane_args(
+    args: argparse.Namespace,
+    issue: BoardIssue,
+    engine: str | None,
+    on_event: Callable[[str, dict[str, object]], None],
+    day: str,
+) -> argparse.Namespace:
+    """The issue's arguments: its lane's engine, or the dispatch's choice without one (issue #6936)."""
+    if engine is None:
+        return choose_lane_engine(args, issue, on_event=on_event, today=day)
+    return lane_args(args, issue, engine, on_event)
 
 
 def lane_args(

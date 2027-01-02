@@ -16,6 +16,7 @@ import pytest
 
 from dev_org.adapters.agents import engine_settings
 from dev_org.entries.commands import work
+from dev_org.entries.commands.work import engine_lanes_wiring
 from dev_org.service import settings
 from dev_org.service.delivery import engine_facts
 from dev_org.service.delivery.attempts import dispatch
@@ -50,7 +51,9 @@ def _choose(
 
 
 def test_the_work_command_uses_the_dispatch_choice() -> None:
-    assert vars(work)["choose_lane_engine"] is dispatch.choose_lane_engine
+    """The lane wiring hands the work command the dispatch's choice, so work imports no dispatch (issue #6936)."""
+    assert vars(engine_lanes_wiring)["choose_lane_engine"] is dispatch.choose_lane_engine
+    assert "choose_lane_engine" not in vars(work)
 
 
 def test_the_returned_arguments_carry_the_engine_and_the_callers_stay(ledger: pathlib.Path) -> None:
