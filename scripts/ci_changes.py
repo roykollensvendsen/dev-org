@@ -21,7 +21,8 @@ script prints the job's outputs, one `name=value` line each:
 - A pull request that adds or removes a Python module under `src/dev_org/`
   also runs the layer-map, architecture and folder-guide tests, which read
   the whole tree and which no single module names (issues #6883 and #6891).
-  The workflow pipes
+  One that adds or removes a test file runs the guards that read every test
+  file, such as the one for the real home folder (issue #6891). The workflow pipes
   `git diff --name-status` so the script can tell an added file from an edit;
   a bare path, with no status, counts as an edit.
 
@@ -66,6 +67,12 @@ STRUCTURE_TESTS = (
     "tests/test_files_in_layer_folders.py",
     "tests/test_*_guide.py",
 )
+#: The guards that read every test file, which no single module names (issue #6891).
+TEST_FILE_GUARDS = (
+    "tests/test_child_home_guard.py",
+    "tests/test_live_folders_guard.py",
+    "tests/test_speed_marked.py",
+)
 #: The statuses of `git diff --name-status` that add or remove a file.
 ADDED_OR_REMOVED = frozenset("AD")
 
@@ -107,11 +114,29 @@ def structure_tests(added_or_removed: Iterable[str], root: Path = ROOT) -> list[
     return sorted(found)
 
 
+def _is_test_file(path: str) -> bool:
+    """Whether a path is a test file, in the shared folder or a module's own."""
+    name = path.rpartition("/")[2]
+    return name.startswith("test_") and name.endswith(".py")
+
+
+def guards_over_tests(added_or_removed: Iterable[str], root: Path = ROOT) -> list[str]:
+    """The guards that read every test file, when a test file was added or removed, else none.
+
+    A new test that read the real home without its marker turned main red,
+    because the guard that reads every test never ran on its pull request (issue #6891).
+    """
+    if not any(_is_test_file(path) for path in added_or_removed):
+        return []
+    return [guard for guard in TEST_FILE_GUARDS if (root / guard).exists()]
+
+
 def with_structure_tests(
     plan: dict[str, str], added_or_removed: Iterable[str], root: Path = ROOT
 ) -> dict[str, str]:
     """The plan with the structure tests added to a narrow choice; the full groups run them already."""
-    extra = structure_tests(added_or_removed, root)
+    changed = list(added_or_removed)
+    extra = structure_tests(changed, root) + guards_over_tests(changed, root)
     if not extra or plan["code"] == "true":
         return plan
     tests = sorted({*plan["tests"].split(), *extra})
