@@ -54,19 +54,20 @@ class FailureReader:
     def __init__(self, logs_of: Callable[[str], Sequence[str]]) -> None:
         """Hold the read of one run's failed job logs."""
         self._logs_of = logs_of
-        self._read: tuple[MainRun, MainRun] | None = None
+        #: Each run read in full, with its failing tests; every red run is named (issue #6955).
+        self._read: dict[MainRun, MainRun] = {}
 
     def name(self, run: MainRun) -> MainRun:
         """The red run with its failing tests; a failed or partial read is tried again next look."""
         if not run.run_id:
             return run
-        if self._read is not None and self._read[0] == run:
-            return self._read[1]
+        if run in self._read:
+            return self._read[run]
         try:
             logs = self._logs_of(run.run_id)
         except _READ_ERRORS:  # a failed read must not lift the hold on a red main
             return run
         named = with_failures(run, logs)
         if logs and all(logs):
-            self._read = (run, named)
+            self._read[run] = named
         return named
