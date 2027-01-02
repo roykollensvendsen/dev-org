@@ -12,6 +12,7 @@ finds no live claim on the issue.
 
 from __future__ import annotations
 
+import pathlib
 import subprocess
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
@@ -30,7 +31,6 @@ from dev_org.model.contracts import delivery_error
 from dev_org.model.contracts.delivery_error import DeliveryError, DeliveryRefusedError, MissingToolError
 
 if TYPE_CHECKING:
-    import pathlib
     from collections.abc import Callable
 
 ISSUE = "GH-6867"
@@ -239,3 +239,11 @@ def test_every_end_keeps_the_work_and_releases_the_claim(tmp_path: pathlib.Path,
     assert attempt_claim.live_holder(rig.claims, ISSUE) is None, f"the claim is kept on {name}"
     ended = [e["payload"] for e in rig.events if e["event_type"] == "delivery.ended"]
     assert str(ended[-1]["reason"]).startswith(row.says), f"{name} ended on another path: {ended[-1]}"
+
+
+def test_the_module_guide_names_the_table_and_its_rule() -> None:
+    """AC3: the delivery module's guide names the table and asks for a row with each new ending."""
+    guide = (pathlib.Path(endings.__file__).parent / "AGENTS.md").read_text()
+    assert "`KILL_TESTS`" in guide
+    assert "tests/test_every_end_keeps_work.py" in guide
+    assert "added together with its row" in guide
