@@ -14477,5 +14477,9 @@
     "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_the_chart_counts_merged_prs_per_model_in_each_window": 0.052,
     "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_the_stats_tab_draws_prs_by_model_in_every_window": 0.062,
     "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_the_table_gives_each_models_four_figures_and_a_dash_when_missing": 0.043,
-    "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_the_table_stands_under_the_prs_by_model_chart_only": 0.044
+    "src/dev_org/entries/tui/tests/test_stats_models_chart.py::test_the_table_stands_under_the_prs_by_model_chart_only": 0.044,
+    "src/dev_org/entries/tui/tests/test_stats_models_live_trace.py::test_a_live_shaped_pull_request_stands_under_its_engine_and_the_model_its_usage_names": 0.045,
+    "src/dev_org/entries/tui/tests/test_stats_models_live_trace.py::test_a_model_the_session_start_names_comes_before_the_usage": 0.04,
+    "src/dev_org/entries/tui/tests/test_stats_models_live_trace.py::test_the_model_is_unknown_only_when_neither_the_start_nor_the_usage_names_one": 0.03,
+    "src/dev_org/entries/tui/tests/test_stats_models_live_trace.py::test_usage_of_another_attempt_never_names_this_attempts_model": 0.03
 }
