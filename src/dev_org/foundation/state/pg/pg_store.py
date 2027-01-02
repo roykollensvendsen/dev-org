@@ -57,13 +57,10 @@ SCHEMA_SETUP_LOCK = "devorg_schema_setup"
 #: Refuse DELETE on devorg_events at the storage layer. The event log is an
 #: append-only archive (issue #154): an operator must be able to scroll back
 #: through everything the organisation did, so history cannot be silently
-#: dropped by a stray DELETE (the loss that motivated this guard). A trigger
-#: raises on any DELETE, so even a direct ``DELETE FROM devorg_events`` from a
-#: shell fails loudly instead of wiping the archive. The sanctioned way to
-#: empty the table for a staged restore is ``TRUNCATE``, which does not fire
-#: the trigger. The trigger is recreated idempotently on every store construction.
-#: The guard's function lives outside any table, so a dump of the store's
-#: tables leaves it out; a restore creates it first (issue #6926).
+#: dropped by a stray DELETE. A trigger, recreated on every store construction,
+#: raises on any DELETE, even one typed in a shell. ``TRUNCATE`` empties the
+#: table without firing it. A table dump leaves the function out, so a restore
+#: creates it first (issue #6926).
 EVENTS_GUARD_FUNCTION = """
     CREATE OR REPLACE FUNCTION devorg_events_deny_delete()
     RETURNS trigger
