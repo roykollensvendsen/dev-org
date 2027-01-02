@@ -3,7 +3,7 @@
 The state is ``ok``, ``note`` or ``MISSING``, in a column as wide as the
 widest state shown plus two. Rows come in the order of DEL-E2, then the
 notes, then what is missing with the way to fix it. The first line is
-``all 14 in place`` or ``1 of 14 missing: model``, then ``, 1 note`` when
+``all 15 in place`` or ``1 of 15 missing: model``, then ``, 1 note`` when
 there are notes. The two generation lines of GEN-R38 are read from what is
 installed side by side under the state folder (GEN-R32). Nothing here runs
 a check; it renders the rows it is given.

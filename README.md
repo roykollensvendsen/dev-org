@@ -471,7 +471,7 @@ checkout, and doctor says so:
 
 ```console
 $ dev-org doctor
-all 14 in place, 1 note
+all 15 in place, 1 note
 roykollensvendsen/dev-org, checked 16:45 CET
 
   program     ok    version 1.0.0, installed, not a development checkout
@@ -487,6 +487,7 @@ roykollensvendsen/dev-org, checked 16:45 CET
   log         ok    the log store answers
   tmux        ok    installed
   loop        ok    not running; no other loop on this hub
+  keeper      ok    the keeper's service starts at login or boot
   leftovers   ok    nothing dev-org made is left without a delivery
   isolation   note  the engine runs as your user, with no container.
                     This is an accepted risk for this generation.
