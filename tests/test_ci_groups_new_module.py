@@ -54,6 +54,18 @@ def test_adding_a_gateway_module_selects_the_gateway_guide_test() -> None:
     assert "tests/test_gateway_guide.py" in tests
 
 
+def test_adding_a_test_file_selects_the_guards_over_every_test() -> None:
+    """A new test that reads the real home without its marker is caught on its own pull request."""
+    tests = _planned_tests("A\ttests/test_child_audit_hook.py\n")
+    assert "tests/test_child_home_guard.py" in tests
+
+
+def test_editing_a_test_file_selects_no_test_guard() -> None:
+    """An edit to a test keeps the narrow choice."""
+    assert _ci_changes.guards_over_tests([]) == []
+    assert _ci_changes.guards_over_tests([EDITED_MODULE]) == []
+
+
 def test_editing_a_module_does_not_select_the_layer_map_test() -> None:
     """An edit to an existing module keeps the narrow choice."""
     assert LAYER_MAP not in _planned_tests(f"M\t{EDITED_MODULE}\n")
