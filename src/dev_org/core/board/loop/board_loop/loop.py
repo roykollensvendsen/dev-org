@@ -570,6 +570,7 @@ class BoardLoop(FailureAccounting, IssueSelection, LaneRunner, RunState, StopReq
         again while it runs, so a free lane never waits on it (issue #2542).
         """
         round_start = self._clock()
+        self._begin_cycle()
         self._look_tmux_tick()  # a raising step is one loop.cycle_failed, and the pick still runs (DEL-R47)
         quiet = self.quiet_watch
         if quiet is not None:

@@ -62,6 +62,7 @@ __all__ = [
     "gh",
     "install_hooks",
     "memory_journal",
+    "new_board_cycle",
     "open_prs",
     "ready_author_reader",
     "show_board",
@@ -78,6 +79,8 @@ fetch_open_issues = functools.partial(_board_reads.fetch_open_issues, run=gh_app
 open_prs = functools.partial(_board_reads.open_prs, run=gh_app_run.run_gh)
 closed_dependency_states = functools.partial(_board_reads.closed_dependency_states, run=gh_app_run.run_gh)
 OpenNumbers = _board_reads.OpenNumbers
+#: Begins a loop cycle, whose board reads then share one live read (issue #6873).
+new_board_cycle = _board_reads.new_board_cycle
 fetch_local_issues = _board_reads.fetch_local_issues
 branch_issue_number = _board_reads.branch_issue_number
 #: When the board's last good read was kept; ``status`` names a stale board by it (CLI-R17).
