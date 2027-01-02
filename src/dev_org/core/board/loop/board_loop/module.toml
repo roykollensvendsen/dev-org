@@ -32,6 +32,7 @@ uses = [
     "dev_org.core.board.loop.limits",
     "dev_org.core.board.loop.fix_hold",
     "dev_org.core.observe.log.log",
+    "dev_org.foundation.support.memory_jump",
     "dev_org.core.board.loop.loop_cycle",
     "dev_org.core.board.loop.loop_handover",
     "dev_org.core.plan.modules.maintainers",

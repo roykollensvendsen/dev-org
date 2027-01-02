@@ -22,6 +22,7 @@ from dev_org.core.board.loop.limits import grooms_for, lane_refusal, lanes_for
 from dev_org.core.board.loop.loop_cycle import guarded_cycle, guarded_step, look_step_failed
 from dev_org.core.merge.gate.review_retry import ReviewRetry, reopened
 from dev_org.core.plan.groom.idle_groom_round import Propose, groom_after_empty_look, groom_free_lanes
+from dev_org.foundation.support import memory_jump
 from dev_org.model.names.branches import MEND_TITLE_MARK
 
 if TYPE_CHECKING:
@@ -255,14 +256,19 @@ class TransitSteps:
         self._timed_upkeep_step("merge_pass", self._run_merge_pass)
 
     def _timed_upkeep_step(self, name: str, step: Callable[[], object]) -> None:
-        """Run one upkeep step between a start and an end event, so a gap names its cause (issue #3142)."""
+        """Run one upkeep step between a start and an end event, so a gap names its cause (issue #3142).
+
+        The end event carries the process's memory before and after the step,
+        and a rise over 500 MB also writes ``loop.memory_jump`` (issue #6812).
+        """
         self._emit("loop.upkeep_step_started", {"step": name})
-        began = self._clock()
+        began, memory = self._clock(), memory_jump.rss_mb()
         try:
             step()
         finally:
             seconds = round(self._clock() - began, 3)
-            self._emit("loop.upkeep_step_ended", {"step": name, "seconds": seconds})
+            memory_fields = memory_jump.after_step(name, memory, self._emit)
+            self._emit("loop.upkeep_step_ended", {"step": name, "seconds": seconds, **memory_fields})
 
     def _with_sent_back(self, issues: list[BoardIssue]) -> list[BoardIssue]:
         """The look's issues, with those a review or a red CI run sent back released.

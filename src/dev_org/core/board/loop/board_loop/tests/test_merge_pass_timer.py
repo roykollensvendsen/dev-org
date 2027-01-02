@@ -13,6 +13,7 @@ from dev_org.core.board.loop.limits import parse_limits
 from dev_org.core.merge.drafts import ready_on_ci_round
 from dev_org.core.merge.gate.merge_timer import MERGE_EVERY_S, MergeTimer
 from dev_org.entries.commands import work
+from dev_org.foundation.support import memory_jump
 from dev_org.service.hosts import board_wiring
 from dev_org.service.loop import loop_events
 
@@ -150,3 +151,23 @@ def test_dev_org_work_loop_merges_on_the_timer_while_the_loop_is_busy(
     assert work.work(args) == 0
     assert built[0]["merge_pass"] is None  # the cycle no longer runs its own pass
     assert ("loop.merge", {"pass": "merged #1567"}) in events
+
+
+def test_a_merge_pass_that_allocates_is_named_in_its_timed_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #6812: the pass's timed record holds memory before and after; a jump names the merge pass."""
+    monkeypatch.setattr(memory_jump, "JUMP_MB", 50.0)  # a light stand-in for the 500 MB bar
+    events: list[tuple[str, dict[str, object]]] = []
+    kept: list[bytes] = []
+
+    def allocating() -> str:
+        kept.append(b"x" * (120 * 1024 * 1024))
+        return "armed 0"
+
+    MergeTimer(
+        allocating, lambda kind, payload: events.append((kind, payload)), clock=FakeClock()
+    ).run_if_due()
+    assert [kind for kind, _ in events] == ["loop.merge", "loop.memory_jump", "merge.pass_timed"]
+    timed = events[-1][1]
+    assert isinstance(timed["rss_mb_before"], float)
+    assert isinstance(timed["rss_mb_after"], float)
+    assert events[1][1]["step"] == "merge_pass"

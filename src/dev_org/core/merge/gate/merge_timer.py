@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from dev_org.core.merge.gate import merge_pass_clock
+from dev_org.foundation.support import memory_jump
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -72,13 +73,15 @@ class MergeTimer:
         """Run one pass with a pass clock open, then record how long it took and where."""
         started_at = datetime.now(UTC).isoformat()
         pass_clock = merge_pass_clock.PassClock(clock=self.clock)
-        start = self.clock()
+        start, memory = self.clock(), memory_jump.rss_mb()
         token = merge_pass_clock.opened(pass_clock)
         try:
             self._one_pass()
         finally:
             merge_pass_clock.closed(token)
-            self.emit("merge.pass_timed", timed_record(pass_clock, started_at, self.clock() - start))
+            record = timed_record(pass_clock, started_at, self.clock() - start)
+            # The process's memory before and after, and a jump named (issue #6812).
+            self.emit("merge.pass_timed", record | memory_jump.after_step("merge_pass", memory, self.emit))
 
     def _one_pass(self) -> None:
         """Run the step once and journal what it did or why it failed."""
