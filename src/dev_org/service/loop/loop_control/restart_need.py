@@ -7,14 +7,14 @@ not. A pull request can also ask for a restart with a line ``Restart: yes`` in
 its body, which reaches main as the merge commit's body.
 
 The caller reads the changed paths and the commit bodies from git and hands
-them in; this module only decides. A path it cannot place asks for a restart,
-since a restart costs a wait and a missed one runs old code.
+them in (``restart_range`` does it for every restarter); this module only
+decides. A path it cannot place asks for a restart, since a restart costs a
+wait and a missed one runs old code.
 """
 
 from __future__ import annotations
 
 import re
-import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -101,32 +101,3 @@ def _joined(kinds: list[str]) -> str:
 def _order(kind: str) -> int:
     names = [name for _, name in _STILL_FOLDERS]
     return names.index(kind)
-
-
-#: The line that parts the changed paths from the commit bodies on the input.
-SEPARATOR = "--"
-
-
-def judge_text(text: str) -> str:
-    """The answer for the watch's input, as ``verdict<TAB>reason``.
-
-    The night watch pipes in the changed paths, one per line, then a line
-    ``--``, then the commit bodies of the same range; this is that rule's
-    one-line answer, which the watch logs as it is.
-    """
-    lines = text.splitlines()
-    cut = lines.index(SEPARATOR) if SEPARATOR in lines else len(lines)
-    paths = [line.strip() for line in lines[:cut] if line.strip()]
-    bodies = ["\n".join(lines[cut + 1 :])]
-    need = restart_need(paths, bodies)
-    return f"{need.verdict}\t{need.reason}"
-
-
-def main() -> int:
-    """Read the watch's input on standard input and write the answer line."""
-    sys.stdout.write(judge_text(sys.stdin.read()) + "\n")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
