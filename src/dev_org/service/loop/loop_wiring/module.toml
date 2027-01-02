@@ -87,6 +87,7 @@ uses = [
     "dev_org.foundation.support.git_run",
     "dev_org.adapters.gateway:merge-step@1",
     "dev_org.foundation.support.hub_repo",
+    "dev_org.foundation.support.memory_jump",
     "dev_org.service.hosts.hub_store",
     "dev_org.service.loop.loop_control",
     "dev_org.service.loop.loop_events",

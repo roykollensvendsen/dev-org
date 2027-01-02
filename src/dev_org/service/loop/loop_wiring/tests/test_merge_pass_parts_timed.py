@@ -10,6 +10,7 @@ from tests.test_merge_pass_clock import FakeClock
 from dev_org.core.merge.gate import merge_pass_clock, stale_review
 from dev_org.core.merge.gate.merge_timer import MergeTimer
 from dev_org.core.observe.watch.stall import watch as stall_watch
+from dev_org.foundation.support import memory_jump
 from dev_org.service.loop.loop_wiring import arm_parts, merge_pass, stall_facts
 
 if TYPE_CHECKING:
@@ -163,3 +164,19 @@ def test_the_arm_step_takes_under_a_minute_with_nine_unchanged_pull_requests(
 
     assert first > 180.0
     assert second < 60.0
+
+
+def test_a_stall_read_that_allocates_is_named_as_the_stall_watch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #6812: a part of the pass that makes memory jump is named by itself in the trace."""
+    monkeypatch.setattr(memory_jump, "JUMP_MB", 50.0)  # a light stand-in for the 500 MB bar
+    clock, kept = FakeClock(), []
+
+    def allocating(snapshots: object, _adapter: object) -> object:
+        kept.append(b"x" * (120 * 1024 * 1024))
+        return snapshots
+
+    _wire(monkeypatch, clock, allocating)
+    events: list[tuple[str, dict[str, object]]] = []
+    monkeypatch.setattr(merge_pass, "merge_event_sink", lambda: lambda k, p: events.append((k, p)))
+    _timed_pass(clock, _loop_merge_pass())
+    assert [p["step"] for k, p in events if k == "loop.memory_jump"] == [merge_pass.STALL_WATCH]
