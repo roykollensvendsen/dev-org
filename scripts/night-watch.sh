@@ -315,9 +315,9 @@ re_exec_if_replaced() {
 #: relaunches this script.
 RESTART_MIN_PERIOD="${RESTART_MIN_PERIOD:-1800}"        # 30 minutes at most
 #: Which changed paths and commit bodies need a restart (DEL-R58) is decided
-#: once, by ``dev_org.service.loop.loop_control.restart_need``; the watch only reads git
-#: and logs its answer. The checkout that runs the decision, the rig unless a
-#: test points elsewhere (issue #5422).
+#: once, by ``dev_org.service.loop.loop_control.restart_range``, the loop's own
+#: judgement; the watch only logs its answer. The checkout that runs the
+#: decision, the rig unless a test points elsewhere (issue #5422).
 RESTART_NEED_ROOT="${RESTART_NEED_ROOT:-}"
 #: The trigger in a merged pull request's body that asks for a restart even
 #: when no executed path changed (DEL-R58): an explicit ``Restart: yes``
@@ -389,15 +389,13 @@ loop_handed_off() {
     ! names_live_pid "$LOOP_PICKER"
 }
 
-#: dev-org's answer for the merge range ``$1..$2`` (DEL-R58), as one line
-#: ``verdict<TAB>reason``: the changed paths, a ``--`` line and the commit
-#: bodies go in on standard input. Fails when git or the decision cannot run.
+#: dev-org's answer for the merge range ``$1..$2`` in the rig (DEL-R58), as one
+#: line ``verdict<TAB>reason``: the loop's own restart judgement reads the
+#: range, so the watch and a self-watching loop judge a merge alike (issue #6787).
+#: Fails only when the judgement cannot run at all.
 restart_need_line() {
-    local paths bodies
-    paths=$(git -C "$DEV_ORG_HOME" diff --name-only "$1" "$2" 2>/dev/null) || return 1
-    bodies=$(git -C "$DEV_ORG_HOME" log --format=%B "$1..$2" 2>/dev/null) || return 1
-    printf '%s\n--\n%s\n' "$paths" "$bodies" | (cd "${RESTART_NEED_ROOT:-$DEV_ORG_HOME}" \
-        && timeout 60 env -u OPENAI_API_KEY uv run python -m dev_org.service.loop.loop_control.restart_need 2>>"$LOG")
+    (cd "${RESTART_NEED_ROOT:-$DEV_ORG_HOME}" && timeout 60 env -u OPENAI_API_KEY \
+        uv run python -m dev_org.service.loop.loop_control.restart_range "$DEV_ORG_HOME" "$1" "$2" 2>>"$LOG")
 }
 
 #: Whether a merged pull request in the window asks for a restart (DEL-R58).
