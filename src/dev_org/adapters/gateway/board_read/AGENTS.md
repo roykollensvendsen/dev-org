@@ -16,6 +16,8 @@ close (issue #1867, slice S6 of docs/design/module-map.md).
 - `reads.py`: the loop's reads of open issues, open pull requests and
   dependency states, and who last added `ready` to one issue right before
   its delivery (issue #6594).
+- `branch_reads.py`: the files each pushed `devorg/` branch changed that no
+  pull request ever came from, so the branch holds them (issue #6854).
 - `kept_copy.py`: the last good read of the open issues, the fallback when
   GitHub cannot be read.
 - `read_backoff.py`: when the board may be read live again: one live read
