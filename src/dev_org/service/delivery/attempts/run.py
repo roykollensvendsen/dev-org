@@ -388,6 +388,19 @@ def _runner(run: _Run, gateway: Any, engine: Any, durable_sink: Any) -> Any:
     return runner
 
 
+def start_model(asked: str | None, engine: object, workspace: pathlib.Path) -> str:
+    """The model ``session.started`` names: the asked one, else the engine's own, else "" (issue #6905).
+
+    An engine that chooses its model itself, as Claude Code does from its
+    settings, says which through ``starting_model``; another says nothing.
+    """
+    if asked:
+        return asked
+    says = getattr(engine, "starting_model", None)
+    model = says(workspace) if callable(says) else None
+    return model if isinstance(model, str) else ""
+
+
 def _record_start(run: _Run, engine: Any, durable_sink: Any) -> str:
     """Record the session start and show its tmux view; the task id (issue #193)."""
     seams = run.seams
@@ -398,7 +411,7 @@ def _record_start(run: _Run, engine: Any, durable_sink: Any) -> str:
         "title": run.external_id,
         "engine": run.engine_spec.traced_as(engine),
         # The model that actually runs, never a word like "default" (DEL-R41, LOG-R6).
-        "model": run.model,
+        "model": start_model(run.model, engine, run.workspace),
         # The run token that fences the lease is the attempt's own id.
         "attempt_id": f"a-{task_id}-{run.run_token}",
         "node": trajrl_place.NAME if run.place else run.node_id or "local",

@@ -42,7 +42,7 @@ from claude_agent_sdk import (
 from dev_org.adapters.agents.brief import MECHANICAL_FAULTS_RULE, SESSION_GOAL_RULE, decided_first, for_folder
 from dev_org.adapters.agents.claude_code_stream import transcript_events
 from dev_org.adapters.agents.claude_code_window import CLAUDE_CODE_WINDOW, SpendingWindow
-from dev_org.adapters.agents.claude_model import reported_model
+from dev_org.adapters.agents.claude_model import reported_model, settings_model
 from dev_org.adapters.agents.claude_stderr import StderrTail
 from dev_org.adapters.agents.credential_guard import RefusalCounter
 from dev_org.adapters.agents.credential_reads import (
@@ -184,6 +184,10 @@ class ClaudeCodeAdapter:
         self._model: str | None = None  # the model the last delivery ran on (issue #1445)
         self.closing_message = ""  # the last delivery's last message, for the PR body (issue #3760)
         self.turn_limit = TurnLimit(None)  # set per delivery from its budget (issue #5121)
+
+    def starting_model(self, workspace: str | pathlib.Path) -> str | None:
+        """The model a delivery in ``workspace`` starts with: the asked one, else the settings' (#6905)."""
+        return self.asked_model or settings_model(pathlib.Path(workspace))
 
     # -- capability report ----------------------------------------------
 
