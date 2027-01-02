@@ -52,8 +52,7 @@ def restore_file(path: Path, store: BacklogStore, *, by: str = RESTORE_BY, at: d
     document = _read_document(path)
     taken = _taken_at(path, document)
     tasks = _backup_tasks(path, document)
-    if store.all_backlog_tasks() or store.backlog_changes():
-        raise export.NotEmptyError
+    export.refuse_unless_empty(store)
     for task in tasks:
         store.save_backlog_task(task, by=by, at=at or taken)
     return len(tasks)
