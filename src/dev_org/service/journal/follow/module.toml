@@ -42,6 +42,7 @@ tests = [
     "src/dev_org/foundation/state/tests/test_observer_queries.py",
     "src/dev_org/service/delivery/steer/tests/test_session_three_answers.py",
     "src/dev_org/core/observe/views/views/tests/test_tmux_views.py",
+    "tests/test_session_start_memory.py",
     # Names this folder by its path, so a change here chooses it (issue #6144).
     "tests/test_module_map.py",
     # Read this folder by its new path after the layer-folder move (ADR-DEV-047).
