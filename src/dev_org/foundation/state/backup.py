@@ -8,8 +8,10 @@ state into a fresh database.
 
 The service runs the database's own tools (pg_dump/pg_restore) against a
 connection string, so it needs no knowledge of the store's schema beyond the
-table names. Restore time is measured and returned so the pilot can state
-RPO/RTO evidence instead of claiming it (A39).
+table names and the trigger functions, which a table dump leaves out and a
+restore creates first so a newly made, empty database takes the dump. Restore
+time is measured and returned so the pilot can state RPO/RTO evidence instead
+of claiming it (A39).
 
 A restore first verifies the dump with ``pg_restore --list`` and refuses,
 dropping nothing, when the dump is empty or unreadable (t-GH-276): a restore
@@ -30,6 +32,8 @@ from typing import TYPE_CHECKING, cast
 
 import psycopg
 from psycopg import conninfo
+
+from dev_org.foundation.state.pg import pg_backlog, pg_store
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -209,6 +213,7 @@ class BackupService:
         """
         if wipe_tables:
             _drop_tables(dsn)
+        _create_guard_functions(dsn)
         restore = [
             *self._runner,
             self._restore_bin,
@@ -374,6 +379,19 @@ def _drop_tables(dsn: str) -> None:
         # The table names are a fixed, private allowlist, not user input.
         for table in STORE_TABLES:
             cur.execute(f"DROP TABLE IF EXISTS {table}")
+
+
+def _create_guard_functions(dsn: str) -> None:
+    """Create the functions the dump's triggers call, so an empty database can take it.
+
+    A dump of the store's tables holds their triggers but not the functions
+    those triggers run. A newly made database has neither, so the restore
+    would fail on the first trigger (issue #6926). Each statement is safe to
+    repeat on a database that already has the function.
+    """
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        for statement in (pg_store.EVENTS_GUARD_FUNCTION, pg_backlog.GUARD_FUNCTION):
+            cur.execute(statement)
 
 
 __all__ = ["STORE_TABLES", "BackupError", "BackupService", "RestoreResult"]

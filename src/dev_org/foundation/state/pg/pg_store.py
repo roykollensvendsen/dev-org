@@ -62,8 +62,9 @@ SCHEMA_SETUP_LOCK = "devorg_schema_setup"
 #: shell fails loudly instead of wiping the archive. The sanctioned way to
 #: empty the table for a staged restore is ``TRUNCATE``, which does not fire
 #: the trigger. The trigger is recreated idempotently on every store construction.
-_EVENTS_APPEND_ONLY = (
-    """
+#: The guard's function lives outside any table, so a dump of the store's
+#: tables leaves it out; a restore creates it first (issue #6926).
+EVENTS_GUARD_FUNCTION = """
     CREATE OR REPLACE FUNCTION devorg_events_deny_delete()
     RETURNS trigger
     LANGUAGE plpgsql
@@ -73,7 +74,9 @@ _EVENTS_APPEND_ONLY = (
             '(issue #154); use TRUNCATE for a staged reset';
     END;
     $$
-    """,
+    """
+_EVENTS_APPEND_ONLY = (
+    EVENTS_GUARD_FUNCTION,
     "DROP TRIGGER IF EXISTS devorg_events_no_delete ON devorg_events",
     """
     CREATE TRIGGER devorg_events_no_delete
