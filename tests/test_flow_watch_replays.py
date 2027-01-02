@@ -298,23 +298,9 @@ def test_every_wait_of_the_unlifted_stall_ends_at_its_one_blocker() -> None:
     assert roots == stall.blockers
 
 
-@pytest.mark.parametrize(
-    "stall",
-    [
-        "3534",
-        "3541",
-        pytest.param(
-            "3606",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="missing rule: follow a chain of waits to its root (issue #4587)",
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("stall", ["3534", "3541", "3606"])
 def test_each_stall_is_relieved_by_naming_its_blocker(stall: str, tmp_path: Path) -> None:
-    """Acceptance 2 and 3: ``flow.relieved`` names each blocker; issue #3606 waits for a missing rule."""
+    """Acceptance 2 and 3: ``flow.relieved`` names each blocker, issue #3606 through its chain (issue #4587)."""
     replay = Replay(stall, tmp_path / "trace.jsonl").run()
     named = {_named(relief) for relief in replay.within(LIMIT, "flow.relieved")}
     assert named >= STALLS[stall].blockers
