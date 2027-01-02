@@ -25,7 +25,7 @@ COMMAND_HELP: dict[str, str] = {
     "answer": "answer a question that waits on you",
     "approve": "carry out an issue's newest split proposal, exactly once",
     "attach": "go to dev-org's tmux session, or to one delivery",
-    "audit": "one always-on detect-and-repair pass over the board",
+    "audit": "find the four board faults a look finds, on demand",
     "backup": "store the durable log's history and keep the newest seven dumps",
     "backlog": "show an old issue from the backup, or export and import every stored task",
     "check": "run the repository's fast checks (the same lines CI runs)",
