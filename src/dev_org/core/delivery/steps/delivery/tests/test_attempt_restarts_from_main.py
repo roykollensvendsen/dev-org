@@ -24,7 +24,7 @@ from dev_org.core.delivery.steps.delivery.tests.test_delivery import (
     _git_out,
     _worktree_repo,
 )
-from dev_org.core.delivery.workspace.workspace import rebase
+from dev_org.core.delivery.workspace.workspace import rebase, worktrees
 from dev_org.model.names.branches import delivery_branch
 
 if TYPE_CHECKING:
@@ -112,6 +112,7 @@ def test_a_branch_that_cannot_rebase_starts_again_from_main(
     """A failed rebase tags the old head, closes the old draft and opens a new one from main."""
     workspace, root, branch = _conflicted_branch_repo(tmp_path, "GH-5938")
     _git(workspace, "push", "origin", branch)
+    worktrees.record_remote_branch(branch)  # the earlier attempt was dev-org's (GIT-R2)
     old_head = _git_out(workspace, "rev-parse", branch).strip()
     origin = _origin(workspace)
     git = _DraftGit(origin=origin, branch=branch)
@@ -150,6 +151,7 @@ def test_a_branch_that_rebases_cleanly_carries_on_in_its_own_pull_request(tmp_pa
     _git(workspace, "add", "docs/branch.md")
     _git(workspace, "commit", "-m", "feat: Carry forward the earlier attempt's work")
     _git(workspace, "push", "origin", branch)
+    worktrees.record_remote_branch(branch)  # the earlier attempt was dev-org's (GIT-R2)
     _git(workspace, "checkout", "main")
     (workspace / "docs" / "README.md").write_text("Docs root.\nMain moved.\n", encoding="utf-8")
     _git(workspace, "commit", "-am", "fix: Main moves under the delivery")
