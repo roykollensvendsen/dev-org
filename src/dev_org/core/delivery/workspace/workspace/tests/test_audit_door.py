@@ -16,7 +16,7 @@ from dev_org.model.board import board
 from dev_org.service.hosts import workspace_wiring
 
 SRC = pathlib.Path(__file__).resolve().parents[7] / "src" / "dev_org"
-COMMAND = SRC / "entries" / "commands" / "audit.py"
+COMMAND = SRC / "entries" / "commands" / "audit" / "board_pass.py"
 DOOR = "dev_org.core.observe.watch.audit_door"
 
 # Each name the door hands on unchanged, and the core module it comes from.
